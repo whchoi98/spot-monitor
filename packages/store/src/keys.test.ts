@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import * as k from './keys.js';
+
+describe('keys', () => {
+  it('builds series partition keys', () => {
+    expect(k.priceSeriesPk('us-east-1', 'g6e.4xlarge', 'us-east-1a')).toBe('P#us-east-1#g6e.4xlarge#us-east-1a');
+    expect(k.scoreSeriesPk('us-east-1', 't:g6e.4xlarge', 'use1-az1')).toBe('S#us-east-1#t:g6e.4xlarge#use1-az1');
+  });
+  it('builds collect status and score configuration keys', () => {
+    expect(k.PK_COLLECT).toBe('M#collect');
+    expect(k.PK_SCORE_CONFIG).toBe('C#score');
+    expect(k.SK_ROLLOUT).toBe('scores#rollout');
+    expect(k.collectSk('prices', 'us-west-2')).toBe('prices#us-west-2');
+    expect(k.scoreConfigSk('us-west-2', 'f:m7g')).toBe('us-west-2#f:m7g');
+  });
+  it('builds object keys', () => {
+    expect(k.snapshotKey('us-west-2')).toBe('snapshots/us-west-2.json.gz');
+    expect(k.pricesLayerKey('us-west-2')).toBe('state/prices/us-west-2.json.gz');
+    expect(k.scoresLayerKey('us-west-2')).toBe('state/scores/us-west-2.json.gz');
+    expect(k.ADVISOR_LAYER_KEY).toBe('state/advisor.json.gz');
+    expect(k.INSTANCE_CATALOG_KEY).toBe('catalog/instances.json.gz');
+    expect(k.advisorHistoryKey('2026-12-19')).toBe('advisor/history/2026-12-19.json.gz');
+  });
+});

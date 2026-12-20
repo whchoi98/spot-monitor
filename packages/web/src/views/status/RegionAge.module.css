@@ -1,0 +1,37 @@
+/* The notice keeps all its words. Where the header is too narrow for one line it takes a second
+   one, at the right edge; the two header lines of 16px fit the 36px of the row. */
+.age {
+  flex: 0 1 auto;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-regular);
+  text-align: right;
+  white-space: normal;
+}
+
+/* words that are read together stay on one line */
+.part,
+.stale,
+.retry {
+  white-space: nowrap;
+}
+
+/* state is said in words; the color only repeats it */
+.stale {
+  color: var(--warn);
+  font-weight: var(--fw-strong);
+}
+
+.failed {
+  color: var(--danger);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

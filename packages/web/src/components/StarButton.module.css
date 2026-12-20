@@ -1,0 +1,27 @@
+.star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.star:hover {
+  color: var(--text);
+}
+
+.star[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.star:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

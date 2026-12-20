@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.local-data/
+fixtures/dev-data/
+infra/env.local.sh
+.env*
+!.env.example
+.superpowers/
+playwright-report/
+test-results/
+*.log

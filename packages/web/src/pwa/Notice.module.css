@@ -1,0 +1,50 @@
+/* A line of the app itself under the top bar: offline, or a new version waiting. */
+.notice {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-12);
+  min-height: var(--control-h);
+  padding: var(--sp-4) var(--page-pad);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-13);
+}
+
+.text {
+  font-weight: var(--fw-strong);
+}
+
+.notice[data-notice='offline'] .text {
+  color: var(--warn);
+}
+
+.action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: var(--fw-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+}
+
+.close:hover {
+  background: var(--surface);
+  color: var(--text);
+}

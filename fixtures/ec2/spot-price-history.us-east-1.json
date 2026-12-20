@@ -1,0 +1,3444 @@
+{
+    "SpotPriceHistory": [
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001300",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.584600",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.082600",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.074200",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032000",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.291900",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.267300",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021200",
+            "Timestamp": "2026-12-19T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002300",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001500",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.082100",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.037100",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.046300",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.174300",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.147400",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.680200",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.355400",
+            "Timestamp": "2026-12-19T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001700",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021600",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035100",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.193800",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.133700",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.217900",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031200",
+            "Timestamp": "2026-12-19T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.083500",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079700",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.044400",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.018900",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.770800",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021200",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027200",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035500",
+            "Timestamp": "2026-12-19T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036100",
+            "Timestamp": "2026-12-19T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.163700",
+            "Timestamp": "2026-12-19T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.293500",
+            "Timestamp": "2026-12-19T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.805700",
+            "Timestamp": "2026-12-19T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.650800",
+            "Timestamp": "2026-12-19T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032000",
+            "Timestamp": "2026-12-19T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.819300",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.513100",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.466800",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032200",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027700",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045900",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.136500",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.303500",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.301800",
+            "Timestamp": "2026-12-19T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001500",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.743500",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.074500",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081600",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021300",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035000",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.037200",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.050400",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.159900",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.177200",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.145300",
+            "Timestamp": "2026-12-19T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-19T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081300",
+            "Timestamp": "2026-12-19T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079600",
+            "Timestamp": "2026-12-19T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.048000",
+            "Timestamp": "2026-12-19T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.308900",
+            "Timestamp": "2026-12-19T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002300",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.040600",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.178500",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.156800",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.309700",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032000",
+            "Timestamp": "2026-12-19T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001300",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001700",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.522400",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032200",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.050100",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.158600",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.144100",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.239800",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.688600",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.373600",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021300",
+            "Timestamp": "2026-12-19T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.599600",
+            "Timestamp": "2026-12-19T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-19T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.231100",
+            "Timestamp": "2026-12-19T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079900",
+            "Timestamp": "2026-12-19T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.797200",
+            "Timestamp": "2026-12-19T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.073800",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027500",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.037200",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.175200",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.193700",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.808100",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.648200",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027400",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031700",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035100",
+            "Timestamp": "2026-12-18T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.800600",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.323300",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.442000",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.083600",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021100",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.034300",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.043700",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.186500",
+            "Timestamp": "2026-12-18T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032100",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035800",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.049300",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.143100",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.305500",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.832100",
+            "Timestamp": "2026-12-18T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002300",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.621900",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079500",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045500",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.057400",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.034300",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031700",
+            "Timestamp": "2026-12-18T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001500",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081700",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.037100",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039700",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.157700",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.180200",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.313500",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.244500",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.399300",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.026800",
+            "Timestamp": "2026-12-18T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.409300",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080700",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031300",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.191700",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.142300",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.206100",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.173000",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.688800",
+            "Timestamp": "2026-12-18T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001300",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.735100",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.966400",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079500",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.020900",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027200",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.049100",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.650700",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.337200",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021500",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031100",
+            "Timestamp": "2026-12-18T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001700",
+            "Timestamp": "2026-12-18T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.621900",
+            "Timestamp": "2026-12-18T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.072900",
+            "Timestamp": "2026-12-18T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080800",
+            "Timestamp": "2026-12-18T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.844900",
+            "Timestamp": "2026-12-18T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032200",
+            "Timestamp": "2026-12-18T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.323300",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031000",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045500",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.043700",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.181800",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.173400",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.703800",
+            "Timestamp": "2026-12-18T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002300",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.077600",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033900",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039600",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.328400",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.853500",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.034000",
+            "Timestamp": "2026-12-18T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027200",
+            "Timestamp": "2026-12-18T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035700",
+            "Timestamp": "2026-12-18T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.141200",
+            "Timestamp": "2026-12-18T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.844900",
+            "Timestamp": "2026-12-18T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.026700",
+            "Timestamp": "2026-12-18T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001300",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.377700",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.073500",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036200",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.157500",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.187900",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.076200",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.314600",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.258700",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.353900",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031000",
+            "Timestamp": "2026-12-18T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080700",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039100",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.200200",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.308700",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.718400",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.613000",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.415400",
+            "Timestamp": "2026-12-18T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001700",
+            "Timestamp": "2026-12-18T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080400",
+            "Timestamp": "2026-12-18T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.078100",
+            "Timestamp": "2026-12-18T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.030500",
+            "Timestamp": "2026-12-18T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.852300",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.601700",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.056000",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079900",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.049400",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.221500",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.889200",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021700",
+            "Timestamp": "2026-12-18T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021100",
+            "Timestamp": "2026-12-18T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033100",
+            "Timestamp": "2026-12-18T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045300",
+            "Timestamp": "2026-12-18T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032600",
+            "Timestamp": "2026-12-18T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033800",
+            "Timestamp": "2026-12-18T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001300",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001700",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.219400",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.073600",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.173300",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.732400",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.600200",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031200",
+            "Timestamp": "2026-12-18T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.088900",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.377700",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080100",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036200",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.043600",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.183000",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.079100",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.842200",
+            "Timestamp": "2026-12-18T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002200",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "24.775500",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032400",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.187800",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.141700",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.265900",
+            "Timestamp": "2026-12-18T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001300",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080500",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.074900",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.026900",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035900",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039100",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.174000",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.198500",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.308800",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.885800",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.412800",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027100",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033900",
+            "Timestamp": "2026-12-18T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081300",
+            "Timestamp": "2026-12-18T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.079300",
+            "Timestamp": "2026-12-18T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036200",
+            "Timestamp": "2026-12-18T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.043600",
+            "Timestamp": "2026-12-18T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.157600",
+            "Timestamp": "2026-12-18T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.351200",
+            "Timestamp": "2026-12-18T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.029900",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021200",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045600",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.079100",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.295600",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.750200",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021800",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.032600",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031300",
+            "Timestamp": "2026-12-18T02:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-18T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-18T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.224500",
+            "Timestamp": "2026-12-18T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-18T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.377700",
+            "Timestamp": "2026-12-18T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.885800",
+            "Timestamp": "2026-12-18T01:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080600",
+            "Timestamp": "2026-12-18T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.049900",
+            "Timestamp": "2026-12-18T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.183300",
+            "Timestamp": "2026-12-18T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.142400",
+            "Timestamp": "2026-12-18T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.225100",
+            "Timestamp": "2026-12-18T00:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002200",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.051100",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.029800",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039100",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.174700",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.188800",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.077200",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.192800",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.294000",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.584800",
+            "Timestamp": "2026-12-17T23:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001800",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "23.653500",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.075700",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080300",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.026800",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036100",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.345700",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.839300",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021900",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027200",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033800",
+            "Timestamp": "2026-12-17T22:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081600",
+            "Timestamp": "2026-12-17T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031700",
+            "Timestamp": "2026-12-17T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.043600",
+            "Timestamp": "2026-12-17T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035900",
+            "Timestamp": "2026-12-17T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.302900",
+            "Timestamp": "2026-12-17T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.244700",
+            "Timestamp": "2026-12-17T21:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.231700",
+            "Timestamp": "2026-12-17T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "25.049300",
+            "Timestamp": "2026-12-17T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080900",
+            "Timestamp": "2026-12-17T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.143600",
+            "Timestamp": "2026-12-17T20:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002200",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081200",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021200",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.758900",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.405200",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027200",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033200",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033800",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031400",
+            "Timestamp": "2026-12-17T19:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031700",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036100",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045600",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.035900",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039200",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.158000",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.242800",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.881000",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.341900",
+            "Timestamp": "2026-12-17T18:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001800",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "23.387000",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.377700",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.082700",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.029600",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.049800",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.048400",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.227700",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.837900",
+            "Timestamp": "2026-12-17T17:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.302000",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "25.466900",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.941000",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.076100",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.184500",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.174300",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.191100",
+            "Timestamp": "2026-12-17T16:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021500",
+            "Timestamp": "2026-12-17T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.158400",
+            "Timestamp": "2026-12-17T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.189300",
+            "Timestamp": "2026-12-17T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.022000",
+            "Timestamp": "2026-12-17T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033700",
+            "Timestamp": "2026-12-17T15:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.043600",
+            "Timestamp": "2026-12-17T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.287600",
+            "Timestamp": "2026-12-17T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.572300",
+            "Timestamp": "2026-12-17T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.837900",
+            "Timestamp": "2026-12-17T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031400",
+            "Timestamp": "2026-12-17T14:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.080600",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.026400",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036100",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.045800",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039200",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.305700",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.766200",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.033800",
+            "Timestamp": "2026-12-17T13:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.377700",
+            "Timestamp": "2026-12-17T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.082200",
+            "Timestamp": "2026-12-17T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.145000",
+            "Timestamp": "2026-12-17T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.227700",
+            "Timestamp": "2026-12-17T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.022300",
+            "Timestamp": "2026-12-17T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027100",
+            "Timestamp": "2026-12-17T12:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.834700",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.082800",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.029500",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021700",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.884900",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.338100",
+            "Timestamp": "2026-12-17T11:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002200",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001800",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "20.001500",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1e",
+            "AvailabilityZoneId": "use1-az3",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "25.834800",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081400",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031500",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036000",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.159200",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.281600",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.417000",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.034000",
+            "Timestamp": "2026-12-17T10:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.026100",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.036000",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.042900",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.188400",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.012500",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.227700",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.836100",
+            "Timestamp": "2026-12-17T09:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "31.360800",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "22.984200",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "37.377700",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.049700",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.185200",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.174400",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.227700",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g7e.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "3.178000",
+            "Timestamp": "2026-12-17T08:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.002000",
+            "Timestamp": "2026-12-17T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.077200",
+            "Timestamp": "2026-12-17T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.029500",
+            "Timestamp": "2026-12-17T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "m7g.medium",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.021800",
+            "Timestamp": "2026-12-17T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.027100",
+            "Timestamp": "2026-12-17T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.031800",
+            "Timestamp": "2026-12-17T07:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "p5.48xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "30.558800",
+            "Timestamp": "2026-12-17T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.081200",
+            "Timestamp": "2026-12-17T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.792500",
+            "Timestamp": "2026-12-17T06:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.039300",
+            "Timestamp": "2026-12-17T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1f",
+            "AvailabilityZoneId": "use1-az5",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "1.569600",
+            "Timestamp": "2026-12-17T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.034300",
+            "Timestamp": "2026-12-17T05:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "t4g.nano",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.001400",
+            "Timestamp": "2026-12-17T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "m7g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.046000",
+            "Timestamp": "2026-12-17T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "g6e.4xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "2.280900",
+            "Timestamp": "2026-12-17T04:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.082800",
+            "Timestamp": "2026-12-17T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1a",
+            "AvailabilityZoneId": "use1-az1",
+            "InstanceType": "m7g.2xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.146800",
+            "Timestamp": "2026-12-17T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.883600",
+            "Timestamp": "2026-12-17T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1b",
+            "AvailabilityZoneId": "use1-az2",
+            "InstanceType": "g5.12xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "4.332200",
+            "Timestamp": "2026-12-17T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1d",
+            "AvailabilityZoneId": "use1-az6",
+            "InstanceType": "c6g.large",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.022400",
+            "Timestamp": "2026-12-17T03:00:00+00:00"
+        },
+        {
+            "AvailabilityZone": "us-east-1c",
+            "AvailabilityZoneId": "use1-az4",
+            "InstanceType": "m7g.xlarge",
+            "ProductDescription": "Linux/UNIX",
+            "SpotPrice": "0.083200",
+            "Timestamp": "2026-12-17T02:00:00+00:00"
+        }
+    ]
+}

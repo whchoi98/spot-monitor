@@ -1,0 +1,75 @@
+.bar {
+  flex: none;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 16px;
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-24);
+  max-width: var(--content-max);
+  min-height: var(--statusbar-h);
+  padding: var(--sp-4) var(--page-pad);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-12);
+}
+
+.item {
+  white-space: nowrap;
+}
+
+.code,
+.value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.value {
+  color: var(--text);
+}
+
+/* said in words; the color only repeats it */
+.late {
+  color: var(--warn);
+  font-weight: var(--fw-strong);
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-16);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.online {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.online::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  content: '';
+}
+
+.online[data-online='false'] {
+  color: var(--text);
+}
+
+.online[data-online='false']::before {
+  background: var(--warn);
+}

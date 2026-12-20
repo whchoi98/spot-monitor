@@ -1,0 +1,79 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+}
+
+/* the market panels of one region: one under the other on a narrow screen */
+.market {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-panel);
+}
+
+/* the table takes the width of its room and scrolls inside it */
+.tableRoom {
+  display: flex;
+  min-height: 0;
+}
+
+/*
+ * From 900px the screen is as tall as the room it has (App.module.css). The row of the table takes
+ * what the other rows leave and never less than --table-min-h: under that the page scrolls instead.
+ * A table with few rows is only as tall as its rows.
+ */
+@media (min-width: 900px) {
+  .view {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-rows: auto auto auto minmax(var(--table-min-h), 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* side by side, the summary a little narrower than the two lists */
+  .market {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 4fr);
+  }
+
+  .tableRoom {
+    align-self: start;
+    max-height: 100%;
+  }
+}
+
+.message {
+  padding: var(--sp-24) 0;
+  color: var(--text-muted);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-24);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.note {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+.note dt {
+  flex: none;
+  font-weight: var(--fw-strong);
+}
+
+.note dd {
+  margin: 0;
+}

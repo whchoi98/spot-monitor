@@ -1,0 +1,99 @@
+/* off screen until the keyboard reaches it */
+.skip {
+  position: absolute;
+  top: var(--sp-8);
+  left: var(--sp-8);
+  z-index: calc(var(--z-overlay) + 1);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* on a narrow screen the page scrolls as a whole: the top block leaves with it and the status bar is its last line */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+/* the command bar and the index strip */
+.top {
+  z-index: var(--z-topbar);
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.foot {
+  z-index: var(--z-topbar);
+  flex: none;
+}
+
+.main {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.page {
+  width: 100%;
+  max-width: var(--content-max);
+  padding: var(--sp-12) var(--page-pad) var(--sp-24);
+}
+
+@media (min-width: 900px) {
+  /* the top block and the status bar keep their place while the page scrolls between them */
+  .top {
+    position: sticky;
+    top: 0;
+  }
+
+  .foot {
+    position: sticky;
+    bottom: 0;
+  }
+
+  /*
+   * The status screen is exactly as tall as the window, so that its table can take the height the
+   * rows above it leave. Only what does not fit scrolls, inside the screen. Its filters and rows
+   * take the keyboard focus, which a scrolling box needs to be scrolled without a pointer.
+   */
+  .fit {
+    height: 100dvh;
+  }
+
+  .fit .main {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  /* at least as tall as the room the screen has, and as tall as its content when that is more */
+  .fit .page {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding-bottom: var(--sp-12);
+  }
+}
+
+/* focused by the skip link only */
+.main:focus {
+  outline: none;
+}
+
+.title {
+  font-size: var(--fs-20);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+}
+
+.lead {
+  margin-top: var(--sp-12);
+}

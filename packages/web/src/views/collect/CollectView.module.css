@@ -1,0 +1,312 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+  margin-top: var(--sp-12);
+  /* Korean breaks between words, not inside one */
+  word-break: keep-all;
+}
+
+/* the counts by health, when the screen last asked, and a failed refresh: one line where there is room */
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-8) var(--sp-24);
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0;
+}
+
+.count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+}
+
+.count dt {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.count dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-16);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-strong);
+}
+
+/* state is said in words; the color only repeats it, and only where there is something to see */
+.count[data-health='late'] dd {
+  color: var(--warn);
+}
+
+.count[data-health='failed'] dd {
+  color: var(--danger);
+}
+
+.count[data-zero] dd {
+  color: var(--text-muted);
+  font-weight: var(--fw-regular);
+}
+
+.checked {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.failed {
+  color: var(--danger);
+  font-size: var(--fs-13);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.quiet {
+  color: var(--text-muted);
+  font-size: var(--fs-14);
+}
+
+/*
+ * Two panels of the screen grid: the jobs take the room that is left beside the score
+ * configurations on a wide screen, and stand above them on a narrow one.
+ */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
+  align-items: start;
+  gap: var(--gap-panel);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-13);
+}
+
+.table th,
+.table td {
+  padding: var(--sp-8);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  padding-top: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.table td[data-col='okAt'] {
+  white-space: nowrap;
+}
+
+/* the heading of a job: a quiet band over its regions */
+.table .job {
+  padding: var(--sp-4) var(--sp-8);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  font-weight: var(--fw-regular);
+}
+
+.table tbody + tbody .job {
+  /* room between two jobs without a rule */
+  border-top: var(--sp-8) solid var(--surface);
+}
+
+.jobName {
+  font-weight: var(--fw-strong);
+}
+
+.every {
+  margin-left: var(--sp-4);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+/* a light rule between two regions of a job; the first region keeps the room of one, so every row is as tall */
+.table tbody tr[data-job][data-region] > * {
+  border-top: 1px solid transparent;
+}
+
+.table tbody tr:not([data-group]) + tr[data-job] > * {
+  border-top-color: var(--surface-2);
+}
+
+.table th.num,
+.table td.num {
+  text-align: right;
+}
+
+.table td.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.region {
+  font-weight: var(--fw-regular);
+}
+
+.short {
+  font-family: var(--font-mono);
+  font-weight: var(--fw-strong);
+}
+
+.health {
+  white-space: nowrap;
+}
+
+/* state is said in words; the color only repeats it, and the weight marks what needs a look */
+tr[data-health='ok'] .health {
+  color: var(--ok);
+}
+
+tr[data-health='late'] .health {
+  color: var(--warn);
+  font-weight: var(--fw-strong);
+}
+
+tr[data-health='failed'] .health {
+  color: var(--danger);
+  font-weight: var(--fw-strong);
+}
+
+tr[data-health='never'] .health {
+  color: var(--text-muted);
+}
+
+/* the error belongs to the row above it: no rule between the two */
+.table tbody tr[data-error] > td {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.errorLabel {
+  font-weight: var(--fw-strong);
+}
+
+.errorText {
+  display: block;
+  margin-top: var(--sp-2);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+tr[data-error][data-health='failed'] .errorLabel,
+tr[data-error][data-health='failed'] .errorText {
+  color: var(--danger);
+}
+
+/* the three states of a configuration as parts of one bar; the facts under it carry the numbers */
+.bar {
+  display: flex;
+  gap: var(--sp-2);
+  height: 8px;
+  margin-bottom: var(--sp-12);
+}
+
+.bar span {
+  flex: 0 0 auto;
+  min-width: 4px;
+  border-radius: 2px;
+}
+
+.bar [data-part='active'],
+.fact[data-part='active'] dt::before {
+  background: var(--accent);
+}
+
+.bar [data-part='pending'],
+.fact[data-part='pending'] dt::before {
+  background: var(--border-strong);
+}
+
+/* left out: an outline with no fill, so that it differs from the other two without its color */
+.bar [data-part='skipped'],
+.fact[data-part='skipped'] dt::before {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.facts {
+  display: grid;
+  gap: var(--sp-8);
+  margin: 0;
+  font-size: var(--fs-13);
+}
+
+.fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-12);
+}
+
+.fact dt {
+  color: var(--text-muted);
+}
+
+/* the key of the bar */
+.fact[data-part] dt::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--sp-8);
+  border-radius: 2px;
+  content: '';
+}
+
+.fact dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* a time or a length of time is a phrase, not a figure to compare down the column */
+.fact dd time,
+.fact dd[data-stat='interval'] {
+  font-family: var(--font-sans);
+}
+
+.note {
+  margin-top: var(--sp-12);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* four columns on a phone: the region by its short code alone; a screen reader still gets the name */
+@media (max-width: 480px) {
+  .regionName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

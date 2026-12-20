@@ -1,0 +1,195 @@
+/* The tables and the histories of one type in one region. */
+.state {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+
+.quiet {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* a table wider than the panel scrolls inside its own box */
+.tableBox {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/*
+ * Each cell owns its whole hairline. With collapsed borders two rows share one, and a row is
+ * then 48.5px or 49px tall depending on where it stands.
+ */
+.azTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-tight);
+}
+
+.azTable caption {
+  padding-bottom: var(--sp-4);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+  text-align: left;
+}
+
+.azTable caption.rangeCaption {
+  font-size: var(--fs-13);
+}
+
+.azTable th,
+.azTable td {
+  padding: var(--sp-8) var(--sp-4);
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  font-weight: var(--fw-regular);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.azTable th:first-child,
+.azTable td:first-child {
+  padding-left: 0;
+}
+
+.azTable th:last-child,
+.azTable td:last-child {
+  padding-right: 0;
+}
+
+/* a column name of two words may take two lines: the figures under it decide the width */
+.azTable thead th {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  white-space: normal;
+}
+
+.azTable td {
+  font-family: var(--font-mono);
+}
+
+.azTable .text {
+  text-align: left;
+}
+
+.azName {
+  font-family: var(--font-mono);
+}
+
+/* the second line of a cell: what the value above it is about */
+.sub {
+  display: block;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+}
+
+.cheapest {
+  color: var(--accent);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8) var(--sp-16);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.controlLabel {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+/* a history is one box of the screen grid, like a panel */
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  min-width: 0;
+  padding: var(--sp-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.sectionTitle {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+  line-height: 20px;
+}
+
+.chart {
+  min-width: 0;
+}
+
+/* axis figures and AZ letters in the face of the table's figures: 2.400 must not read as 2,400 */
+.chart :global(.ztd-svg) text {
+  font-family: var(--font-mono);
+}
+
+/* inside the tooltip box of the chart */
+.tip {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 132px;
+}
+
+.tipTime {
+  color: var(--text-muted);
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+/* the color of the AZ's line */
+.tipRow::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--chart-muted);
+  content: '';
+}
+
+.tipRow[data-highlight]::before {
+  background: var(--accent);
+}
+
+.tipName {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+
+.tipValue {
+  font-family: var(--font-mono);
+}
+
+.tipRow[data-highlight] .tipValue {
+  font-weight: var(--fw-strong);
+}

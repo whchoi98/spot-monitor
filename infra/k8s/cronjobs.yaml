@@ -1,0 +1,270 @@
+# The four collection jobs. Each runs the collector of the same image as the API server, one run
+# at a time and without retries: a run that fails is tried again at its next time, and the
+# collection status screen shows the error.
+#
+# The prices job is created suspended until the first load of the price history has run
+# (scripts/deploy.sh sets PRICES_SUSPEND), so the two never write the same day of a series.
+# Spot prices of every Region, every 10 minutes
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spot-monitor-prices
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-prices
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  schedule: "*/10 * * * *"
+  suspend: ${PRICES_SUSPEND}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 540
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: spot-monitor-prices
+            app.kubernetes.io/part-of: spot-monitor
+          annotations:
+            instrumentation.opentelemetry.io/inject-python: "false"
+            instrumentation.opentelemetry.io/inject-java: "false"
+            instrumentation.opentelemetry.io/inject-nodejs: "false"
+            instrumentation.opentelemetry.io/inject-dotnet: "false"
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: spot-monitor-collector
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: arm64
+            karpenter.sh/nodepool: general
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: collector
+              image: ${IMAGE}
+              command: ["node", "packages/collector/dist/cli.js", "prices"]
+              env:
+                - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+                - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: {}
+---
+# placement scores, twice an hour; the job spaces its own requests
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spot-monitor-scores
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-scores
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  schedule: "5,35 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: spot-monitor-scores
+            app.kubernetes.io/part-of: spot-monitor
+          annotations:
+            instrumentation.opentelemetry.io/inject-python: "false"
+            instrumentation.opentelemetry.io/inject-java: "false"
+            instrumentation.opentelemetry.io/inject-nodejs: "false"
+            instrumentation.opentelemetry.io/inject-dotnet: "false"
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: spot-monitor-collector
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: arm64
+            karpenter.sh/nodepool: general
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: collector
+              image: ${IMAGE}
+              command: ["node", "packages/collector/dist/cli.js", "scores"]
+              env:
+                - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+                - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: {}
+---
+# interruption frequency from the Spot Advisor data, every 6 hours
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spot-monitor-advisor
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-advisor
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  schedule: "15 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: spot-monitor-advisor
+            app.kubernetes.io/part-of: spot-monitor
+          annotations:
+            instrumentation.opentelemetry.io/inject-python: "false"
+            instrumentation.opentelemetry.io/inject-java: "false"
+            instrumentation.opentelemetry.io/inject-nodejs: "false"
+            instrumentation.opentelemetry.io/inject-dotnet: "false"
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: spot-monitor-collector
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: arm64
+            karpenter.sh/nodepool: general
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: collector
+              image: ${IMAGE}
+              command: ["node", "packages/collector/dist/cli.js", "advisor"]
+              env:
+                - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+                - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: {}
+---
+# instance types, offerings and On-Demand prices, once a day (UTC)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spot-monitor-catalog
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-catalog
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  schedule: "40 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: spot-monitor-catalog
+            app.kubernetes.io/part-of: spot-monitor
+          annotations:
+            instrumentation.opentelemetry.io/inject-python: "false"
+            instrumentation.opentelemetry.io/inject-java: "false"
+            instrumentation.opentelemetry.io/inject-nodejs: "false"
+            instrumentation.opentelemetry.io/inject-dotnet: "false"
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: spot-monitor-collector
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: arm64
+            karpenter.sh/nodepool: general
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: collector
+              image: ${IMAGE}
+              command: ["node", "packages/collector/dist/cli.js", "catalog"]
+              env:
+                - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+                - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: {}

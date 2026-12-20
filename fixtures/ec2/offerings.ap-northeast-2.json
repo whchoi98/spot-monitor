@@ -1,0 +1,164 @@
+{
+    "InstanceTypeOfferings": [
+        {
+            "InstanceType": "c6g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "t4g.nano",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "g6e.4xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "t4g.nano",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "m7g.2xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "g5.12xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "c6g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "m7g.xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "c6g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "m7g.medium",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "m7g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "m7g.2xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "m7g.medium",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "m7g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "m7g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "g7e.2xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "p5.48xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "m7g.2xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "t4g.nano",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "g6e.4xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "m7g.medium",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "m7g.2xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "m7g.xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "g5.12xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        },
+        {
+            "InstanceType": "m7g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "t4g.nano",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "m7g.xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az2"
+        },
+        {
+            "InstanceType": "g5.12xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az3"
+        },
+        {
+            "InstanceType": "c6g.large",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "m7g.medium",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "m7g.xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az4"
+        },
+        {
+            "InstanceType": "g7e.2xlarge",
+            "LocationType": "availability-zone-id",
+            "Location": "apne2-az1"
+        }
+    ]
+}

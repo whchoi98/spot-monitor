@@ -1,0 +1,136 @@
+# The API server: two Pods in different zones, the Service the ALB targets, and the budget that
+# keeps one Pod serving while a node is replaced.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spot-monitor-api
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-api
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spot-monitor-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spot-monitor-api
+        app.kubernetes.io/part-of: spot-monitor
+      annotations:
+        # The cluster's instrumentation and mesh add nothing to these Pods.
+        instrumentation.opentelemetry.io/inject-python: "false"
+        instrumentation.opentelemetry.io/inject-java: "false"
+        instrumentation.opentelemetry.io/inject-nodejs: "false"
+        instrumentation.opentelemetry.io/inject-dotnet: "false"
+        sidecar.istio.io/inject: "false"
+    spec:
+      serviceAccountName: spot-monitor-api
+      # 20 seconds of preStop, then time for the server to close
+      terminationGracePeriodSeconds: 45
+      # The general node pool launches arm64 nodes in private subnets only.
+      nodeSelector:
+        kubernetes.io/arch: arm64
+        karpenter.sh/nodepool: general
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: spot-monitor-api
+          # Counted per rollout, so the two Pods of a new version also end up in different zones.
+          matchLabelKeys:
+            - pod-template-hash
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: ${IMAGE}
+          ports:
+            - name: http
+              containerPort: 8080
+          # The Region is not set here: the server uses the home Region of its configuration.
+          env:
+            - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+            - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+            - { name: COGNITO_DOMAIN, value: "${COGNITO_DOMAIN}" }
+            - { name: COGNITO_CLIENT_ID, value: "${COGNITO_CLIENT_ID}" }
+            - { name: COGNITO_USER_POOL_ID, value: "${COGNITO_USER_POOL_ID}" }
+            - { name: COOKIE_KEY_SECRET_ID, value: "${COOKIE_KEY_SECRET_ID}" }
+            - { name: PUBLIC_BASE_URL, value: "${PUBLIC_BASE_URL}" }
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          # A Pod that is told to stop (a rollout, a node that Karpenter removes) keeps
+          # serving while the ALB takes its target out.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 20
+          # The server reads the cookie key before it listens.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spot-monitor-api
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: spot-monitor-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: spot-monitor-api
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spot-monitor-api

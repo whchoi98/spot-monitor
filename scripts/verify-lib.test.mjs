@@ -1,0 +1,142 @@
+// The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
+import { describe, expect, it } from 'vitest';
+import { assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, snapshotProblems } from './verify-lib.mjs';
+
+describe('parseEnvFile', () => {
+  it('reads the export lines of the local env file and nothing else', () => {
+    const text = '# Written by preflight\nexport AWS_REGION="xx-test-1"\nexport ALB_SUBNET_IDS="subnet-a,subnet-b"\necho no\nexport EMPTY=""\n';
+    expect(parseEnvFile(text)).toEqual({ AWS_REGION: 'xx-test-1', ALB_SUBNET_IDS: 'subnet-a,subnet-b', EMPTY: '' });
+  });
+
+  it('reads a line that ends with a comment, as the example file has them', () => {
+    expect(parseEnvFile('export VPC_ID="vpc-a"   # VPC of the cluster\n')).toEqual({ VPC_ID: 'vpc-a' });
+  });
+});
+
+describe('makeMask', () => {
+  it('replaces the given values and anything with the form of an identifier', () => {
+    const mask = makeMask([['app.example.test', '<address>'], ['', '<never>']]);
+    const text = 'https://app.example.test/x arn:aws:iam::111122223333:role/r sg-0123456789abcdef0 subnet-0123456789abcdef0 vpc-0123456789abcdef0 i-0123456789abcdef0 d111111abcdef8.cloudfront.net';
+    expect(mask(text)).toBe('https://<address>/x <arn> <sg> <subnet> <vpc> <instance> <cloudfront>');
+    expect(mask('account 111122223333, pool ap-northeast-2_AbCdEfGhI')).toBe('account <account>, pool <pool>');
+  });
+});
+
+describe('snapshotProblems', () => {
+  const now = 1_797_700_000;
+  const types = Array.from({ length: 500 }, (_, i) => ({ type: `t${i}` }));
+  const good = { region: 'r1', pricesAt: now - 1799, types };
+  const check = (snapshot, encoding = 'gzip') => snapshotProblems(snapshot, { region: 'r1', now, encoding });
+
+  it('accepts prices under 30 minutes old, 500 types and a gzip body', () => {
+    expect(check(good)).toEqual([]);
+  });
+
+  it('names prices that are 30 minutes old or were never collected', () => {
+    expect(check({ ...good, pricesAt: now - 1801 })).toEqual(['prices are 30 min old (limit 30)']);
+    expect(check({ ...good, pricesAt: null })).toEqual(['prices were never collected']);
+  });
+
+  it('names a short type list, a body that is not gzip and a snapshot of another region', () => {
+    expect(check({ ...good, types: types.slice(1) })).toEqual(['499 types (need 500 or more)']);
+    expect(check(good, null)).toEqual(['content-encoding is missing, not gzip']);
+    expect(check({ ...good, region: 'r2' })).toEqual(['the snapshot is for r2']);
+    expect(check(null)).toEqual(['the answer is not a snapshot']);
+  });
+});
+
+describe('ingressRuleProblems', () => {
+  const rule = (over = {}) => ({ IsEgress: false, IpProtocol: 'tcp', FromPort: 80, ToPort: 80, ReferencedGroupInfo: { GroupId: 'sg-origin' }, ...over });
+
+  it('accepts exactly one inbound rule: port 80 from the VPC origin group', () => {
+    expect(ingressRuleProblems([rule(), { IsEgress: true, IpProtocol: 'tcp', FromPort: 8080, ToPort: 8080 }], 'sg-origin')).toEqual([]);
+  });
+
+  it('names a missing rule and a second rule', () => {
+    expect(ingressRuleProblems([{ IsEgress: true }], 'sg-origin')).toEqual(['0 inbound rules (want 1)']);
+    expect(ingressRuleProblems([rule(), rule()], 'sg-origin')).toEqual(['2 inbound rules (want 1)']);
+  });
+
+  it('names a rule for an address range, another port or another group', () => {
+    expect(ingressRuleProblems([rule({ ReferencedGroupInfo: undefined, CidrIpv4: '0.0.0.0/0' })], 'sg-origin')).toEqual(['the inbound rule is not from the VPC origin group']);
+    expect(ingressRuleProblems([rule({ FromPort: 443, ToPort: 443 })], 'sg-origin')).toEqual(['the inbound rule is tcp 443-443, not tcp 80']);
+    expect(ingressRuleProblems([rule({ ReferencedGroupInfo: { GroupId: 'sg-other' } })], 'sg-origin')).toEqual(['the inbound rule is not from the VPC origin group']);
+    expect(ingressRuleProblems([rule({ IpProtocol: '-1', FromPort: -1, ToPort: -1 })], 'sg-origin')).toEqual(['the inbound rule is -1 -1--1, not tcp 80']);
+  });
+});
+
+describe('hasIgwRoute', () => {
+  it('finds a route to an internet gateway, default or not', () => {
+    expect(hasIgwRoute({ Routes: [{ GatewayId: 'local' }, { NatGatewayId: 'nat-1', DestinationCidrBlock: '0.0.0.0/0' }] })).toBe(false);
+    expect(hasIgwRoute({ Routes: [{ GatewayId: 'local' }, { GatewayId: 'igw-1', DestinationCidrBlock: '0.0.0.0/0' }] })).toBe(true);
+    expect(hasIgwRoute({ Routes: [{ GatewayId: 'igw-1', DestinationCidrBlock: '198.51.100.0/24' }] })).toBe(true);
+  });
+
+  it('counts a route table that could not be read as public', () => {
+    expect(hasIgwRoute(undefined)).toBe(true);
+  });
+});
+
+describe('placementProblems', () => {
+  const node = (name, zone, pool = 'general') => ({ metadata: { name, labels: { 'karpenter.sh/nodepool': pool, 'topology.kubernetes.io/zone': zone } } });
+  const pod = (name, nodeName, over = {}) => ({
+    metadata: { name, labels: { 'app.kubernetes.io/name': over.app ?? 'spot-monitor-api' } },
+    spec: { nodeName, nodeSelector: over.selector ?? { 'karpenter.sh/nodepool': 'general' }, containers: [{ name: 'api' }] },
+    status: { phase: over.phase ?? 'Running' },
+  });
+  const nodes = [node('n1', 'zone-a'), node('n2', 'zone-b'), node('n3', 'zone-a', 'gpu')];
+  const options = { nodepool: 'general', apiName: 'spot-monitor-api' };
+
+  it('accepts two API Pods in two zones and a job Pod, all on nodes of the node pool', () => {
+    const found = placementProblems([pod('a', 'n1'), pod('b', 'n2'), pod('job', 'n1', { app: 'spot-monitor-prices', phase: 'Succeeded' })], nodes, options);
+    expect(found.problems).toEqual([]);
+    expect(found.nodeNames).toEqual(['n1', 'n2']);
+    expect(found.apiZones).toEqual(['zone-a', 'zone-b']);
+  });
+
+  it('names API Pods that share a zone, and fewer than two running', () => {
+    expect(placementProblems([pod('a', 'n1'), pod('b', 'n1')], nodes, options).problems).toEqual(['the 2 running API Pods are in 1 zone(s)']);
+    expect(placementProblems([pod('a', 'n1'), pod('b', 'n2', { phase: 'Pending' })], nodes, options).problems).toEqual(['1 API Pod(s) running (need 2 or more)']);
+  });
+
+  it('names a Pod on a node of another pool and a Pod without the node selector', () => {
+    expect(placementProblems([pod('a', 'n1'), pod('b', 'n2'), pod('c', 'n3', { app: 'spot-monitor-scores' })], nodes, options).problems).toEqual(['Pod c runs on a node of the pool gpu']);
+    expect(placementProblems([pod('a', 'n1'), pod('b', 'n2', { selector: {} })], nodes, options).problems).toEqual(['Pod b does not select the node pool general']);
+  });
+
+  it('does not fail a finished Pod whose node is gone', () => {
+    const found = placementProblems([pod('a', 'n1'), pod('b', 'n2'), pod('old', 'n9', { app: 'spot-monitor-prices', phase: 'Succeeded' })], nodes, options);
+    expect(found.problems).toEqual([]);
+    expect(found.goneNodes).toBe(1);
+  });
+
+  it('names a running Pod whose node is not in the node list', () => {
+    expect(placementProblems([pod('a', 'n1'), pod('b', 'n9')], nodes, options).problems).toEqual(['the node of Pod b is not in the node list', '1 API Pod(s) on a known node (need 2 or more)']);
+  });
+});
+
+describe('injectionProblems', () => {
+  const pod = (name, spec) => ({ metadata: { name }, spec: { containers: [{ name: 'api', image: 'registry/app:1' }], ...spec } });
+
+  it('accepts Pods with their one container and no init container', () => {
+    expect(injectionProblems([pod('a', {}), pod('b', { initContainers: [] })])).toEqual([]);
+  });
+
+  it('names an OpenTelemetry init container and a second container', () => {
+    expect(injectionProblems([pod('a', { initContainers: [{ name: 'opentelemetry-auto-instrumentation-nodejs', image: 'x' }] })])).toEqual(['Pod a has the init container opentelemetry-auto-instrumentation-nodejs']);
+    expect(injectionProblems([pod('a', { initContainers: [{ name: 'init', image: 'ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:1' }] })])).toEqual(['Pod a has the init container init']);
+    expect(injectionProblems([pod('a', { containers: [{ name: 'api' }, { name: 'istio-proxy' }] })])).toEqual(['Pod a has 2 containers (want 1): api, istio-proxy']);
+  });
+
+  it('names injected instrumentation settings of a container', () => {
+    const env = [{ name: 'TABLE_NAME', value: 't' }, { name: 'OTEL_SERVICE_NAME', value: 'x' }];
+    expect(injectionProblems([pod('a', { containers: [{ name: 'api', env }] })])).toEqual(['Pod a carries the setting OTEL_SERVICE_NAME']);
+  });
+});
+
+describe('assetPaths', () => {
+  it('lists the /assets/ files a page names, each once', () => {
+    const html = '<script type="module" src="/assets/index-AbC123.js"></script><link rel="stylesheet" href="/assets/index-x9.css"><link rel="modulepreload" href="/assets/index-AbC123.js"><script src="/boot.js"></script>';
+    expect(assetPaths(html)).toEqual(['/assets/index-AbC123.js', '/assets/index-x9.css']);
+  });
+});

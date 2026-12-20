@@ -1,0 +1,140 @@
+.strip {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* the text of the first cell starts where the page does */
+.inner {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: var(--content-max);
+  padding: 0 calc(var(--page-pad) - var(--sp-16));
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-8) var(--sp-16);
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.cell + .cell {
+  border-left: 1px solid var(--border);
+}
+
+.cell:hover {
+  background: var(--surface-2);
+}
+
+/* the region on screen: a surface step and the accent on its code, no bar on an edge */
+.cell[aria-current='true'] {
+  background: var(--surface-2);
+}
+
+.cell[aria-current='true'] .code {
+  color: var(--accent);
+}
+
+/* the block around the strip would cut an outline drawn outside the cell */
+.cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-width: 0;
+  font-size: var(--fs-12);
+  line-height: 16px;
+}
+
+.code {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: var(--fw-strong);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.late {
+  flex: none;
+  margin-left: auto;
+  color: var(--warn);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+/* one line where the cell is wide enough for both indexes; the GPU index goes under the other where it is not */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-12);
+  min-width: 0;
+}
+
+.lead,
+.second {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.lead {
+  gap: var(--sp-8);
+  line-height: 20px;
+}
+
+.second {
+  gap: var(--sp-4);
+  line-height: 16px;
+}
+
+.value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lead .value {
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+
+.label,
+.state {
+  color: var(--text-muted);
+}
+
+.state {
+  min-width: 0;
+  font-size: var(--fs-12);
+  line-height: 16px;
+}
+
+@media (max-width: 899px) {
+  /* two regions a row */
+  .inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cell:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .cell:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+}

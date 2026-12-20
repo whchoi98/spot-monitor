@@ -1,0 +1,127 @@
+/* App.tsx keeps this bar and the index strip under it in place as one block */
+.bar {
+  background: var(--surface);
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--sp-24);
+  max-width: var(--content-max);
+  min-height: var(--topbar-h);
+  padding: 0 var(--page-pad);
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-24);
+  min-width: 0;
+}
+
+.brand {
+  color: var(--text);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 var(--sp-12);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.navLink:hover {
+  color: var(--text);
+}
+
+.navLink[aria-current='page'] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* the scrolling row would cut an outline drawn outside the link */
+.navLink:focus-visible {
+  outline-offset: -2px;
+}
+
+.tools {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.signOut {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+}
+
+.signOut:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.narrow {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* two rows: name and screens, then search and settings */
+  .inner {
+    padding-bottom: var(--sp-8);
+  }
+
+  .lead {
+    flex: 1 1 100%;
+    gap: var(--sp-12);
+    height: 44px;
+  }
+
+  .tools {
+    flex: 1 1 100%;
+  }
+
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: inline;
+  }
+}
+
+@media (max-width: 400px) {
+  /* at 360px the search field, both switches and sign-out share the second row only with the smaller gap */
+  .tools {
+    gap: var(--sp-4);
+  }
+}

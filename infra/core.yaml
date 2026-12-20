@@ -1,0 +1,327 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Spot Monitor core: the image repository, the data bucket, the table, the Cognito user pool,
+  two generated secrets, the security group of the internal ALB, and the roles of the API Pods
+  and the collection jobs.
+
+# Deployed twice: first with the default PublicBaseUrl, then with the CloudFront address once the
+# edge stack exists (that adds the address to the Cognito client).
+
+Parameters:
+  PublicBaseUrl:
+    Type: String
+    Default: https://pending.invalid
+    AllowedPattern: "^https://[A-Za-z0-9.-]+$"
+    Description: The address the browser uses, such as https://d111111abcdef8.example. The default stands in until the edge stack exists.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  VpcOriginSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: CloudFront-VPCOrigins-Service-SG, the group of the CloudFront VPC origin network interfaces.
+  ClusterSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Cluster security group of the EKS cluster. The ALB sends to Pods in it.
+  ClusterName:
+    Type: String
+    Default: icn-eks-01
+
+Resources:
+  # ---------------------------------------------------------------- image
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: spot-monitor
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      # every image can be built again from the source
+      EmptyOnDelete: true
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  # ---------------------------------------------------------------- data
+  # state/ holds the latest values of each job, snapshots/ what the screens read, catalog/ the
+  # instance types, advisor/history/ the days the interruption data changed.
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  DataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt DataBucket.Arn
+              - !Sub "${DataBucket.Arn}/*"
+            Condition:
+              Bool: { aws:SecureTransport: "false" }
+
+  # Price and score time series (one item per series and day), the collection status and the
+  # placement score request configurations. Items with a ttl attribute expire on their own.
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: spot-monitor
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  # ---------------------------------------------------------------- login
+  # No sign-up: an administrator creates each user (scripts/create-user.sh).
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: spot-monitor
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 1
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{ Name: admin_only, Priority: 1 }]
+      MfaConfiguration: "OFF"
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      # spot-monitor-<first part of the stack ID>, unique without naming the account
+      Domain: !Join ["-", [spot-monitor, !Select [0, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]]]
+
+  # A public client: no secret, authorization code with PKCE. The server sends the code challenge.
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: spot-monitor-web
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: [COGNITO]
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      CallbackURLs:
+        - !Sub "${PublicBaseUrl}/auth/callback"
+      LogoutURLs:
+        - !Sub "${PublicBaseUrl}/"
+
+  # ---------------------------------------------------------------- secrets
+  # CloudFront sends this value in a header; the ALB forwards only requests that carry it.
+  OriginVerifySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: spot-monitor/origin-verify
+      Description: Header value CloudFront sends to the Spot Monitor ALB
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  # Key the API server signs its session cookie with.
+  CookieKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: spot-monitor/cookie-key
+      Description: Signing key of the Spot Monitor session cookie
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+
+  # ---------------------------------------------------------------- network
+  # The internal ALB carries this group and the load balancer controller's shared backend group.
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only the CloudFront VPC origin network interfaces may reach the Spot Monitor ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref VpcOriginSecurityGroupId
+          Description: CloudFront VPC origins managed service group
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          DestinationSecurityGroupId: !Ref ClusterSecurityGroupId
+          Description: Private EKS IP targets
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  # ---------------------------------------------------------------- Pod roles
+  # The API Pods: read snapshots and series, keep sessions, call both models (the chatbot and
+  # the forecast screens of the later plans).
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: spot-monitor-api-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: pods.eks.amazonaws.com }
+            Action: [sts:AssumeRole, sts:TagSession]
+            Condition:
+              StringEquals:
+                aws:RequestTag/eks-cluster-arn: !Sub "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/${ClusterName}"
+                aws:RequestTag/kubernetes-namespace: spot-monitor
+                aws:RequestTag/kubernetes-service-account: spot-monitor-api
+      Policies:
+        - PolicyName: spot-monitor-api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadAndKeepItems
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+                Resource: !GetAtt Table.Arn
+              # With this, a key that does not exist yet answers 404 and not 403.
+              - Sid: TellAMissingObjectFromADeniedOne
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DataBucket.Arn
+              - Sid: ReadObjects
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${DataBucket.Arn}/*"
+              - Sid: ReadTheCookieKey
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref CookieKeySecret
+              # A global inference profile sends the call to the model in any of its Regions, so
+              # the model is named with and without a Region.
+              - Sid: CallHaikuAndSonnet
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-5-5"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-5-5*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-5-5*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5*"
+
+  ApiIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref ClusterName
+      Namespace: spot-monitor
+      ServiceAccount: spot-monitor-api
+      RoleArn: !GetAtt ApiRole.Arn
+
+  # The collection jobs: read Spot data in every Region of the configuration, write the series
+  # and the snapshots, call Sonnet (the forecast job of plan 3).
+  CollectorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: spot-monitor-collector-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: pods.eks.amazonaws.com }
+            Action: [sts:AssumeRole, sts:TagSession]
+            Condition:
+              StringEquals:
+                aws:RequestTag/eks-cluster-arn: !Sub "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/${ClusterName}"
+                aws:RequestTag/kubernetes-namespace: spot-monitor
+                aws:RequestTag/kubernetes-service-account: spot-monitor-collector
+      Policies:
+        - PolicyName: spot-monitor-collector
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Read calls that take no resource to name.
+              - Sid: ReadSpotData
+                Effect: Allow
+                Action:
+                  - ec2:DescribeSpotPriceHistory
+                  - ec2:GetSpotPlacementScores
+                  - ec2:DescribeInstanceTypes
+                  - ec2:DescribeInstanceTypeOfferings
+                  - ec2:DescribeAvailabilityZones
+                Resource: "*"
+              - Sid: ReadOnDemandPrices
+                Effect: Allow
+                Action: pricing:GetProducts
+                Resource: "*"
+              - Sid: WriteSeriesAndStatus
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:BatchWriteItem]
+                Resource: !GetAtt Table.Arn
+              # A job reads its own state file before the first one exists; with this, that key
+              # answers 404 and not 403.
+              - Sid: TellAMissingObjectFromADeniedOne
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DataBucket.Arn
+              - Sid: ReadAndWriteObjects
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${DataBucket.Arn}/*"
+              - Sid: CallSonnet
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5*"
+
+  CollectorIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref ClusterName
+      Namespace: spot-monitor
+      ServiceAccount: spot-monitor-collector
+      RoleArn: !GetAtt CollectorRole.Arn
+
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+  BucketName:
+    Value: !Ref DataBucket
+  TableName:
+    Value: !Ref Table
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  CognitoDomain:
+    Value: !Sub "${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com"
+  OriginVerifySecretArn:
+    Value: !Ref OriginVerifySecret
+  CookieKeySecretArn:
+    Value: !Ref CookieKeySecret
+  AlbSecurityGroupId:
+    Value: !GetAtt AlbSecurityGroup.GroupId

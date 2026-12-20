@@ -1,0 +1,91 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Spot Monitor edge - a CloudFront distribution that reaches the internal ALB through a VPC origin
+
+# Deployed after the manifests: the Ingress creates the ALB this template points at.
+# The path is CloudFront, the VPC origin's network interfaces in the private subnets, the
+# internal ALB, the Pods. The ALB forwards only requests that carry X-Origin-Verify.
+
+Parameters:
+  AlbArn:
+    Type: String
+    Description: ARN of the internal ALB spot-monitor-icn-private.
+  AlbDnsName:
+    Type: String
+    Description: DNS name of the internal ALB.
+  OriginVerifySecretArn:
+    Type: String
+    Description: The secret whose value CloudFront sends in X-Origin-Verify.
+  OriginVerifyVersion:
+    Type: String
+    Description: Version ID of the secret value to send. A new value has a new ID, and that change is what makes CloudFormation update the header.
+
+Resources:
+  VpcOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: spot-monitor-alb
+        Arn: !Ref AlbArn
+        HTTPPort: 80
+        OriginProtocolPolicy: http-only
+      Tags:
+        - Key: Project
+          Value: spot-monitor
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Spot Monitor
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: alb
+            DomainName: !Ref AlbDnsName
+            VpcOriginConfig:
+              VpcOriginId: !GetAtt VpcOrigin.Id
+              # A stream of the later plans sends a line well inside this wait.
+              OriginReadTimeout: 60
+              OriginKeepaliveTimeout: 60
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !Sub "{{resolve:secretsmanager:${OriginVerifySecretArn}:SecretString:::${OriginVerifyVersion}}}"
+        # The API, the login routes, the page, the manifest and the service worker: never cached
+        # here, everything of the viewer's request goes to the server. The server compresses its
+        # own answers (a snapshot is stored compressed), and a stream must not be compressed.
+        DefaultCacheBehavior:
+          TargetOriginId: alb
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3  # Managed-AllViewer
+          Compress: false
+        # Files with a content hash in their names, and the icons.
+        CacheBehaviors:
+          - PathPattern: /assets/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6        # Managed-CachingOptimized
+            Compress: true
+          - PathPattern: /icons/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6        # Managed-CachingOptimized
+            Compress: true
+      Tags:
+        - Key: Project
+          Value: spot-monitor
+
+Outputs:
+  DistributionDomainName:
+    Value: !GetAtt Distribution.DomainName
+  DistributionId:
+    Value: !Ref Distribution

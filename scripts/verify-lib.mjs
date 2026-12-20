@@ -1,0 +1,148 @@
+// The judgements of scripts/verify-live.mjs, kept apart from the calls that fetch what they judge so
+// that they can be tested without a deployed app. Each takes what the app, the AWS CLI or kubectl
+// answered and returns the problems it finds; no problem means the check passes.
+
+export const NODEPOOL_LABEL = 'karpenter.sh/nodepool';
+export const ZONE_LABEL = 'topology.kubernetes.io/zone';
+export const APP_LABEL = 'app.kubernetes.io/name';
+export const MAX_PRICE_AGE_SEC = 30 * 60;
+export const MIN_TYPES = 500;
+
+/** The `export NAME="value"` lines of infra/env.local.sh; a comment may follow the value. */
+export function parseEnvFile(text) {
+  const values = {};
+  for (const line of text.split('\n')) {
+    const found = /^export ([A-Z][A-Z0-9_]*)="([^"]*)"\s*(?:#.*)?$/.exec(line.trim());
+    if (found) values[found[1]] = found[2];
+  }
+  return values;
+}
+
+const IDENTIFIER_FORMS = [
+  [/arn:aws[a-z-]*:[^\s"',)]+/g, '<arn>'],
+  [/\bsg-[0-9a-f]{8,17}\b/g, '<sg>'],
+  [/\bsubnet-[0-9a-f]{8,17}\b/g, '<subnet>'],
+  [/\bvpc-[0-9a-f]{8,17}\b/g, '<vpc>'],
+  [/\bi-[0-9a-f]{8,17}\b/g, '<instance>'],
+  [/\b[a-z0-9]{13,14}\.cloudfront\.net\b/g, '<cloudfront>'],
+  [/\b[a-z0-9-]+\.auth\.[a-z0-9-]+\.amazoncognito\.com\b/g, '<cognito>'],
+  [/\b[a-z]{2}-[a-z]+-\d_[A-Za-z0-9]+\b/g, '<pool>'],
+  [/\b\d{12}\b/g, '<account>'],
+];
+
+/**
+ * A function for everything the script prints: the given values first (longest first, so that a
+ * value inside another one is not cut in two), then anything with the form of an identifier.
+ */
+export function makeMask(hidden) {
+  const pairs = hidden.filter(([value]) => typeof value === 'string' && value !== '').sort((a, b) => b[0].length - a[0].length);
+  return (text) => {
+    let out = String(text);
+    for (const [value, label] of pairs) out = out.split(value).join(label);
+    for (const [form, label] of IDENTIFIER_FORMS) out = out.replace(form, label);
+    return out;
+  };
+}
+
+/** One Region's snapshot as the signed-in page gets it. */
+export function snapshotProblems(snapshot, { region, now, encoding }) {
+  if (snapshot === null || typeof snapshot !== 'object' || !Array.isArray(snapshot.types)) return ['the answer is not a snapshot'];
+  const problems = [];
+  if (snapshot.region !== region) problems.push(`the snapshot is for ${snapshot.region}`);
+  if (typeof snapshot.pricesAt !== 'number') problems.push('prices were never collected');
+  else if (now - snapshot.pricesAt > MAX_PRICE_AGE_SEC) problems.push(`prices are ${Math.floor((now - snapshot.pricesAt) / 60)} min old (limit ${MAX_PRICE_AGE_SEC / 60})`);
+  if (snapshot.types.length < MIN_TYPES) problems.push(`${snapshot.types.length} types (need ${MIN_TYPES} or more)`);
+  if (encoding !== 'gzip') problems.push(`content-encoding is ${encoding ?? 'missing'}, not gzip`);
+  return problems;
+}
+
+/**
+ * The rules of the ALB's security groups (`describe-security-group-rules`): the only way in is
+ * port 80 from the security group of the CloudFront VPC origins.
+ */
+export function ingressRuleProblems(rules, originGroupId) {
+  const inbound = rules.filter((rule) => rule.IsEgress !== true);
+  if (inbound.length !== 1) return [`${inbound.length} inbound rules (want 1)`];
+  const [rule] = inbound;
+  const problems = [];
+  if (rule.IpProtocol !== 'tcp' || rule.FromPort !== 80 || rule.ToPort !== 80) problems.push(`the inbound rule is ${rule.IpProtocol} ${rule.FromPort}-${rule.ToPort}, not tcp 80`);
+  if (rule.ReferencedGroupInfo?.GroupId !== originGroupId) problems.push('the inbound rule is not from the VPC origin group');
+  return problems;
+}
+
+/** A subnet is public when its route table has any route to an internet gateway. A table that could not be read counts as public. */
+export function hasIgwRoute(routeTable) {
+  if (!routeTable || !Array.isArray(routeTable.Routes)) return true;
+  return routeTable.Routes.some((route) => typeof route.GatewayId === 'string' && route.GatewayId.startsWith('igw-'));
+}
+
+const FINISHED = new Set(['Succeeded', 'Failed']);
+
+/**
+ * Where the namespace's Pods run: every Pod selects the node pool and sits on one of its nodes, and
+ * the running API Pods are spread over two or more zones. A finished job Pod whose node Karpenter
+ * has already removed is counted, not failed. `nodeNames` are the nodes to check the subnets of.
+ */
+export function placementProblems(pods, nodes, { nodepool, apiName }) {
+  const byName = new Map(nodes.map((node) => [node.metadata.name, node]));
+  const problems = [];
+  const nodeNames = new Set();
+  const apiZones = [];
+  let goneNodes = 0;
+  let apiRunning = 0;
+
+  for (const pod of pods) {
+    const name = pod.metadata.name;
+    const phase = pod.status?.phase;
+    const isApi = pod.metadata.labels?.[APP_LABEL] === apiName && phase === 'Running';
+    if (isApi) apiRunning += 1;
+    if (pod.spec.nodeSelector?.[NODEPOOL_LABEL] !== nodepool) problems.push(`Pod ${name} does not select the node pool ${nodepool}`);
+    if (!pod.spec.nodeName) continue;
+    const node = byName.get(pod.spec.nodeName);
+    if (!node) {
+      if (FINISHED.has(phase)) goneNodes += 1;
+      else problems.push(`the node of Pod ${name} is not in the node list`);
+      continue;
+    }
+    nodeNames.add(node.metadata.name);
+    const pool = node.metadata.labels?.[NODEPOOL_LABEL];
+    if (pool !== nodepool) problems.push(`Pod ${name} runs on a node of the pool ${pool ?? 'none'}`);
+    if (isApi) apiZones.push(node.metadata.labels?.[ZONE_LABEL] ?? 'unknown');
+  }
+
+  const zones = [...new Set(apiZones)].sort();
+  if (apiRunning < 2) problems.push(`${apiRunning} API Pod(s) running (need 2 or more)`);
+  else if (apiZones.length < 2) problems.push(`${apiZones.length} API Pod(s) on a known node (need 2 or more)`);
+  else if (zones.length < 2) problems.push(`the ${apiZones.length} running API Pods are in ${zones.length} zone(s)`);
+
+  return { problems, nodeNames: [...nodeNames].sort(), apiZones: zones, goneNodes };
+}
+
+/**
+ * What an instrumentation webhook leaves in a Pod. The manifests declare one container and no init
+ * container, so any init container, a second container or an OTEL_ setting was injected.
+ */
+export function injectionProblems(pods) {
+  const problems = [];
+  for (const pod of pods) {
+    const name = pod.metadata.name;
+    for (const init of pod.spec.initContainers ?? []) problems.push(`Pod ${name} has the init container ${init.name}`);
+    const containers = pod.spec.containers ?? [];
+    if (containers.length !== 1) problems.push(`Pod ${name} has ${containers.length} containers (want 1): ${containers.map((c) => c.name).join(', ')}`);
+    for (const container of containers) {
+      for (const setting of container.env ?? []) {
+        if (setting.name.startsWith('OTEL_')) problems.push(`Pod ${name} carries the setting ${setting.name}`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** The /assets/ files a page names, each once, in the order of the page. */
+export function assetPaths(html) {
+  const paths = [];
+  for (const found of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+    if (!paths.includes(found[1])) paths.push(found[1]);
+  }
+  return paths;
+}

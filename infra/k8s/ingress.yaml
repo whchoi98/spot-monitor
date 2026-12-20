@@ -1,0 +1,40 @@
+# The internal ALB. Its security groups are named here and the controller adds no rule to
+# any group. Only a request that carries the header CloudFront adds reaches the Pods; every
+# other request ends at the listener's default action, a 403.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: spot-monitor-api
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: spot-monitor-icn-private
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    alb.ingress.kubernetes.io/subnets: ${ALB_SUBNET_IDS}
+    alb.ingress.kubernetes.io/security-groups: '${ALB_SG_ID},${ALB_BACKEND_SG_ID}'
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: 'false'
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120,routing.http.drop_invalid_header_fields.enabled=true
+    alb.ingress.kubernetes.io/tags: Project=spot-monitor
+    alb.ingress.kubernetes.io/conditions.spot-monitor-api: '[{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":[${ORIGIN_VERIFY_VALUES}]}}]'
+    alb.ingress.kubernetes.io/actions.deny: '{"type":"fixed-response","fixedResponseConfig":{"contentType":"text/plain","statusCode":"403","messageBody":"Forbidden"}}'
+spec:
+  ingressClassName: alb
+  defaultBackend:
+    service:
+      name: deny
+      port:
+        name: use-annotation
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: spot-monitor-api
+                port:
+                  name: http

@@ -1,0 +1,286 @@
+/* The table scrolls inside its own box in both directions, so the header rows and the type column can stay in place. */
+.scroller {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+/* where the page scrolls, the box needs a height of its own: without one every row would be in the document */
+@media (max-width: 899px) {
+  .scroller {
+    max-height: 78dvh;
+  }
+}
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  /* separate borders: a collapsed border does not travel with a sticky cell */
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-tight);
+}
+
+.table th,
+.table td {
+  padding: 0 var(--sp-8);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  font-weight: var(--fw-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* header rows */
+.table thead th {
+  position: sticky;
+  z-index: 2;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.head1 th {
+  top: 0;
+  height: var(--head-1);
+}
+
+.head2 th {
+  top: var(--head-1);
+  height: var(--head-2);
+}
+
+/* the star column and the type column stay in place while the rest scrolls sideways */
+.table thead th.cornerStar {
+  left: 0;
+  z-index: 3;
+  padding: 0;
+}
+
+.table thead th.corner {
+  left: var(--star-w);
+  z-index: 3;
+  border-right: 1px solid var(--border);
+  text-align: left;
+}
+
+.headNum {
+  text-align: right;
+}
+
+.headText {
+  text-align: left;
+}
+
+.regionHead {
+  text-align: left;
+}
+
+.region {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+/* The code and the name stand in the header line themselves: the code always shows, the name takes
+   what the notice of the region leaves and gives way first. */
+.regionName {
+  display: contents;
+  color: var(--text);
+  font-size: var(--fs-13);
+}
+
+.regionShort {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: var(--fw-strong);
+}
+
+.regionLong {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* where a group of region columns begins */
+.table .groupStart {
+  border-left: 1px solid var(--border);
+}
+
+/* the type column already ends in a rule */
+.table .corner + .groupStart,
+.table .type + .groupStart {
+  border-left: 0;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.sort:hover {
+  color: var(--text);
+}
+
+.table th[aria-sort] .sort {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+
+/* rows */
+.row {
+  height: var(--row-h);
+  cursor: pointer;
+}
+
+.table tbody td.star {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 0 var(--sp-4);
+  background: var(--surface);
+  text-align: center;
+}
+
+.table tbody th.type {
+  position: sticky;
+  left: var(--star-w);
+  z-index: 1;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  text-align: left;
+}
+
+.row:hover > th.type,
+.row:hover > td,
+.row:hover > td.star {
+  background: var(--surface-2);
+}
+
+
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* where an outline on a table row is not drawn, the row still shows its focus */
+.row:focus-visible > th.type,
+.row:focus-visible > td,
+.row:focus-visible > td.star {
+  background: var(--accent-weak);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.text {
+  text-align: left;
+}
+
+.gpu {
+  display: flex;
+  gap: 0.4ch;
+  min-width: 0;
+}
+
+.gpuName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gpuSize {
+  flex: none;
+}
+
+.none {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+/* the AZ at the left edge of the cell, its price at the right */
+.spot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+
+.az {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.score {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+}
+
+/* one hue: the score is a magnitude, the length repeats the number */
+.meter {
+  flex: 0 0 40px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.scoreValue {
+  min-width: 2ch;
+}
+
+/* a state said in words where a number would be */
+.state {
+  display: block;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  line-height: var(--lh-tight);
+  white-space: normal;
+}
+
+.table .pad td {
+  padding: 0;
+  border: 0;
+}
+
+.empty {
+  position: sticky;
+  left: 0;
+  padding: var(--sp-24) var(--sp-16);
+  color: var(--text-muted);
+}

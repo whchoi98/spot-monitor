@@ -1,0 +1,12 @@
+/* at the right edge of its cell, like the figures around it */
+.spark {
+  position: relative;
+  width: 96px;
+  height: 24px;
+  margin-left: auto;
+}
+
+.drawing {
+  width: 96px;
+  height: 24px;
+}

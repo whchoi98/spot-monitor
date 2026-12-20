@@ -1,0 +1,10 @@
+{
+  "homeRegion": "ap-northeast-2",
+  "pricingEndpointRegion": "us-east-1",
+  "regions": [
+    { "code": "us-east-1", "short": "iad", "ko": "버지니아 북부", "en": "N. Virginia" },
+    { "code": "us-west-2", "short": "pdx", "ko": "오레곤", "en": "Oregon" },
+    { "code": "ap-northeast-1", "short": "nrt", "ko": "도쿄", "en": "Tokyo" },
+    { "code": "ap-northeast-2", "short": "icn", "ko": "서울", "en": "Seoul" }
+  ]
+}

@@ -1,0 +1,130 @@
+.search {
+  position: relative;
+  flex: 0 1 320px;
+  min-width: 120px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.field:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-14);
+  /* the field around it shows the focus */
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.keys {
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.field:focus-within .keys {
+  display: none;
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + var(--sp-4));
+  right: 0;
+  z-index: var(--z-overlay);
+  width: max(100%, 440px);
+  max-width: calc(100vw - 2 * var(--page-pad));
+  padding: var(--sp-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+}
+
+.option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-16);
+  min-height: var(--row-h);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.option[aria-selected='true'] {
+  background: var(--accent-weak);
+}
+
+.type {
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.spec {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  padding: var(--sp-8) var(--sp-12);
+  font-size: var(--fs-13);
+  color: var(--text-muted);
+}
+
+@media (hover: none), (max-width: 720px) {
+  .keys {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .search {
+    flex: 1 1 120px;
+  }
+
+  .panel {
+    right: auto;
+    left: 0;
+    width: calc(100vw - 2 * var(--page-pad));
+  }
+}
+
+@media (max-width: 400px) {
+  /* leaves the placeholder its whole width in the 125px the top bar has for the field */
+  .field {
+    gap: var(--sp-4);
+  }
+}

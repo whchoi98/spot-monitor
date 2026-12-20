@@ -1,0 +1,642 @@
+#!/usr/bin/env bash
+# Tests for scripts/{deploy,preflight,create-user,pause,cleanup}.sh. Nothing real is touched:
+# the scripts run in a copy of the repository layout with fake `aws`, `kubectl`, `docker`
+# and `sleep` commands first in PATH. The fakes keep the "account" and the "cluster" as
+# files in a state folder and write every call to a log.
+set -u
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+pass=0
+fail=0
+ok() { pass=$((pass + 1)); echo "PASS  $1"; }
+no() { fail=$((fail + 1)); echo "FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/      /'; }
+
+CONTEXT="icn-eks-01"
+HOME_REGION=$(jq -r .homeRegion "$here/../packages/shared/src/config/regions.json")
+ADDRESS="d111111abcdef8.cloudfront.net"
+
+# ---------------------------------------------------------------- the fakes
+mkdir -p "$tmp/bin"
+
+cat > "$tmp/bin/aws" <<'FAKE'
+#!/usr/bin/env bash
+# state files
+#   stack-<name>.json        StackStatus, Outputs, Parameters, Tags (absent: no such stack)
+#   outputs-<name>.json      the outputs a stack gets when a change set is executed
+#   changeset-<name>.json    the parameters of the last change set
+#   no-changes               the next change set holds no change
+#   execute-fails            executing a change set leaves the stack in a FAILED state
+#   secret-versions, secret-value-<version>     the origin-verify secret
+#   image-<tag>              the repository holds this tag
+#   object-<key, / as _>     the bucket holds this object
+#   alb                      the internal ALB exists (holds its Project tag)
+#   user-<name>, password-<name>, refuse-password      the user pool
+#   igw-<subnet>             the subnet's route table has a route to an internet gateway
+#   broken                   a pattern: a matching call fails the way an unreachable service does
+all="$*"
+echo "aws $all" >> "$CALLS"
+if [ -f "$STATE/broken" ] && echo "$all" | grep -qE "$(cat "$STATE/broken")"; then
+  echo "An error occurred (ServiceUnavailable) when calling the operation" >&2
+  exit 255
+fi
+arg() { local want=$1; shift; while [ "$#" -gt 0 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done; }
+stack=$(arg --stack-name "$@")
+query=$(arg --query "$@")
+output=$(arg --output "$@")
+file="$STATE/stack-$stack.json"
+set_stack() { local t; t=$(mktemp); jq "$@" "$file" > "$t" && mv "$t" "$file"; }
+current() { jq -r 'to_entries[] | select(.value | index("AWSCURRENT")) | .key' "$STATE/secret-versions"; }
+case "$all" in
+  *"cloudformation describe-stacks"*)
+    [ -f "$file" ] || { echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id $stack does not exist" >&2; exit 254; }
+    case "$query" in
+      "") jq '{Stacks: [.]}' "$file" ;;
+      *StackStatus*) jq -r '.StackStatus' "$file" ;;
+      *Tags*) jq -r '[.Tags[]? | select(.Key == "Project") | .Value][0] // "None"' "$file" ;;
+      *"OutputKey=="*)
+        key=${query#*OutputKey==\'}; key=${key%%\'*}
+        jq -r --arg k "$key" '[.Outputs[]? | select(.OutputKey == $k) | .OutputValue][0] // "None"' "$file" ;;
+      *) echo "fake aws: unexpected query: $query" >&2; exit 99 ;;
+    esac ;;
+  *"cloudformation get-template-summary"*)
+    # the parameter names of the template file, read from its Parameters block
+    template=$(arg --template-body "$@"); template=${template#file://}
+    awk '/^Parameters:/ {on=1; next} /^[A-Za-z]/ {on=0} on && /^  [A-Za-z0-9]+:/ {sub(":.*", ""); sub("^  ", ""); print}' "$template" \
+      | jq -R . | jq -s '{Parameters: map({ParameterKey: .})}' ;;
+  *"cloudformation create-change-set"*)
+    kind=$(arg --change-set-type "$@")
+    if [ "$kind" = CREATE ]; then
+      [ -f "$file" ] && [ "$(jq -r .StackStatus "$file")" != REVIEW_IN_PROGRESS ] && { echo "An error occurred (ValidationError): Stack [$stack] already exists" >&2; exit 254; }
+      echo '{"StackStatus":"REVIEW_IN_PROGRESS","Outputs":[],"Parameters":[],"Tags":[]}' > "$file"
+    else
+      [ -f "$file" ] || { echo "An error occurred (ValidationError): Stack [$stack] does not exist" >&2; exit 254; }
+    fi
+    arg --parameters "$@" > "$STATE/changeset-$stack.json"
+    jq -e 'type == "array"' "$STATE/changeset-$stack.json" >/dev/null || { echo "fake aws: --parameters is not a JSON list" >&2; exit 99; }
+    echo '{"Id":"arn:test:changeset"}' ;;
+  *"cloudformation wait change-set-create-complete"*) [ -f "$STATE/no-changes" ] && exit 255; exit 0 ;;
+  *"cloudformation describe-change-set"*)
+    if [ -f "$STATE/no-changes" ]; then echo "The submitted information didn't contain changes. Submit different information to create a change set."
+    else echo '{"Changes":[{"ResourceChange":{"Action":"Add","LogicalResourceId":"Table","ResourceType":"AWS::DynamoDB::Table"}}]}'; fi ;;
+  *"cloudformation delete-change-set"*) : ;;
+  *"cloudformation execute-change-set"*)
+    was=$(jq -r .StackStatus "$file")
+    next=UPDATE; [ "$was" = REVIEW_IN_PROGRESS ] && next=CREATE
+    if [ -f "$STATE/execute-fails" ]; then set_stack --arg s "${next}_FAILED" '.StackStatus = $s'; exit 0; fi
+    outputs='[]'; [ -f "$STATE/outputs-$stack.json" ] && outputs=$(cat "$STATE/outputs-$stack.json")
+    set_stack --arg s "${next}_COMPLETE" --argjson o "$outputs" --slurpfile c "$STATE/changeset-$stack.json" '
+      ($c[0] | map(select(has("ParameterValue")))) as $new
+      | .StackStatus = $s | .Outputs = $o | .Tags = [{Key: "Project", Value: "spot-monitor"}]
+      | .Parameters = ([.Parameters[] | select(.ParameterKey as $k | ($new | map(.ParameterKey) | index($k)) | not)]
+          + ($new | map({ParameterKey, ParameterValue})))' ;;
+  *"cloudformation wait stack-"*"-complete"*)
+    case "$all" in *stack-delete-complete*) exit 0 ;; esac
+    jq -e '.StackStatus | test("FAILED") | not' "$file" >/dev/null ;;
+  *"cloudformation describe-stack-events"*) echo '{"StackEvents":[]}' ;;
+  *"cloudformation list-stack-resources"*) echo 12 ;;
+  *"cloudformation delete-stack"*) rm -f "$file" ;;
+  *"secretsmanager describe-secret"*) jq '{VersionIdsToStages: .}' "$STATE/secret-versions" ;;
+  *"secretsmanager get-secret-value"*)
+    version=$(arg --version-id "$@"); [ -n "$version" ] || version=$(current)
+    cat "$STATE/secret-value-$version" ;;
+  *"ecr describe-images"*)
+    tag=$(arg --image-ids "$@"); tag=${tag#imageTag=}
+    [ -f "$STATE/image-$tag" ] || { echo "An error occurred (ImageNotFoundException) when calling the DescribeImages operation" >&2; exit 254; } ;;
+  *"ecr get-login-password"*) echo "login-token" ;;
+  *"s3api head-object"*)
+    key=$(arg --key "$@")
+    [ -f "$STATE/object-${key//\//_}" ] || { echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2; exit 254; }
+    echo '{}' ;;
+  *"s3api list-objects-v2"*) echo 7 ;;
+  *"s3 rm"*) : ;;
+  *"elbv2 describe-load-balancers"*)
+    [ -f "$STATE/alb" ] || { echo "An error occurred (LoadBalancerNotFound) when calling the DescribeLoadBalancers operation" >&2; exit 254; }
+    if [ "$output" = json ]; then echo '{"LoadBalancers":[{"LoadBalancerArn":"arn:test:alb","DNSName":"internal-test.elb.test"}]}'; else echo "arn:test:alb"; fi ;;
+  *"elbv2 describe-tags"*) cat "$STATE/alb" ;;
+  *"cognito-idp admin-get-user"*)
+    name=$(arg --username "$@")
+    [ -f "$STATE/user-$name" ] || { echo "An error occurred (UserNotFoundException)" >&2; exit 254; } ;;
+  *"cognito-idp admin-create-user"*) : > "$STATE/user-$(arg --username "$@")" ;;
+  *"cognito-idp admin-set-user-password"*)
+    [ "$(arg --password "$@")" = "file:///dev/stdin" ] || { echo "fake aws: the password was an argument" >&2; exit 99; }
+    if [ -f "$STATE/refuse-password" ]; then
+      cat > /dev/null
+      echo "An error occurred (InvalidPasswordException): Password did not conform with policy" >&2
+      exit 254
+    fi
+    cat > "$STATE/password-$(arg --username "$@")" ;;
+  # ---- preflight (read-only calls)
+  *"sts get-caller-identity"*) echo "arn:test:sts::assumed-role/test/session" ;;
+  *"eks describe-cluster"*)
+    case "$query" in
+      *endpoint*) echo "https://cluster.test" ;;
+      *vpcId*) echo "vpc-test" ;;
+      *clusterSecurityGroupId*) echo "sg-cluster" ;;
+    esac ;;
+  *"eks describe-addon"*) echo "ACTIVE" ;;
+  *"ec2 describe-instances"*)
+    echo '{"Reservations":[{"Instances":[{"SubnetId":"subnet-na","Placement":{"AvailabilityZone":"zone-a"}},{"SubnetId":"subnet-nb","Placement":{"AvailabilityZone":"zone-b"}}]}]}' ;;
+  *"ec2 describe-route-tables"*)
+    subnet=$(echo "$all" | grep -oE 'association.subnet-id,Values=[^ ]+' | cut -d= -f2)
+    if [ -n "$subnet" ] && [ -f "$STATE/igw-$subnet" ]; then
+      echo '{"RouteTables":[{"Routes":[{"DestinationCidrBlock":"10.0.0.0/16","GatewayId":"local"},{"DestinationCidrBlock":"0.0.0.0/0","GatewayId":"igw-test"}]}]}'
+    else
+      echo '{"RouteTables":[{"Routes":[{"DestinationCidrBlock":"10.0.0.0/16","GatewayId":"local"},{"DestinationCidrBlock":"0.0.0.0/0","NatGatewayId":"nat-test"}]}]}'
+    fi ;;
+  *"ec2 describe-subnets"*)
+    echo '{"Subnets":[{"SubnetId":"subnet-la","AvailabilityZone":"zone-a"},{"SubnetId":"subnet-lb","AvailabilityZone":"zone-b"},{"SubnetId":"subnet-lc","AvailabilityZone":"zone-c"}]}' ;;
+  *"ec2 describe-security-groups"*)
+    case "$all" in
+      *CloudFront-VPCOrigins-Service-SG*) echo '{"SecurityGroups":[{"GroupId":"sg-origin"}]}' ;;
+      *backend-sg*) echo '{"SecurityGroups":[{"GroupId":"sg-backend"}]}' ;;
+      *) echo '{"SecurityGroups":[{"IpPermissions":[{"IpProtocol":"-1","UserIdGroupPairs":[{"GroupId":"sg-backend"}]}]}]}' ;;
+    esac ;;
+  *"bedrock get-inference-profile"*) echo "ACTIVE" ;;
+  *) echo "fake aws: unexpected call: $all" >&2; exit 99 ;;
+esac
+FAKE
+
+cat > "$tmp/bin/kubectl" <<'FAKE'
+#!/usr/bin/env bash
+# state files
+#   namespace                the namespace exists (holds its part-of label)
+#   cronjob-<name>           a CronJob; holds its suspend value
+#   prices-active            how many more polls show a prices Job that still runs
+#   job                      the backfill Job exists
+#   job-polls, job-outcome   how many more polls show it running, then complete or failed
+#   apply-fails              the server refuses the manifests
+#   applied.yaml             the last manifests the server took
+all="$*"
+echo "kubectl $all" >> "$CALLS"
+case "$all" in
+  "--context icn-eks-01 "*) ;;
+  *) echo "fake kubectl: called without --context icn-eks-01" >&2; exit 1 ;;
+esac
+if [ -f "$STATE/broken" ] && echo "$all" | grep -qE "$(cat "$STATE/broken")"; then
+  echo "Unable to connect to the server" >&2
+  exit 1
+fi
+countdown() { local n; n=$(cat "$STATE/$1" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || return 1; echo $((n - 1)) > "$STATE/$1"; }
+case "$all" in
+  *"config view"*) echo "https://cluster.test" ;;
+  *"apply"*"-f -"*)
+    manifest=$(cat)
+    if [ -f "$STATE/apply-fails" ]; then
+      echo 'Error from server (InternalError): admission webhook denied the request' >&2
+      exit 1
+    fi
+    [ -n "$manifest" ] || { echo "error: no objects passed to apply" >&2; exit 1; }
+    case "$all" in *--dry-run*) exit 0 ;; esac
+    echo "$manifest" > "$STATE/applied.yaml"
+    echo "$manifest" | grep -q '^kind: Namespace' && echo "spot-monitor" > "$STATE/namespace"
+    echo "$manifest" | grep -q '^kind: Job' && : > "$STATE/job"
+    for name in $(echo "$manifest" | grep -A3 '^kind: CronJob' | grep -oE 'name: spot-monitor-[a-z]+' | cut -d' ' -f2); do
+      [ -f "$STATE/cronjob-$name" ] || echo false > "$STATE/cronjob-$name"
+    done
+    value=$(echo "$manifest" | grep -oE '^  suspend: (true|false)' | awk '{print $2}')
+    [ -n "$value" ] && echo "$value" > "$STATE/cronjob-spot-monitor-prices"
+    exit 0 ;;
+  *"create namespace"*) : ;;
+  *"get namespace"*jsonpath*) cat "$STATE/namespace" 2>/dev/null ;;
+  *"get namespace"*|*"get ns spot-monitor"*)
+    [ -f "$STATE/namespace" ] || { echo 'Error from server (NotFound): namespaces "spot-monitor" not found' >&2; exit 1; }
+    echo "namespace/spot-monitor" ;;
+  *"get ns"*) echo "namespace/default" ;;
+  *"get nodes"*) echo '{"items":[{"spec":{"providerID":"aws:///zone-a/i-a"}},{"spec":{"providerID":"aws:///zone-b/i-b"}}]}' ;;
+  *"get cronjobs -o json"*)
+    for f in "$STATE"/cronjob-*; do
+      [ -f "$f" ] || continue
+      jq -n --arg n "${f##*/cronjob-}" --argjson s "$(cat "$f")" '{metadata: {name: $n}, spec: {suspend: $s}}'
+    done | jq -s '{items: .}' ;;
+  *"get cronjobs -o name"*)
+    for f in "$STATE"/cronjob-*; do [ -f "$f" ] && echo "cronjob.batch/${f##*/cronjob-}"; done ;;
+  *"patch cronjob"*)
+    name=$(echo "$all" | grep -oE 'spot-monitor-[a-z]+' | head -1)
+    [ -f "$STATE/cronjob-$name" ] || { echo "Error from server (NotFound): cronjobs.batch \"$name\" not found" >&2; exit 1; }
+    echo "$all" | grep -oE '"suspend":(true|false)' | cut -d: -f2 > "$STATE/cronjob-$name" ;;
+  *"get cronjob spot-monitor-prices"*) countdown prices-active && echo "spot-monitor-prices-1"; exit 0 ;;
+  *"get job spot-monitor-backfill"*)
+    [ -f "$STATE/job" ] || { echo 'Error from server (NotFound): jobs.batch "spot-monitor-backfill" not found' >&2; exit 1; }
+    if countdown job-polls; then echo ""; elif [ "$(cat "$STATE/job-outcome" 2>/dev/null)" = failed ]; then echo "FailureTarget Failed"; else echo "SuccessCriteriaMet Complete"; fi ;;
+  *"delete job"*) rm -f "$STATE/job" ;;
+  *"logs"*) echo "last line of the job log" ;;
+  *"rollout status"*) echo "deployment \"spot-monitor-api\" successfully rolled out" ;;
+  *"get ingress"*) echo "internal-test-1234.region.elb.test" ;;
+  *"get pods"*) printf 'pod/a\npod/b\n' ;;
+  *"get deployments"*) printf 'deployment/a\nservice/b\ningress/c\n' ;;
+  *"delete ingress"*) rm -f "$STATE/alb" ;;   # the controller removes the ALB with the Ingress
+  *"delete namespace"*) rm -f "$STATE/namespace" "$STATE"/cronjob-* ;;
+  *) echo "fake kubectl: unexpected call: $all" >&2; exit 99 ;;
+esac
+FAKE
+
+cat > "$tmp/bin/docker" <<'FAKE'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$*" in
+  "buildx version") ;;
+  "push "*) ref=${*#push }; : > "$STATE/image-${ref##*:}" ;;
+  login*) cat > /dev/null ;;
+esac
+exit 0
+FAKE
+
+printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/sleep"
+chmod +x "$tmp/bin/"*
+
+# ---------------------------------------------------------------- one run
+SECRET_VALUE="OriginVerifyValueOnlyForTheseTestsAaBbCc"
+CORE_OUTPUTS='[["RepositoryUri","registry.test/spot-monitor"],["TableName","spot-monitor"],["BucketName","spot-monitor-data-test"],
+  ["CognitoDomain","login.auth.test"],["UserPoolClientId","client-test"],["UserPoolId","pool-test"],["CookieKeySecretArn","arn:test:cookie"],
+  ["AlbSecurityGroupId","sg-alb"],["OriginVerifySecretArn","arn:test:origin"]]'
+
+# fresh: the core stack is deployed, nothing else is. No namespace, no image, no price state.
+fresh() {
+  root="$tmp/root-$((pass + fail))"
+  rm -rf "$root"
+  mkdir -p "$root/scripts" "$root/infra/k8s" "$root/state" "$root/packages/shared/src/config" "$root/packages/api/src" \
+    "$root/packages/api/node_modules/dep" "$root/packages/api/dist"
+  local script
+  for script in deploy preflight create-user pause cleanup; do
+    [ -f "$here/$script.sh" ] && cp "$here/$script.sh" "$root/scripts/"
+  done
+  echo "// test" > "$root/scripts/check-web-dist.mjs"
+  echo "// test" > "$root/scripts/bedrock-check.mjs"
+  cp "$here/../infra/core.yaml" "$here/../infra/edge.yaml" "$root/infra/"
+  cp "$here/../infra/k8s/"*.yaml "$root/infra/k8s/"
+  cp "$here/../packages/shared/src/config/regions.json" "$root/packages/shared/src/config/"
+  cp "$here/../Dockerfile" "$root/"
+  echo '{"name":"test"}' > "$root/package.json"
+  echo '{"lockfileVersion":3}' > "$root/package-lock.json"
+  echo '{}' > "$root/tsconfig.json"
+  echo 'export const a = 1;' > "$root/packages/api/src/a.ts"
+  echo 'module.exports = 1;' > "$root/packages/api/node_modules/dep/index.js"
+  echo 'export const a = 1;' > "$root/packages/api/dist/a.js"
+  cat > "$root/infra/env.local.sh" <<ENV
+export AWS_REGION="$HOME_REGION"
+export CLUSTER_NAME="icn-eks-01"
+export KUBE_CONTEXT="$CONTEXT"
+export VPC_ID="vpc-test"
+export ALB_SUBNET_IDS="subnet-la,subnet-lb"
+export VPC_ORIGIN_SG_ID="sg-origin"
+export CLUSTER_SG_ID="sg-cluster"
+export ALB_BACKEND_SG_ID="sg-backend"
+ENV
+  jq -n --argjson o "$CORE_OUTPUTS" '$o | map({OutputKey: .[0], OutputValue: .[1]})' > "$root/state/outputs-spot-monitor-core.json"
+  jq -n --slurpfile o "$root/state/outputs-spot-monitor-core.json" '{StackStatus: "CREATE_COMPLETE", Outputs: $o[0],
+    Tags: [{Key: "Project", Value: "spot-monitor"}],
+    Parameters: [{ParameterKey: "VpcId", ParameterValue: "vpc-test"}, {ParameterKey: "PublicBaseUrl", ParameterValue: "https://pending.invalid"}]}' \
+    > "$root/state/stack-spot-monitor-core.json"
+  echo '{"v1":["AWSCURRENT"]}' > "$root/state/secret-versions"
+  printf '%s' "$SECRET_VALUE" > "$root/state/secret-value-v1"
+  : > "$root/calls"
+}
+# run <script> <args...>: sets out, code and calls. Standard input is empty.
+run() {
+  local script=$1; shift
+  out=$(PATH="$tmp/bin:$PATH" STATE="$root/state" CALLS="$root/calls" bash "$root/scripts/$script" "$@" 2>&1 < /dev/null)
+  code=$?
+  calls=$(cat "$root/calls")
+}
+# run_stdin <text> <script> <args...>: the same with text on standard input
+run_stdin() {
+  local text=$1 script=$2; shift 2
+  out=$(printf '%s' "$text" | PATH="$tmp/bin:$PATH" STATE="$root/state" CALLS="$root/calls" bash "$root/scripts/$script" "$@" 2>&1)
+  code=$?
+  calls=$(cat "$root/calls")
+}
+report() { printf 'exit %s\n%s\n-- calls\n%s' "$code" "$out" "$calls"; }
+called() { echo "$calls" | grep -cE -- "$1"; }
+state() { cat "$root/state/$1" 2>/dev/null; }
+no_core() { rm -f "$root/state/stack-spot-monitor-core.json"; }
+# the edge stack is deployed and CloudFront sends version v1
+with_edge() {
+  jq -n --arg d "$ADDRESS" '{StackStatus: "CREATE_COMPLETE", Tags: [{Key: "Project", Value: "spot-monitor"}],
+    Outputs: [{OutputKey: "DistributionDomainName", OutputValue: $d}],
+    Parameters: [{ParameterKey: "OriginVerifyVersion", ParameterValue: "v1"}]}' > "$root/state/stack-spot-monitor-edge.json"
+}
+# the image of the tree is in the repository
+with_image() { run deploy.sh image; : > "$root/calls"; }
+# the namespace and its four CronJobs exist, none suspended
+with_cluster() {
+  echo "spot-monitor" > "$root/state/namespace"
+  for job in prices scores advisor catalog; do echo false > "$root/state/cronjob-spot-monitor-$job"; done
+}
+with_price_state() { : > "$root/state/object-state_prices_$HOME_REGION.json.gz"; }
+
+# ---------------------------------------------------------------- deploy.sh core
+name="core --dry-run on a new stack makes a CREATE change set, never executes it and leaves no stack behind"
+fresh; no_core; run deploy.sh core --dry-run
+if [ "$code" = 0 ] && [ "$(called 'create-change-set .*--change-set-type CREATE')" = 1 ] && [ "$(called execute-change-set)" = 0 ] \
+    && [ "$(called delete-change-set)" = 1 ] && [ ! -f "$root/state/stack-spot-monitor-core.json" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="core --dry-run on a new stack waits until the empty stack is deleted, so a deployment right after it finds none"
+fresh; no_core; run deploy.sh core --dry-run
+steps=$(echo "$calls" | grep -- '--stack-name spot-monitor-core' | grep -oE 'cloudformation delete-stack|wait stack-delete-complete' | tr '\n' ' ')
+if [ "$code" = 0 ] && [ "$steps" = "cloudformation delete-stack wait stack-delete-complete " ]; then ok "$name"; else no "$name" "steps: $steps $(report)"; fi
+
+name="core --dry-run on a deployed stack makes an UPDATE change set and never executes it or deletes the stack"
+fresh; run deploy.sh core --dry-run
+if [ "$code" = 0 ] && [ "$(called 'create-change-set .*--change-set-type UPDATE')" = 1 ] && [ "$(called execute-change-set)" = 0 ] \
+    && [ "$(called delete-stack)" = 0 ] && [ -f "$root/state/stack-spot-monitor-core.json" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="core executes the change set with rollback disabled and names the values of the environment file"
+fresh; no_core; run deploy.sh core
+params=$(state changeset-spot-monitor-core.json)
+if [ "$code" = 0 ] && [ "$(called 'execute-change-set .*--disable-rollback')" = 1 ] && [ "$(called 'wait stack-create-complete')" = 1 ] \
+    && [ "$(called 'create-change-set .*--capabilities CAPABILITY_NAMED_IAM .*--tags Key=Project,Value=spot-monitor')" = 1 ] \
+    && [ "$(echo "$params" | jq -r 'map("\(.ParameterKey)=\(.ParameterValue)") | sort | join(" ")')" = "ClusterName=icn-eks-01 ClusterSecurityGroupId=sg-cluster VpcId=vpc-test VpcOriginSecurityGroupId=sg-origin" ] \
+    && [ "$(jq -r .StackStatus "$root/state/stack-spot-monitor-core.json")" = CREATE_COMPLETE ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="core on a deployed stack keeps the callback address: a parameter it does not name uses the previous value"
+fresh; run deploy.sh core
+params=$(state changeset-spot-monitor-core.json)
+if [ "$code" = 0 ] && [ "$(echo "$params" | jq -c '.[] | select(.ParameterKey == "PublicBaseUrl")')" = '{"ParameterKey":"PublicBaseUrl","UsePreviousValue":true}' ] \
+    && [ "$(called 'wait stack-update-complete')" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="core with nothing to change ends well without executing a change set"
+fresh; : > "$root/state/no-changes"; run deploy.sh core
+if [ "$code" = 0 ] && [ "$(called execute-change-set)" = 0 ] && echo "$out" | grep -q "no changes"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="core that fails reports the failure and deletes nothing"
+fresh; : > "$root/state/execute-fails"; run deploy.sh core
+if [ "$code" != 0 ] && [ "$(called delete-stack)" = 0 ] && echo "$out" | grep -q "UPDATE_FAILED"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a stack CloudFormation does not answer about is never taken for a missing one"
+fresh; echo "describe-stacks" > "$root/state/broken"; run deploy.sh core
+if [ "$code" != 0 ] && [ "$(called create-change-set)" = 0 ] && echo "$out" | grep -q "could not be asked"; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- deploy.sh image
+tag_of() { echo "$out" | grep -oE 'image tag: [0-9a-f]+' | awk '{print $3}'; }
+name="image tags the build with 12 hex characters of a hash, builds for arm64 and pushes it"
+fresh; run deploy.sh image; first=$(tag_of)
+if [ "$code" = 0 ] && [[ "$first" =~ ^[0-9a-f]{12}$ ]] && [ "$(called "docker buildx build .*--platform linux/arm64 .*-t registry.test/spot-monitor:$first")" = 1 ] \
+    && [ "$(called "docker push registry.test/spot-monitor:$first")" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="the same files give the same tag, and a tag the repository holds is not built again"
+: > "$root/calls"; run deploy.sh image
+if [ "$code" = 0 ] && [ "$(tag_of)" = "$first" ] && [ "$(called 'docker (buildx build|push)')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a file in node_modules or dist does not change the tag"
+echo "changed" > "$root/packages/api/node_modules/dep/index.js"; echo "changed" > "$root/packages/api/dist/a.js"
+run deploy.sh image --dry-run
+if [ "$code" = 0 ] && [ "$(tag_of)" = "$first" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a changed source file, lock file, Dockerfile or root manifest each change the tag"
+same=""
+for file in packages/api/src/a.ts package-lock.json Dockerfile package.json scripts/bedrock-check.mjs; do
+  cp "$root/$file" "$root/keep"; echo "# changed" >> "$root/$file"
+  run deploy.sh image --dry-run
+  [ "$(tag_of)" != "$first" ] && [[ "$(tag_of)" =~ ^[0-9a-f]{12}$ ]] || same="$same $file"
+  cp "$root/keep" "$root/$file"
+done
+run deploy.sh image --dry-run
+if [ -z "$same" ] && [ "$(tag_of)" = "$first" ] && [ "$(called 'docker (buildx build|push)')" = 0 ]; then ok "$name"; else no "$name" "no new tag for:$same"$'\n'"$(report)"; fi
+
+name="image without the core stack says to deploy core first"
+fresh; no_core; run deploy.sh image
+if [ "$code" != 0 ] && echo "$out" | grep -q "deploy core first" && [ "$(called docker)" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- deploy.sh manifests
+name="manifests applies the four files with every variable filled and names the context on every kubectl call"
+fresh; with_image; run deploy.sh manifests
+applied=$(state applied.yaml)
+if [ "$code" = 0 ] && [ "$(called '^kubectl ')" -gt 0 ] && [ "$(called '^kubectl ')" = "$(called "^kubectl --context $CONTEXT ")" ] \
+    && ! echo "$applied" | grep -v '^ *#' | grep -q '\${' \
+    && [ "$(echo "$applied" | grep -c '^kind: ')" = 11 ] && ! echo "$applied" | grep -q '^kind: Job' \
+    && echo "$applied" | grep -q "image: registry.test/spot-monitor:[0-9a-f]\{12\}$" \
+    && echo "$applied" | grep -q "\"values\":\[\"$SECRET_VALUE\"\]" \
+    && echo "$applied" | grep -q "subnets: subnet-la,subnet-lb" && echo "$applied" | grep -q "security-groups: 'sg-alb,sg-backend'" \
+    && ! echo "$out" | grep -q "$SECRET_VALUE"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests creates the prices job suspended while the price state of the home Region is missing"
+if [ "$(state cronjob-spot-monitor-prices)" = true ] && [ "$(called "s3api head-object .*--key state/prices/$HOME_REGION.json.gz")" = 1 ] \
+    && [ "$(state cronjob-spot-monitor-scores)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests leaves the prices job running once the price state exists"
+fresh; with_image; with_price_state; run deploy.sh manifests
+if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests keeps the prices job suspended while a pause is on"
+fresh; with_image; with_price_state; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh manifests
+if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests stops with a message when the core outputs are missing, and applies nothing"
+fresh; with_image; echo '[]' > "$root/state/outputs-spot-monitor-core.json"
+jq '.Outputs = []' "$root/state/stack-spot-monitor-core.json" > "$root/keep" && mv "$root/keep" "$root/state/stack-spot-monitor-core.json"
+run deploy.sh manifests
+if [ "$code" != 0 ] && echo "$out" | grep -q "deploy core first" && [ "$(called 'kubectl .*apply')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests without the core stack says so and applies nothing"
+fresh; no_core; run deploy.sh manifests
+if [ "$code" != 0 ] && echo "$out" | grep -q "deploy core first" && [ "$(called 'kubectl .*apply')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests refuses an image tag the repository does not hold"
+fresh; run deploy.sh manifests
+if [ "$code" != 0 ] && echo "$out" | grep -q "deploy.sh image first" && [ "$(called 'kubectl .*apply')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a bucket that could not be asked stops manifests: the prices job is never started on a guess"
+fresh; with_image; echo "s3api head-object" > "$root/state/broken"; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called 'kubectl .*apply')" = 0 ] && echo "$out" | grep -q "could not be asked"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a core stack CloudFormation does not answer about never sets a placeholder address"
+fresh; with_image; echo "describe-stacks.*spot-monitor-core" > "$root/state/broken"; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called 'kubectl .*apply')" = 0 ] && echo "$out" | grep -q "could not be asked"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="an empty kubectl context stops manifests before kubectl runs"
+fresh; with_image; sed -i 's/^export KUBE_CONTEXT=.*/export KUBE_CONTEXT=""/' "$root/infra/env.local.sh"; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called '^kubectl ')" = 0 ] && echo "$out" | grep -q "KUBE_CONTEXT"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests --dry-run asks the server to try the objects and changes nothing"
+fresh; with_image; with_cluster; run deploy.sh manifests --dry-run
+if [ "$code" = 0 ] && [ "$(called 'kubectl .*apply --dry-run=server')" = 1 ] && [ -z "$(state applied.yaml)" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="an environment file for another Region is refused"
+fresh; sed -i 's/^export AWS_REGION=.*/export AWS_REGION="xx-test-1"/' "$root/infra/env.local.sh"; run deploy.sh status
+if [ "$code" != 0 ] && [ -z "$calls" ] && echo "$out" | grep -q "preflight"; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- deploy.sh backfill
+# the order of the calls that matter, one word each
+order() { echo "$calls" | grep -oE 'patch cronjob spot-monitor-prices .*"suspend":(true|false)|apply -f -|delete job|get job' \
+  | sed -E 's/.*"suspend":true/suspend/; s/.*"suspend":false/resume/; s/apply -f -/create/; s/delete job/delete/; s/get job/poll/' | uniq | tr '\n' ' '; }
+
+name="backfill suspends the prices job, creates the Job, waits for it and resumes the prices job"
+fresh; with_image; with_cluster; echo 3 > "$root/state/job-polls"; run deploy.sh backfill
+if [ "$code" = 0 ] && [ "$(order)" = "suspend poll delete create poll resume " ] && [ "$(state cronjob-spot-monitor-prices)" = false ] \
+    && grep -q '^kind: Job' "$root/state/applied.yaml" && ! grep -v '^ *#' "$root/state/applied.yaml" | grep -q '\${' \
+    && [ "$(called 'get job')" -ge 4 ]; then ok "$name"; else no "$name" "$(order)"$'\n'"$(report)"; fi
+
+name="backfill resumes the prices job even when the Job fails, and the run fails"
+fresh; with_image; with_cluster; echo failed > "$root/state/job-outcome"; run deploy.sh backfill
+if [ "$code" != 0 ] && [ "$(state cronjob-spot-monitor-prices)" = false ] && [ "$(order)" = "suspend poll delete create poll resume " ] \
+    && echo "$out" | grep -q "last line of the job log"; then ok "$name"; else no "$name" "$(order)"$'\n'"$(report)"; fi
+
+name="backfill waits for a prices Job that still runs before it creates its own"
+fresh; with_image; with_cluster; echo 2 > "$root/state/prices-active"; run deploy.sh backfill
+before=$(echo "$calls" | grep -n 'get cronjob spot-monitor-prices' | tail -1 | cut -d: -f1)
+created=$(echo "$calls" | grep -n 'apply -f -' | head -1 | cut -d: -f1)
+if [ "$code" = 0 ] && [ "$(called 'get cronjob spot-monitor-prices')" = 3 ] && [ "$before" -lt "$created" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="backfill joins a Job that already runs: it is not deleted or created again"
+fresh; with_image; with_cluster; : > "$root/state/job"; echo 2 > "$root/state/job-polls"; run deploy.sh backfill
+if [ "$code" = 0 ] && [ "$(called 'delete job')" = 0 ] && [ "$(called 'apply -f -')" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="backfill during a pause leaves the prices job suspended afterwards"
+fresh; with_image; with_cluster; for job in prices scores advisor catalog; do echo true > "$root/state/cronjob-spot-monitor-$job"; done
+run deploy.sh backfill
+if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = true ] && grep -q '^kind: Job' "$root/state/applied.yaml"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="backfill before the manifests are applied says so and creates nothing"
+fresh; with_image; run deploy.sh backfill
+if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "deploy.sh manifests"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="backfill --dry-run changes nothing"
+fresh; with_image; with_cluster; run deploy.sh backfill --dry-run
+if [ "$code" = 0 ] && [ "$(called 'patch cronjob')" = 0 ] && [ "$(called 'delete job')" = 0 ] && [ -z "$(state applied.yaml)" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- deploy.sh edge, callback, status
+name="edge names the ALB and the current version of the origin-verify secret"
+fresh; : > "$root/state/alb"; run deploy.sh edge
+params=$(state changeset-spot-monitor-edge.json | jq -r 'map("\(.ParameterKey)=\(.ParameterValue)") | sort | join(" ")')
+if [ "$code" = 0 ] && [ "$params" = "AlbArn=arn:test:alb AlbDnsName=internal-test.elb.test OriginVerifySecretArn=arn:test:origin OriginVerifyVersion=v1" ] \
+    && [ "$(called 'execute-change-set .*--disable-rollback')" = 1 ]; then ok "$name"; else no "$name" "$params"$'\n'"$(report)"; fi
+
+name="edge before the manifests says the ALB does not exist"
+fresh; run deploy.sh edge
+if [ "$code" != 0 ] && [ "$(called create-change-set)" = 0 ] && echo "$out" | grep -q "deploy.sh manifests"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="callback gives core the CloudFront address and applies the manifests with it"
+fresh; with_image; with_cluster; with_edge; run deploy.sh callback
+params=$(state changeset-spot-monitor-core.json)
+if [ "$code" = 0 ] && [ "$(echo "$params" | jq -r '.[] | select(.ParameterKey == "PublicBaseUrl") | .ParameterValue')" = "https://$ADDRESS" ] \
+    && grep -q "PUBLIC_BASE_URL, value: \"https://$ADDRESS\"" "$root/state/applied.yaml" && ! grep -q "pending.invalid" "$root/state/applied.yaml"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="callback before edge says to deploy edge first"
+fresh; with_image; run deploy.sh callback
+if [ "$code" != 0 ] && [ "$(called create-change-set)" = 0 ] && echo "$out" | grep -q "deploy edge first"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="status prints the two stacks and changes nothing"
+fresh; run deploy.sh status
+if [ "$code" = 0 ] && echo "$out" | grep -q "spot-monitor-core .*CREATE_COMPLETE" && echo "$out" | grep -q "spot-monitor-edge .*NONE" \
+    && [ "$(called 'create-change-set|apply|patch|delete')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="an unknown step prints the usage with the seven steps and exits 2"
+fresh; run deploy.sh web
+if [ "$code" = 2 ] && echo "$out" | grep -q "core|image|manifests|edge|callback|backfill|status" && [ -z "$calls" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- create-user.sh
+typed="Made-Up-Test-Value-1"
+name="create-user refuses a password given as an argument: exit 2 with the usage and no call"
+fresh; run create-user.sh demo "$typed"
+if [ "$code" = 2 ] && echo "$out" | grep -q "^usage:" && [ -z "$calls" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="create-user makes the user and sends the password on standard input only"
+fresh; run_stdin "$typed"$'\n' create-user.sh demo@example.com
+if [ "$code" = 0 ] && [ "$(called 'admin-create-user .*--username demo@example.com --message-action SUPPRESS')" = 1 ] \
+    && [ "$(state password-demo@example.com)" = "$typed" ] && ! echo "$calls$out" | grep -q "$typed"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="create-user sets a new password for a user that exists"
+fresh; : > "$root/state/user-demo"; run_stdin "$typed" create-user.sh demo
+if [ "$code" = 0 ] && [ "$(called admin-create-user)" = 0 ] && [ "$(state password-demo)" = "$typed" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="create-user with no password on standard input changes nothing"
+fresh; run create-user.sh demo
+if [ "$code" = 1 ] && [ "$(called cognito-idp)" = 0 ] && echo "$out" | grep -q "nothing was changed"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="create-user reports a password the pool refuses"
+fresh; : > "$root/state/refuse-password"; run_stdin "$typed" create-user.sh demo
+if [ "$code" = 1 ] && echo "$out" | grep -q "InvalidPasswordException" && echo "$out" | grep -q "the password was not set" \
+    && ! echo "$out" | grep -q "$typed"; then ok "$name"; else no "$name" "$(report)"; fi
+
+refused=""
+for user in "a b" "a;b" "a/b" 'a$b' "" "$(printf 'x%.0s' $(seq 1 65))"; do
+  fresh; run_stdin "$typed" create-user.sh "$user"
+  if [ "$code" != 2 ] || ! echo "$out" | grep -q "^usage:" || [ -n "$calls" ]; then refused="$refused [$user]"; fi
+done
+name="create-user refuses names with other characters, empty names and names over 64 characters before any call"
+if [ -z "$refused" ]; then ok "$name"; else no "$name" "accepted:$refused"; fi
+
+# ---------------------------------------------------------------- cleanup.sh
+deployed() { fresh; with_cluster; with_edge; echo "spot-monitor" > "$root/state/alb"; }
+name="cleanup all without --yes exits 2 and makes no call"
+deployed; run cleanup.sh all
+if [ "$code" = 2 ] && [ -z "$calls" ] && echo "$out" | grep -q -- "--yes"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="cleanup with another target exits 2"
+deployed; run cleanup.sh core --yes
+if [ "$code" = 2 ] && [ -z "$calls" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="cleanup all --yes deletes edge, then the Ingress and the namespace, then empties the bucket and deletes core"
+deployed; run cleanup.sh all --yes
+steps=$(echo "$calls" | grep -oE 'delete-stack .*--stack-name [a-z-]+|delete ingress|delete namespace|s3 rm' | sed -E 's/.*--stack-name //' | tr '\n' ' ')
+if [ "$code" = 0 ] && [ "$steps" = "spot-monitor-edge delete ingress delete namespace s3 rm spot-monitor-core " ] \
+    && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ] \
+    && [ "$(called 's3 rm s3://spot-monitor-data-test --recursive')" = 1 ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
+
+name="cleanup run again when everything is gone ends well and deletes nothing"
+: > "$root/calls"; run cleanup.sh all --yes
+if [ "$code" = 0 ] && [ "$(called 'delete-stack|delete ingress|delete namespace|s3 rm')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="cleanup refuses a stack that does not carry the tag Project=spot-monitor"
+deployed; jq '.Tags = []' "$root/state/stack-spot-monitor-edge.json" > "$root/keep" && mv "$root/keep" "$root/state/stack-spot-monitor-edge.json"
+run cleanup.sh all --yes
+if [ "$code" != 0 ] && [ "$(called 'delete-stack|delete ingress|delete namespace|s3 rm')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="cleanup refuses a namespace that does not carry the label of the app"
+deployed; rm "$root/state/stack-spot-monitor-edge.json"; echo "other" > "$root/state/namespace"; run cleanup.sh all --yes
+if [ "$code" != 0 ] && [ "$(called 'delete ingress|delete namespace|s3 rm|delete-stack')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a cluster that does not answer stops cleanup before core is deleted"
+deployed; rm "$root/state/stack-spot-monitor-edge.json"; echo "get namespace" > "$root/state/broken"; run cleanup.sh all --yes
+if [ "$code" != 0 ] && [ "$(called 'delete-stack|s3 rm|delete namespace')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- pause.sh
+name="pause on patches every CronJob with suspend true"
+fresh; with_cluster; run pause.sh on
+if [ "$code" = 0 ] && [ "$(called 'patch cronjob.* .*"suspend":true')" = 4 ] && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ] \
+    && [ "$(cat "$root"/state/cronjob-* | sort -u)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="pause off patches every CronJob with suspend false"
+run pause.sh off
+if [ "$code" = 0 ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="pause without on or off exits 2, and with no CronJob it fails"
+fresh; run pause.sh; first=$code; run pause.sh on
+if [ "$first" = 2 ] && [ "$code" != 0 ] && [ "$(called 'patch')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+# ---------------------------------------------------------------- preflight.sh
+name="preflight --emit-env writes the environment file and prints no ID in full"
+fresh; rm "$root/infra/env.local.sh"; run preflight.sh --emit-env
+env_file="$root/infra/env.local.sh"
+if [ "$code" = 0 ] && [ -f "$env_file" ] && grep -qx "export AWS_REGION=\"$HOME_REGION\"" "$env_file" && grep -qx "export KUBE_CONTEXT=\"$CONTEXT\"" "$env_file" \
+    && grep -qx 'export VPC_ID="vpc-test"' "$env_file" && grep -qx 'export ALB_SUBNET_IDS="subnet-la,subnet-lb,subnet-lc"' "$env_file" \
+    && grep -qx 'export VPC_ORIGIN_SG_ID="sg-origin"' "$env_file" && grep -qx 'export CLUSTER_SG_ID="sg-cluster"' "$env_file" \
+    && grep -qx 'export ALB_BACKEND_SG_ID="sg-backend"' "$env_file" && [ "$(stat -c %a "$env_file")" = 600 ] \
+    && ! echo "$out" | grep -qE "vpc-test|sg-origin|sg-cluster|sg-backend|subnet-l[abc]" && ! echo "$out" | grep -q "FAIL" \
+    && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="preflight fails when a node subnet has a route to an internet gateway, and writes no environment file"
+fresh; rm "$root/infra/env.local.sh"; : > "$root/state/igw-subnet-nb"; run preflight.sh --emit-env
+if [ "$code" = 1 ] && [ ! -f "$root/infra/env.local.sh" ] && echo "$out" | grep -q "FAIL.*node"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="preflight fails when an ALB subnet has a route to an internet gateway"
+fresh; : > "$root/state/igw-subnet-lc"; run preflight.sh
+if [ "$code" = 1 ] && echo "$out" | grep -q "FAIL.*internal-elb"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="preflight makes read-only calls only"
+fresh; run preflight.sh
+if [ "$code" = 0 ] && [ "$(echo "$calls" | grep -vcE '^aws .*(describe-|get-|list-)|^kubectl .* (get|config view) |^docker buildx version')" = 0 ]; then ok "$name"; else no "$name" "$(echo "$calls" | grep -vE '^aws .*(describe-|get-|list-)|^kubectl .* (get|config view) |^docker buildx version')"$'\n'"$out"; fi
+
+# ---------------------------------------------------------------- every script parses
+bad=""
+for file in "$here"/*.sh; do bash -n "$file" 2>/dev/null || bad="$bad ${file##*/}"; done
+for want in deploy preflight create-user pause cleanup; do [ -f "$here/$want.sh" ] || bad="$bad $want.sh(missing)"; done
+name="every script is there and parses"
+if [ -z "$bad" ]; then ok "$name"; else no "$name" "$bad"; fi
+
+echo
+echo "$pass passed, $fail failed"
+[ "$fail" = 0 ]

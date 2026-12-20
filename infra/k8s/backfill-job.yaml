@@ -1,0 +1,64 @@
+# The first load of the price history: 90 days of Spot prices of every Region into the table.
+# scripts/deploy.sh backfill suspends the prices job, creates this Job, waits for it and
+# resumes the prices job. Running it again writes the same items.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: spot-monitor-backfill
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-backfill
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 7200
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spot-monitor-backfill
+        app.kubernetes.io/part-of: spot-monitor
+      annotations:
+        instrumentation.opentelemetry.io/inject-python: "false"
+        instrumentation.opentelemetry.io/inject-java: "false"
+        instrumentation.opentelemetry.io/inject-nodejs: "false"
+        instrumentation.opentelemetry.io/inject-dotnet: "false"
+        sidecar.istio.io/inject: "false"
+        # About an hour of work: Karpenter leaves the node alone until the Pod ends.
+        karpenter.sh/do-not-disrupt: "true"
+    spec:
+      serviceAccountName: spot-monitor-collector
+      restartPolicy: Never
+      nodeSelector:
+        kubernetes.io/arch: arm64
+        karpenter.sh/nodepool: general
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: ${IMAGE}
+          command: ["node", "packages/collector/dist/cli.js", "backfill"]
+          env:
+            - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+            - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+            # below the memory limit, so the job fails with a heap error it can report
+            - { name: NODE_OPTIONS, value: "--max-old-space-size=768" }
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

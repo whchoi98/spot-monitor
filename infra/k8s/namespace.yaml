@@ -1,0 +1,32 @@
+# Spot Monitor on icn-eks-01: the namespace and the two service accounts.
+#
+# The files of this folder are templates: scripts/deploy.sh manifests fills the ${...} variables
+# with envsubst and pipes the result to kubectl. The filled text holds real identifiers and the
+# origin-verify value, so it is never written to a file.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+    # The load balancer controller adds a readiness gate to the Pods of this namespace: a
+    # new Pod counts as ready only once the ALB calls its target healthy, so a rollout
+    # never stops an old Pod before the new one gets requests.
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled
+---
+# The Pod Identity associations of spot-monitor-core name these two service accounts.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spot-monitor-api
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spot-monitor-collector
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor

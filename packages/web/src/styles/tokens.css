@@ -1,0 +1,130 @@
+/*
+ * Design tokens. Components read these variables and nothing else for color, type, spacing and size.
+ * Color is kept for data and state; the one accent marks what is selected or can be acted on.
+ * tokens.test.ts checks the contrast of every text and accent pair in both themes.
+ */
+
+:root {
+  --font-sans: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  /* digits and Latin only; Korean text in a monospace context falls through to the body font */
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, var(--font-sans), monospace;
+  /* the two weights the font files hold */
+  --fw-regular: 400;
+  --fw-strong: 600;
+
+  /* type scale: 12, 13, 14, 16, 20, 28, 32 px */
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-28: 1.75rem;
+  --fs-32: 2rem;
+  /* line heights: a ratio of the text size, set to the 4px grid where the browser can round (below) */
+  --lh-tight: 1.25;
+  --lh-body: 1.5;
+
+  /* spacing scale */
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-48: 48px;
+
+  /* shape: controls 6px, panels 8px, table rows square */
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  /* the gap between panels */
+  --gap-panel: 12px;
+
+  /* sizes */
+  --content-max: 1760px;
+  --page-pad: 24px;
+  --topbar-h: 48px;
+  --row-h: 36px;
+  --control-h: 32px;
+  --statusbar-h: 28px;
+  /* the least height the status table keeps before the page scrolls instead */
+  --table-min-h: 360px;
+
+  --dur-fast: 120ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  --z-topbar: 20;
+  --z-overlay: 40;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --page-pad: 16px;
+  }
+}
+
+/*
+ * A ratio gives 13px text a 16.25px or 19.5px line, and a table row made of such lines ends on a
+ * part of a pixel. Rounded to 4px, every line is 16, 20 or 24px and every row a whole number.
+ * `em` is read where the variable is used, so each element rounds for its own text size.
+ */
+@supports (line-height: round(1em, 4px)) {
+  :root {
+    --lh-tight: round(1.25em, 4px);
+    --lh-body: round(1.5em, 4px);
+  }
+}
+
+/*
+ * Dark is the theme the app starts in, so it is also what the page has before boot.js has run.
+ * A rising price is red and a falling one blue, as on Korean market screens; an unchanged one has
+ * the color of the text around it. The accent is amber: a blue accent would read as "falling".
+ * --ok, --warn and --danger are for the state of a collection, always next to a word.
+ */
+html,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0B0E14;
+  --surface: #11151D;
+  --surface-2: #171C26;
+  --border: #1E2533;
+  --border-strong: #56688C;
+  --text: #E8ECF2;
+  --text-muted: #A6AFC0;
+  --accent: #F2A93B;
+  --accent-strong: #FFC56E;
+  --accent-weak: #2A2113;
+  --on-accent: #1A1206;
+  --danger: #FF7B72;
+  --danger-weak: #3A1A1C;
+  --warn: #E0B341;
+  --ok: #2FB37A;
+  --up: #F5495E;
+  --down: #4391FF;
+  /* the lines of a chart that are not the highlighted one */
+  --chart-muted: #7C8799;
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(232, 236, 242, 0.1);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #EEF1F6;
+  --surface: #FFFFFF;
+  --surface-2: #F4F6FA;
+  --border: #D9DEE7;
+  --border-strong: #7A8BA6;
+  --text: #111827;
+  --text-muted: #4B5565;
+  --accent: #97600B;
+  --accent-strong: #7A4C05;
+  --accent-weak: #FBEFD9;
+  --on-accent: #FFFFFF;
+  --danger: #B3202B;
+  --danger-weak: #FBE9EA;
+  --warn: #7A5200;
+  --ok: #1A7D54;
+  --up: #D4212F;
+  --down: #2067D0;
+  --chart-muted: #8590A3;
+  --shadow-overlay: 0 8px 24px rgba(17, 24, 39, 0.16), 0 0 0 1px rgba(17, 24, 39, 0.08);
+}

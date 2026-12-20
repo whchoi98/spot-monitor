@@ -1,0 +1,127 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8) var(--sp-16);
+}
+
+.field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.input,
+.select {
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-14);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.medium {
+  width: 104px;
+}
+
+.wide {
+  width: 148px;
+}
+
+/* an end of a range: a few digits */
+.narrow {
+  width: 60px;
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.narrow::placeholder {
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+}
+
+.to {
+  color: var(--text-muted);
+}
+
+/* why a typed value is not applied, in words next to the field */
+.problem {
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.reset {
+  height: var(--control-h);
+  padding: 0 var(--sp-4);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--fs-13);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+/* narrow screen: the typed filters fold under the choices, so the table starts higher */
+.more {
+  flex: 1 1 100%;
+  order: 1;
+}
+
+.moreSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  /* the chevron below stands in for the marker of the browser */
+  list-style: none;
+  height: var(--control-h);
+  color: var(--accent);
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+
+.moreFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8) var(--sp-16);
+  padding-top: var(--sp-4);
+}
+
+.moreSummary::-webkit-details-marker {
+  display: none;
+}
+
+.chevron {
+  display: inline-flex;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.more[open] .chevron {
+  transform: rotate(90deg);
+}

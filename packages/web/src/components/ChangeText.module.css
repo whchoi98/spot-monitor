@@ -1,0 +1,22 @@
+.change {
+  display: inline-flex;
+  /* the triangle stands on the baseline of the digits, and the whole can be aligned by that baseline */
+  align-items: baseline;
+  gap: var(--sp-4);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.change[data-dir='up'] {
+  color: var(--up);
+}
+
+.change[data-dir='down'] {
+  color: var(--down);
+}
+
+/* unchanged keeps the color of the text around it; a missing change steps back */
+.change[data-dir='none'] {
+  color: var(--text-muted);
+}
