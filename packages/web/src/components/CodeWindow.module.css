@@ -1,0 +1,110 @@
+/* A code box shaped like a terminal window. Its colors are the same in both themes: a terminal is dark. */
+.window {
+  --code-bg: #0D1117;
+  --code-bar: #161B22;
+  --code-line: #30363D;
+  --code-text: #E6EDF3;
+  --code-muted: #9DA7B3;
+  min-width: 0;
+  border: 1px solid var(--code-line);
+  border-radius: var(--radius-panel);
+  background: var(--code-bg);
+  color: var(--code-text);
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  min-height: 36px;
+  padding: 0 var(--sp-8) 0 var(--sp-12);
+  border-bottom: 1px solid var(--code-line);
+  background: var(--code-bar);
+}
+
+.dots {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.dot[data-dot='close'] {
+  background: #FF5F57;
+}
+
+.dot[data-dot='minimize'] {
+  background: #FEBC2E;
+}
+
+.dot[data-dot='zoom'] {
+  background: #28C840;
+}
+
+.title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--code-muted);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copy {
+  flex: none;
+  min-width: 56px;
+  height: 24px;
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--code-line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--code-text);
+  font-size: var(--fs-12);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.copy:hover {
+  background: #21262D;
+}
+
+.copy:focus-visible,
+.code:focus-visible {
+  outline: 2px solid #F2A93B;
+  outline-offset: -2px;
+}
+
+.code {
+  margin: 0;
+  padding: var(--sp-12);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* said to a screen reader; on screen the button itself says that the code was copied */
+.quiet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.failed {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-12) var(--sp-8);
+  color: #FF9B94;
+  font-size: var(--fs-12);
+}

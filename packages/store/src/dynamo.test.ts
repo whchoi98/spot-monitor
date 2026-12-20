@@ -106,6 +106,37 @@ describe('DynamoTableStore', () => {
     expect(await store.getItem('M#collect', 'prices#r1')).toEqual({ okAt: 5 });
     expect(await store.getItem('M#collect', 'prices#r2')).toBeNull();
   });
+  it('puts an item on the condition that its key is free', async () => {
+    ddb.on(PutCommand).resolves({});
+    expect(await store.putItemIfAbsent('V#seen', 'a', { at: 1 })).toBe(true);
+    expect(ddb.commandCalls(PutCommand)[0]!.args[0].input).toEqual({
+      TableName: 'tbl',
+      Item: { at: 1, pk: 'V#seen', sk: 'a' },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    });
+  });
+  it('answers false when the key is taken and throws any other error', async () => {
+    ddb.on(PutCommand).rejectsOnce(awsError('ConditionalCheckFailedException', 400, 'The conditional request failed')).rejects(awsError('AccessDeniedException', 400, 'no'));
+    expect(await store.putItemIfAbsent('V#seen', 'a', { at: 1 })).toBe(false);
+    await expect(store.putItemIfAbsent('V#seen', 'a', { at: 1 })).rejects.toThrow('no');
+  });
+  it('adds to a number with ADD and sets the other attributes only where they are missing', async () => {
+    ddb.on(UpdateCommand).resolves({ Attributes: { n: 7 } });
+    expect(await store.addToItem('V#meta', 'total', 'n', 1, { since: 100 })).toBe(7);
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input).toEqual({
+      TableName: 'tbl',
+      Key: { pk: 'V#meta', sk: 'total' },
+      UpdateExpression: 'ADD #f :by SET #o0 = if_not_exists(#o0, :o0)',
+      ExpressionAttributeNames: { '#f': 'n', '#o0': 'since' },
+      ExpressionAttributeValues: { ':by': 1, ':o0': 100 },
+      ReturnValues: 'UPDATED_NEW',
+    });
+  });
+  it('adds to a number without other attributes', async () => {
+    ddb.on(UpdateCommand).resolves({ Attributes: { n: 2 } });
+    expect(await store.addToItem('V#meta', 'total', 'n', 1)).toBe(2);
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input.UpdateExpression).toBe('ADD #f :by');
+  });
   it('queries items by sort key prefix', async () => {
     ddb.on(QueryCommand).resolves({ Items: [{ pk: 'C#score', sk: 'r1#f:m7g', state: 'pending' }] });
     expect(await store.queryItems('C#score', 'r1#')).toEqual([{ sk: 'r1#f:m7g', state: 'pending' }]);

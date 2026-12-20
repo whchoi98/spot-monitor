@@ -52,4 +52,30 @@ describe('loadConfig', () => {
   it('refuses a public address that is not http or https', () => {
     expect(() => loadConfig({ ...live, PUBLIC_BASE_URL: 'app.example.com' })).toThrow(/PUBLIC_BASE_URL/);
   });
+  it('asks for a login unless ACCESS says the site is public', () => {
+    expect(loadConfig(live).access).toBe('login');
+    expect(loadConfig({ ...live, ACCESS: 'login' }).access).toBe('login');
+    expect(() => loadConfig({ ...live, ACCESS: 'open' })).toThrow(/ACCESS/);
+  });
+  it('logs warnings and errors only on a public site and every request behind the login, unless LOG_LEVEL says otherwise', () => {
+    expect(loadConfig(live).logLevel).toBe('info');
+    expect(loadConfig({ ...live, ACCESS: 'public' }).logLevel).toBe('warn');
+    expect(loadConfig({ ...live, ACCESS: 'public', LOG_LEVEL: 'info' }).logLevel).toBe('info');
+    expect(loadConfig({ ...live, LOG_LEVEL: 'warn' }).logLevel).toBe('warn');
+    expect(() => loadConfig({ ...live, LOG_LEVEL: 'debug' })).toThrow('LOG_LEVEL must be info or warn');
+  });
+  it('lets an address ask the API 240 times a minute unless RATE_LIMIT_PER_MINUTE says another number', () => {
+    expect(loadConfig(live).apiRequestsPerMinute).toBe(240);
+    expect(loadConfig({ ...live, RATE_LIMIT_PER_MINUTE: '5000' }).apiRequestsPerMinute).toBe(5000);
+    for (const bad of ['0', '-1', '1.5', 'many', '1000001']) {
+      expect(() => loadConfig({ ...live, RATE_LIMIT_PER_MINUTE: bad }), bad).toThrow('RATE_LIMIT_PER_MINUTE must be a whole number between 1 and 1000000');
+    }
+  });
+  it('needs no login service for a public site, and still the cookie key of the visitor count', () => {
+    const open = loadConfig({ BUCKET_NAME: 'bucket-1', TABLE_NAME: 'table-1', COOKIE_KEY_SECRET_ID: 'spot-monitor/cookie-key', ACCESS: 'public' });
+    expect(open).toMatchObject({ access: 'public', cognito: null, cookieKeySecretId: 'spot-monitor/cookie-key', publicBaseUrl: 'http://localhost:8080', devAuth: false });
+    // the values of the login service may stay in the environment: they are not read
+    expect(loadConfig({ ...live, ACCESS: 'public' })).toMatchObject({ access: 'public', cognito: null, publicBaseUrl: 'https://app.example.com' });
+    expect(() => loadConfig({ BUCKET_NAME: 'bucket-1', TABLE_NAME: 'table-1', ACCESS: 'public' })).toThrow(/COOKIE_KEY_SECRET_ID/);
+  });
 });

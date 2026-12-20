@@ -42,26 +42,49 @@ function configAzIds(catalog: InstanceCatalog, region: string, config: string): 
   return [...azIds];
 }
 
-/** Reads one series per AZ. A type or configuration the catalog does not have gives an empty list. */
-export async function loadSeries(table: TableStore, catalog: InstanceCatalog, q: SeriesQuery, now: number): Promise<SeriesResponse> {
+/** What a question is about, whatever its range: one type or one score configuration of a region. */
+export function seriesSubject(q: SeriesQuery): string {
+  return `${q.kind}|${q.region}|${q.kind === 'price' ? q.type : q.config}`;
+}
+
+/** The AZs a question reads. None when the catalog does not have the region, the type or the configuration. */
+export function seriesAzIds(catalog: InstanceCatalog, q: SeriesQuery): string[] {
   const regionCatalog = catalog.regions[q.region];
-  const azIds = !regionCatalog ? [] : q.kind === 'price' ? (regionCatalog.offerings[q.type] ?? []) : configAzIds(catalog, q.region, q.config);
+  if (!regionCatalog) return [];
+  const azIds = q.kind === 'price' ? (regionCatalog.offerings[q.type] ?? []) : configAzIds(catalog, q.region, q.config);
+  return azIds.filter((azId) => regionCatalog.azs[azId] !== undefined);
+}
+
+/** Every stored point of one AZ, as the table holds them. */
+export interface RawSeries {
+  az: string;
+  azId: string;
+  points: SeriesPoint[];
+}
+
+/** Reads all 90 days of every AZ of the subject, so that any range can be cut from one read. */
+export async function readSeries(table: TableStore, catalog: InstanceCatalog, q: SeriesQuery, now: number): Promise<RawSeries[]> {
+  const azs = catalog.regions[q.region]?.azs ?? {};
   const fromDay = dayKey(now - RETENTION_DAYS * DAY_SEC);
   const toDay = dayKey(now);
-  const start = now - q.days * DAY_SEC;
-
-  const series: SeriesEntry[] = [];
-  await Promise.all(
-    azIds.map(async (azId) => {
-      const az = regionCatalog?.azs[azId];
-      if (az === undefined) return;
+  return Promise.all(
+    seriesAzIds(catalog, q).map(async (azId) => {
+      const az = azs[azId] as string;
       const pk = q.kind === 'price' ? priceSeriesPk(q.region, q.type, az) : scoreSeriesPk(q.region, q.config, azId);
       const days = await table.queryDays(pk, fromDay, toDay);
-      const { before, inside } = windowPoints(days.flatMap((d) => d.points), start);
-      const reduced = reduceSeries(inside, before ? MAX_POINTS_PER_AZ - 1 : MAX_POINTS_PER_AZ);
-      series.push({ az, azId, points: before ? [before, ...reduced] : reduced });
+      return { az, azId, points: days.flatMap((d) => d.points) };
     }),
   );
+}
+
+/** Cuts the range of the question out of what was read: one series per AZ, in the order of the AZ names. */
+export function windowSeries(raw: RawSeries[], q: SeriesQuery, now: number): SeriesResponse {
+  const start = now - q.days * DAY_SEC;
+  const series: SeriesEntry[] = raw.map(({ az, azId, points }) => {
+    const { before, inside } = windowPoints(points, start);
+    const reduced = reduceSeries(inside, before ? MAX_POINTS_PER_AZ - 1 : MAX_POINTS_PER_AZ);
+    return { az, azId, points: before ? [before, ...reduced] : reduced };
+  });
   series.sort((a, b) => (a.az < b.az ? -1 : a.az > b.az ? 1 : 0));
 
   return q.kind === 'price'

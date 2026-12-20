@@ -28,6 +28,19 @@ export interface StatusResponse {
   scores: ScoreRolloutStatus;
 }
 
+/** GET and POST /api/presence: how many browsers are on the site now and how many have ever been. */
+export interface PresenceResponse {
+  /** browsers that signalled within the last `windowSec` seconds */
+  active: number;
+  /** browsers counted since `since`, each once */
+  total: number;
+  /** when the first visitor was counted, epoch seconds; null before that */
+  since: number | null;
+  /** when the two numbers were read, epoch seconds */
+  asOf: number;
+  windowSec: number;
+}
+
 export interface SeriesEntry {
   az: string;
   azId: string;

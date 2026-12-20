@@ -81,7 +81,7 @@ export interface StatusTableProps {
 }
 
 /** `bare`: the number or '-' alone, where there is no room for the meter or for a state in words. */
-function scoreCell(s: RegionSummary, t: Prefs['t'], bare: boolean): { title?: string; content: ReactNode } {
+export function scoreCell(s: RegionSummary, t: Prefs['t'], bare: boolean): { title?: string; content: ReactNode } {
   // a state the cell has no room to say: '-' on screen, the words for hover and for a screen reader
   const unsaid = (words: string) => ({
     title: words,

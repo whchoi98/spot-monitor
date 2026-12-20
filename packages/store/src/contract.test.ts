@@ -98,6 +98,19 @@ describe('TableStore contract: MemoryTableStore', () => {
     expect(east.map((i) => i.sk)).toEqual(['us-east-1#f:m7g', 'us-east-1#t:g6e.xlarge']);
     expect((await t.queryItems('C#score')).length).toBe(3);
   });
+  it('writes an item only when its key is free', async () => {
+    const t = new MemoryTableStore();
+    expect(await t.putItemIfAbsent('V#seen', 'a', { at: 1 })).toBe(true);
+    expect(await t.putItemIfAbsent('V#seen', 'a', { at: 2 })).toBe(false);
+    expect(await t.getItem('V#seen', 'a')).toEqual({ at: 1 });
+    expect(await t.putItemIfAbsent('V#seen', 'b', { at: 3 })).toBe(true);
+  });
+  it('adds to a number and returns the new value, setting the other attributes once', async () => {
+    const t = new MemoryTableStore();
+    expect(await t.addToItem('V#meta', 'total', 'n', 1, { since: 100 })).toBe(1);
+    expect(await t.addToItem('V#meta', 'total', 'n', 2, { since: 200 })).toBe(3);
+    expect(await t.getItem('V#meta', 'total')).toEqual({ n: 3, since: 100 });
+  });
   it('survives save and load', async () => {
     const path = join(tempDir(), 'table.json');
     const t = new MemoryTableStore();

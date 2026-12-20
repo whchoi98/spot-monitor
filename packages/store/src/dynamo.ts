@@ -101,6 +101,39 @@ export class DynamoTableStore implements TableStore {
     await this.client.send(new PutCommand({ TableName: this.table, Item: { ...attrs, pk, sk } }));
   }
 
+  async putItemIfAbsent(pk: string, sk: string, attrs: object): Promise<boolean> {
+    try {
+      await this.client.send(new PutCommand({ TableName: this.table, Item: { ...attrs, pk, sk }, ConditionExpression: 'attribute_not_exists(pk)' }));
+      return true;
+    } catch (err) {
+      if ((err as { name?: string } | null)?.name === 'ConditionalCheckFailedException') return false;
+      throw err;
+    }
+  }
+
+  async addToItem(pk: string, sk: string, field: string, by: number, once: Record<string, string | number> = {}): Promise<number> {
+    const names: Record<string, string> = { '#f': field };
+    const values: Record<string, unknown> = { ':by': by };
+    const sets = Object.entries(once).map(([name, value], i) => {
+      names[`#o${i}`] = name;
+      values[`:o${i}`] = value;
+      return `#o${i} = if_not_exists(#o${i}, :o${i})`;
+    });
+    const res = await this.client.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: { pk, sk },
+        UpdateExpression: sets.length > 0 ? `ADD #f :by SET ${sets.join(', ')}` : 'ADD #f :by',
+        ExpressionAttributeNames: names,
+        ExpressionAttributeValues: values,
+        ReturnValues: 'UPDATED_NEW',
+      }),
+    );
+    const value = res.Attributes?.[field];
+    if (typeof value !== 'number') throw new Error(`the update of ${pk} ${sk} returned no ${field}`);
+    return value;
+  }
+
   async queryItems<T extends object>(pk: string, skPrefix?: string): Promise<Array<T & { sk: string }>> {
     const items = await this.queryAll(
       skPrefix === undefined

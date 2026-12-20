@@ -13,7 +13,7 @@ import { MarketPulse } from './market/MarketPulse.js';
 import { Movers } from './market/Movers.js';
 import { RegionCompare } from './market/RegionCompare.js';
 import { CATALOG_PATH, CATALOG_REFRESH_MS, loadState, waitingFor, WAIT_MESSAGE } from './regionState.js';
-import { buildRows, sortRows } from './rows.js';
+import { buildRows, hasScores, sortRows } from './rows.js';
 import { StatusTable } from './StatusTable.js';
 import { useSnapshots } from './useSnapshots.js';
 import styles from './StatusView.module.css';
@@ -134,6 +134,8 @@ export function StatusView() {
   const pending = t(WAIT_MESSAGE[marketState === 'ready' ? 'loading' : marketState]);
   // the count is of a list that is complete: not while a region can still add rows, or while none answered
   const listed = waitingFor(shown.map((code) => loadState(snapshots[code]))) === null;
+  // said only of a list that is complete: a region that has not answered can still bring scores
+  const scoreless = listed && !hasScores(catalog.data, loaded, shown, filters.mode);
 
   return (
     <div className={styles.view}>
@@ -147,7 +149,7 @@ export function StatusView() {
           <Movers quotes={quotes} period={filters.chg} pending={pending} />
         </div>
       )}
-      <FilterBar filters={filters} families={families} count={listed ? rows.length : null} compact={compact} />
+      <FilterBar filters={filters} families={families} count={listed ? rows.length : null} compact={compact} scoreless={scoreless} />
       {/* the room of the table: it scrolls inside, and is only as tall as its rows */}
       <div className={styles.tableRoom}>
         <StatusTable rows={rows} regions={shown} snapshots={snapshots} filters={filters} compact={compact} returnTo={returnTo} />

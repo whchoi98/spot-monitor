@@ -29,7 +29,7 @@ afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: DOMAIN, clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
-  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, ...over,
+  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', ...over,
 });
 const make = (over: Partial<AppDeps> = {}) =>
   buildApp({ config: config(), objects: new MemoryObjectStore(), table: new MemoryTableStore(), cookieKey: key, now: () => NOW, ...over });
@@ -221,5 +221,91 @@ describe('response headers and static files', () => {
     const res = await app.inject({ method: 'GET', url: '/gpu', headers: { accept: 'text/html' } });
     expect(res.statusCode).toBe(404);
     expect(res.json()).toEqual({ error: 'not-found' });
+  });
+});
+
+describe('public access', () => {
+  const open = (over: Partial<AppDeps> = {}) => make({ config: config({ access: 'public', cognito: null }), ...over });
+
+  it('answers the API without a cookie and sets none', async () => {
+    const res = await (await open()).inject({ method: 'GET', url: '/api/status' });
+    expect(res.statusCode).toBe(200);
+    expect(setCookies(res)).toEqual([]);
+  });
+  it('has no /api/me: nobody is signed in', async () => {
+    const res = await (await open()).inject({ method: 'GET', url: '/api/me' });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: 'not-found' });
+  });
+  it('sends the login paths to the first page', async () => {
+    const app = await open();
+    for (const url of ['/auth/login', '/auth/callback?code=x&state=y', '/auth/logout']) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(302);
+      expect(res.headers['location'], url).toBe('/');
+    }
+    expect(setCookies(await app.inject({ method: 'GET', url: '/auth/login' }))).toEqual([]);
+  });
+});
+
+describe('request limit', () => {
+  it('refuses after the number of requests a minute that the configuration allows', async () => {
+    const app = await make({ config: config({ access: 'public', cognito: null, apiRequestsPerMinute: 2 }), now: () => NOW });
+    const ask = () => app.inject({ method: 'GET', url: '/api/status', headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.5' } });
+    expect((await ask()).statusCode).toBe(200);
+    expect((await ask()).statusCode).toBe(200);
+    expect((await ask()).statusCode).toBe(429);
+  });
+
+  it('writes one log line a minute for an address that is refused, however often it asks, and none for an answered request', async () => {
+    const lines: Array<{ level: number; msg: string; address?: string }> = [];
+    const clock = { now: NOW };
+    const app = await make({
+      config: config({ access: 'public', cognito: null, apiRequestsPerMinute: 2, logLevel: 'warn' }),
+      now: () => clock.now,
+      logger: { write: (line: string) => void lines.push(JSON.parse(line)) },
+    });
+    const ask = () => app.inject({ method: 'GET', url: '/api/status', headers: { 'x-forwarded-for': '198.51.100.7, 10.0.0.5' } });
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push((await ask()).statusCode);
+    expect(statuses).toEqual([200, 200, 429, 429, 429, 429]);
+    const refusals = () => lines.filter((line) => line.msg === 'request limit reached');
+    expect(refusals()).toMatchObject([{ level: 40, address: '198.51.100.7' }]);
+    expect(lines.filter((line) => line.level < 40)).toEqual([]);
+    clock.now += 60;
+    for (let i = 0; i < 5; i++) await ask();
+    expect(refusals().length).toBe(2);
+  });
+  it('logs each request behind the login', async () => {
+    const lines: Array<{ msg: string }> = [];
+    const app = await make({ logger: { write: (line: string) => void lines.push(JSON.parse(line)) } });
+    await app.inject({ method: 'GET', url: '/healthz' });
+    expect(lines.map((line) => line.msg)).toEqual(expect.arrayContaining(['incoming request', 'request completed']));
+  });
+  it('answers 429 with retry-after once an address has asked 240 times in a minute', async () => {
+    const clock = { now: NOW };
+    const app = await make({ config: config({ access: 'public', cognito: null }), now: () => clock.now });
+    const ask = (forwarded: string) => app.inject({ method: 'GET', url: '/api/status', headers: { 'x-forwarded-for': forwarded } });
+    const viewer = '203.0.113.9, 198.51.100.7, 10.0.0.5';
+    for (let i = 0; i < 240; i++) expect((await ask(viewer)).statusCode).toBe(200);
+
+    const refused = await ask(viewer);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate-limited' });
+    const wait = Number(refused.headers['retry-after']);
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(60);
+
+    // the value a client puts in front does not open another count
+    expect((await ask('192.0.2.1, 198.51.100.7, 10.0.0.5')).statusCode).toBe(429);
+    // another viewer is not held back
+    expect((await ask('198.51.100.8, 10.0.0.5')).statusCode).toBe(200);
+    // the next minute starts over
+    clock.now += 60;
+    expect((await ask(viewer)).statusCode).toBe(200);
+  });
+  it('leaves /healthz out of the count', async () => {
+    const app = await make({ config: config({ access: 'public', cognito: null }) });
+    for (let i = 0; i < 260; i++) expect((await app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
   });
 });

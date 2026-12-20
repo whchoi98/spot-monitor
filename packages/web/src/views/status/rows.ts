@@ -24,6 +24,19 @@ export function summariesOf(snapshot: RegionSnapshot): Map<string, RegionSummary
   return map;
 }
 
+/** Whether a type of the kind on screen has a collected score in one of the regions on screen. */
+export function hasScores(catalog: InstanceCatalog, snapshots: Record<string, RegionSnapshot>, regions: string[], mode: 'general' | 'gpu'): boolean {
+  for (const code of regions) {
+    const snapshot = snapshots[code];
+    if (!snapshot) continue;
+    for (const [type, summary] of summariesOf(snapshot)) {
+      const spec = catalog.specs[type];
+      if (spec && isGpuType(spec) === (mode === 'gpu') && summary.score != null && Number.isFinite(summary.score)) return true;
+    }
+  }
+  return false;
+}
+
 const inRange = (value: number, [min, max]: Range): boolean => (min == null || value >= min) && (max == null || value <= max);
 
 export interface RowScope {

@@ -9,7 +9,7 @@ import styles from './ToolsRow.module.css';
 
 export interface ToolsRowProps {
   filters: Filters;
-  /** narrow screen: one region at a time, no comparison */
+  /** narrow screen: one region at a time, no choice of all regions */
   compact?: boolean;
 }
 
@@ -26,7 +26,8 @@ export function ToolsRow({ filters, compact = false }: ToolsRowProps) {
     label: `${region.short.toUpperCase()} ${region[lang]}`,
     face: region.short.toUpperCase(),
   }));
-  if (!compact) regionOptions.push({ value: ALL_REGIONS, label: t('tools.compare') });
+  // all regions side by side comes first: it is the answer to "where", before any one region
+  if (!compact) regionOptions.unshift({ value: ALL_REGIONS, label: t('tools.allRegions'), face: t('tools.all') });
 
   const chooseRegion = (region: string): void => setQuery(regionPatch(filters, region));
 

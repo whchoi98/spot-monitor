@@ -5,13 +5,13 @@ import type { ManifestOptions, VitePWAOptions } from 'vite-plugin-pwa';
 /** One caching rule of the generated service worker, as the plugin takes it. */
 export type RuntimeCaching = NonNullable<VitePWAOptions['workbox']['runtimeCaching']>[number];
 
-/** The cache of API answers. Sign-out deletes it (register.ts). */
+/** The cache of API answers. */
 export const DATA_CACHE = 'sm-data';
 
 /**
  * Only the region snapshots and the instance catalog are stored: the cached answer shows at once
- * and a fresh one is fetched behind it. Everything else (status, series, session, login, and the
- * chat and forecast of later plans) has no rule and always goes to the network.
+ * and a fresh one is fetched behind it. Everything else (status, series, the visitor count, login,
+ * and the chat and forecast of later plans) has no rule and always goes to the network.
  * A regular expression, not a function: the build would write a function into the service worker as text.
  */
 export const runtimeCaching: RuntimeCaching[] = [
@@ -20,7 +20,7 @@ export const runtimeCaching: RuntimeCaching[] = [
     handler: 'StaleWhileRevalidate',
     options: {
       cacheName: DATA_CACHE,
-      // an expired session (401) or a failing server must never be answered from the cache later
+      // a refusal (401, 429) or a failing server must never be answered from the cache later
       cacheableResponse: { statuses: [200] },
       // the page hears when the answer behind a cached one differs and asks again (register.ts)
       broadcastUpdate: { options: {} },

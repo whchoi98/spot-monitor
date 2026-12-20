@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 
 // Screen tests against the built app: `npm run e2e` at the repository root builds first.
 // The server gets fresh local data each run (scripts/make-dev-data.mjs), so "collected 1 minute
-// ago" is true while the tests run.
+// ago" is true while the tests run. It runs as the deployed site does: open to everyone (ACCESS=public).
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const port = Number(process.env['E2E_PORT'] ?? 18180);
 
@@ -28,7 +28,8 @@ export default defineConfig({
   webServer: {
     command: 'node scripts/make-dev-data.mjs && node packages/api/dist/server.js',
     cwd: root,
-    env: { PORT: String(port), DATA_DIR: 'fixtures/dev-data', DEV_AUTH: '1' },
+    // every test asks from this one address at once: the limit of one address is set out of their way
+    env: { PORT: String(port), DATA_DIR: 'fixtures/dev-data', ACCESS: 'public', RATE_LIMIT_PER_MINUTE: '100000' },
     url: `http://localhost:${port}/healthz`,
     reuseExistingServer: false,
     stdout: 'ignore',

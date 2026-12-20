@@ -150,6 +150,12 @@
   white-space: nowrap;
 }
 
+/* the instance types of a GPU model, beside its name */
+.groupTypes {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
 /* falls grow to the left of the middle line, rises to the right */
 .track {
   display: grid;

@@ -6,13 +6,16 @@ import { createAuth, createIdTokenVerifier } from './auth.js';
 import type { SessionUser } from './auth.js';
 import type { Config } from './config.js';
 import { ObjectCache, cacheKeys } from './data/objectCache.js';
+import { createPresence } from './data/presence.js';
 import { registerHeaders } from './plugins/headers.js';
+import { registerRateLimit } from './plugins/rateLimit.js';
 import { registerSession, requireUser } from './plugins/session.js';
 import { registerStatic } from './plugins/static.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCatalog } from './routes/catalog.js';
 import { registerHealth } from './routes/health.js';
 import { registerMe } from './routes/me.js';
+import { registerPresence } from './routes/presence.js';
 import { registerSeries } from './routes/series.js';
 import { registerSnapshot } from './routes/snapshot.js';
 import { registerStatus } from './routes/status.js';
@@ -26,8 +29,8 @@ export interface AppDeps {
   now(): number;
   verifyIdToken?: (token: string) => Promise<SessionUser>;
   fetchImpl?: typeof fetch;
-  /** request log as JSON lines on stdout */
-  logger?: boolean;
+  /** log as JSON lines: `true` writes to stdout, a destination receives each line */
+  logger?: boolean | { write(line: string): void };
   /** snapshots and catalog in memory; without one the app creates its own and refreshes it every minute */
   cache?: ObjectCache;
 }
@@ -42,13 +45,20 @@ const loggerOptions = {
   },
 };
 
+/** The window the requests of one address to /api are counted in. The number comes from the configuration. */
+const API_WINDOW_SEC = 60;
+
 /**
- * Builds the HTTP app. /healthz, the login paths and the static files answer without a session;
- * every route registered in the /api scope goes through requireUser first.
+ * Builds the HTTP app. /healthz, the login paths and the static files answer without a session.
+ * With `access: 'login'` every route of the /api scope goes through requireUser first; with
+ * `access: 'public'` the scope answers anyone, there is no /api/me and the login paths lead to '/'.
+ * Either way an address can ask the /api scope only so often.
  */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { config } = deps;
-  const app = Fastify({ logger: deps.logger ? loggerOptions : false });
+  const app = Fastify({
+    logger: deps.logger ? { ...loggerOptions, level: config.logLevel, ...(typeof deps.logger === 'object' ? { stream: deps.logger } : {}) } : false,
+  });
 
   const { cognito } = config;
   const verifyIdToken =
@@ -87,15 +97,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const data = { cache, table: deps.table, now: deps.now };
 
   registerHealth(app);
-  registerAuthRoutes(app, { auth, devAuth: config.devAuth });
+  const open = config.access === 'public';
+  registerAuthRoutes(app, { auth, devAuth: config.devAuth || open });
   await app.register(
     async (api) => {
-      api.addHook('onRequest', requireUser({ auth, devAuth: config.devAuth }));
-      registerMe(api);
+      registerRateLimit(api, { limit: config.apiRequestsPerMinute, windowSec: API_WINDOW_SEC, now: deps.now });
+      if (!open) {
+        api.addHook('onRequest', requireUser({ auth, devAuth: config.devAuth }));
+        registerMe(api);
+      }
       registerSnapshot(api, data);
       registerCatalog(api, data);
       registerSeries(api, data);
-      registerStatus(api, data);
+      registerStatus(api, { ...data, open });
+      registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }) });
     },
     { prefix: '/api' },
   );

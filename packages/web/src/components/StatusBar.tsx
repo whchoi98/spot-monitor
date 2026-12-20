@@ -6,6 +6,7 @@ import { useResource } from '../app/useResource.js';
 import { collectedAt, SNAPSHOT_REFRESH_MS, snapshotPath, STALE_AFTER_SEC } from '../views/status/regionState.js';
 import styles from './StatusBar.module.css';
 import { ClockTime } from './Time.js';
+import { Visitors } from './Visitors.js';
 
 function PricesAt({ region, snapshot }: { region: RegionInfo; snapshot: RegionSnapshot | null }) {
   const { t } = usePrefs();
@@ -25,8 +26,9 @@ function PricesAt({ region, snapshot }: { region: RegionInfo; snapshot: RegionSn
 }
 
 /**
- * The line at the bottom of every screen: how fresh the data is and whether the browser is
- * connected. It reads the snapshots the index strip already asks for, so it adds no request.
+ * The line at the bottom of every screen: how fresh the data is, how many visitors there are and
+ * whether the browser is connected. It reads the snapshots the index strip already asks for; the
+ * visitor count is the one request of its own.
  */
 export function StatusBar() {
   const { t } = usePrefs();
@@ -54,6 +56,7 @@ export function StatusBar() {
           <span className={styles.label}>{t('statusbar.scores')}</span> <ClockTime at={scoresAt} className={styles.value} />
         </span>
         <div className={styles.end}>
+          <Visitors />
           <span className={styles.online} data-online={online}>
             {t(online ? 'statusbar.online' : 'statusbar.offline')}
           </span>

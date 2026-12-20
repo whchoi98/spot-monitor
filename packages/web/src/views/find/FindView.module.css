@@ -1,0 +1,413 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+}
+
+.message {
+  padding: var(--sp-24) 0;
+  color: var(--text-muted);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--fs-13);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+/* the conditions: one box, its fields in a row that wraps */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8) var(--sp-16);
+}
+
+/* a count of instances: up to five digits */
+.number {
+  width: 72px;
+}
+
+/* why a control of the form is off, in words under the fields */
+.reason {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+/* regions to choose among: any number of them can be on */
+.checks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--control-h);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.check {
+  position: relative;
+  display: inline-flex;
+}
+
+/* the real checkbox covers its face, invisible: it takes the clicks and the keyboard */
+.checkInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.checkFace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.check:hover .checkFace {
+  color: var(--text);
+}
+
+.checkInput:checked + .checkFace {
+  background: var(--accent-weak);
+  color: var(--accent-strong);
+}
+
+.checkInput:focus-visible + .checkFace {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* regions asked for that did not answer */
+.missing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0;
+  padding: 0;
+  color: var(--warn);
+  font-size: var(--fs-13);
+  list-style: none;
+}
+
+.code {
+  font-family: var(--font-mono);
+}
+
+/* the list and, under it, what is selected: the columns of the list need the whole width */
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-panel);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-panel);
+}
+
+@media (min-width: 1200px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* The table scrolls inside its own box, so its header stays in place and what is selected stays in sight under it. */
+.scroller {
+  /* text for screen readers is placed absolutely: it stays inside this box, or it would widen the page */
+  position: relative;
+  min-width: 0;
+  max-height: min(560px, 56dvh);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-tight);
+}
+
+.table th,
+.table td {
+  height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-bottom: 1px solid var(--border);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.headNum {
+  text-align: right;
+}
+
+.headText {
+  text-align: left;
+}
+
+.row:hover > th,
+.row:hover > td {
+  background: var(--surface-2);
+}
+
+.row[data-selected] > th,
+.row[data-selected] > td {
+  background: var(--accent-weak);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.text {
+  text-align: left;
+}
+
+.pick {
+  width: 44px;
+  text-align: center;
+}
+
+.pick input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+
+.type {
+  color: var(--text);
+  font-family: var(--font-mono);
+  text-align: left;
+}
+
+.type a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 0.2em;
+}
+
+.type a:hover {
+  color: var(--accent-strong);
+  text-decoration-color: currentcolor;
+}
+
+.arch,
+.regionName {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+}
+
+/* a state in words in place of a score stays on one line, as every other cell does */
+.table [data-col='score'] > span {
+  white-space: nowrap;
+}
+
+/* A narrow screen keeps the code of the region and drops what the screen of the type says anyway:
+   seven columns in the width of a phone, their headers on two lines. */
+@media (max-width: 899px) {
+  .arch,
+  .regionName {
+    display: none;
+  }
+
+  .table {
+    font-size: var(--fs-12);
+  }
+
+  .table th,
+  .table td {
+    padding: 0 var(--sp-4);
+  }
+
+  .table thead th {
+    white-space: normal;
+    word-break: keep-all;
+  }
+
+  .pick {
+    width: 28px;
+  }
+}
+
+.empty {
+  padding: var(--sp-24) var(--sp-16);
+  color: var(--text-muted);
+  text-align: left;
+}
+
+/* a chart takes the width of its panel */
+.chart {
+  min-width: 0;
+}
+
+.hint,
+.quiet,
+.few {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: var(--lh-body);
+}
+
+.hint {
+  margin-top: var(--sp-8);
+}
+
+.quiet {
+  font-size: var(--fs-13);
+}
+
+/* what is selected: its names on one side, the format to copy and the code on the other */
+.picked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-12);
+  min-width: 0;
+}
+
+.pickedSide,
+.pickedCode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-12);
+  min-width: 0;
+}
+
+.pickedSide > *,
+.pickedCode > * {
+  max-width: 100%;
+}
+
+/* four format names are wider than a narrow screen in English: they take a second line, none is cut */
+.pickedCode > [role='radiogroup'] {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+/* the code window is as wide as its side, however short its code */
+.pickedCode > [role='group'] {
+  align-self: stretch;
+}
+
+@media (min-width: 900px) {
+  .picked {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--sp-24);
+    align-items: start;
+  }
+}
+
+.pickedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  align-self: stretch;
+  max-height: 124px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-size: var(--fs-13);
+  list-style: none;
+}
+
+.pickedItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+}
+
+.remove:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: var(--lh-body);
+}
+
+.note {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+.note dt {
+  flex: none;
+  min-width: 88px;
+  font-weight: var(--fw-strong);
+}
+
+.note dd {
+  margin: 0;
+}

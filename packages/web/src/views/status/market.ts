@@ -1,4 +1,4 @@
-import { isGpuType, typeClass, type InstanceCatalog, type InstanceSpec, type RegionSnapshot, type RegionSummary } from '@spot-monitor/shared';
+import { isGpuType, sizeRank, typeClass, type InstanceCatalog, type InstanceSpec, type RegionSnapshot, type RegionSummary } from '@spot-monitor/shared';
 import { summariesOf } from './rows.js';
 
 // The figures of the market panels and of the region strip. All of them come from the snapshot of
@@ -123,21 +123,43 @@ export interface GroupChange {
   count: number;
   /** their average change in percent, two decimals */
   avg: number;
+  /** every type of the group, with a change or not: by family, then by size */
+  types: string[];
 }
 
 /** The average change of each group, the largest first. A group without a single change is left out. */
 export function groupChanges(quotes: TypeQuote[], mode: 'general' | 'gpu'): GroupChange[] {
-  const groups = new Map<string, { sum: number; count: number }>();
+  const groups = new Map<string, { sum: number; count: number; specs: InstanceSpec[] }>();
   for (const q of quotes) {
-    if (q.change == null) continue;
     const key = mode === 'gpu' ? (q.spec.gpu?.name ?? 'other') : typeClass(q.spec.family);
-    const group = groups.get(key);
-    if (group) {
-      group.sum += q.change;
-      group.count++;
-    } else groups.set(key, { sum: q.change, count: 1 });
+    let group = groups.get(key);
+    if (!group) groups.set(key, (group = { sum: 0, count: 0, specs: [] }));
+    group.specs.push(q.spec);
+    if (q.change == null) continue;
+    group.sum += q.change;
+    group.count++;
   }
+  const bySize = (a: InstanceSpec, b: InstanceSpec): number => byName.compare(a.family, b.family) || sizeRank(a.size) - sizeRank(b.size) || byName.compare(a.type, b.type);
   return [...groups]
-    .map(([key, g]) => ({ key, count: g.count, avg: round2(g.sum / g.count) }))
+    .filter(([, g]) => g.count > 0)
+    .map(([key, g]) => ({ key, count: g.count, avg: round2(g.sum / g.count), types: g.specs.sort(bySize).map((spec) => spec.type) }))
     .sort((a, b) => b.avg - a.avg || byName.compare(a.key, b.key));
+}
+
+/**
+ * The instance types of a GPU model in few words: the name of a family that has several of the
+ * types, and the type itself when it is the only one of its family.
+ */
+export function gpuTypeNames(types: readonly string[]): string {
+  const families = new Map<string, string[]>();
+  for (const type of types) {
+    const family = type.slice(0, Math.max(0, type.indexOf('.'))) || type;
+    const list = families.get(family);
+    if (list) list.push(type);
+    else families.set(family, [type]);
+  }
+  return [...families]
+    .map(([family, list]) => (list.length > 1 ? family : (list[0] as string)))
+    .sort(byName.compare)
+    .join(', ');
 }

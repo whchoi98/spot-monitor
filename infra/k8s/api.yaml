@@ -69,6 +69,8 @@ spec:
             - { name: COGNITO_USER_POOL_ID, value: "${COGNITO_USER_POOL_ID}" }
             - { name: COOKIE_KEY_SECRET_ID, value: "${COOKIE_KEY_SECRET_ID}" }
             - { name: PUBLIC_BASE_URL, value: "${PUBLIC_BASE_URL}" }
+            # Anyone reads the site. "login" brings the Cognito sign-in back with the values above.
+            - { name: ACCESS, value: "public" }
           resources:
             requests:
               cpu: 100m

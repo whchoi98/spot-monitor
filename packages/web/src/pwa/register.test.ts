@@ -116,20 +116,3 @@ describe('registerPwa', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 });
-
-describe('clearDataCache', () => {
-  it('deletes the cache of API answers', async () => {
-    const pwa = await load();
-    const remove = vi.fn(async () => true);
-    vi.stubGlobal('caches', { delete: remove });
-    await pwa.clearDataCache();
-    expect(remove).toHaveBeenCalledWith('sm-data');
-  });
-  it('resolves when the browser has no cache storage or refuses', async () => {
-    const pwa = await load();
-    vi.stubGlobal('caches', undefined);
-    await expect(pwa.clearDataCache()).resolves.toBeUndefined();
-    vi.stubGlobal('caches', { delete: vi.fn(async () => Promise.reject(new Error('denied'))) });
-    await expect(pwa.clearDataCache()).resolves.toBeUndefined();
-  });
-});

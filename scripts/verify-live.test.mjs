@@ -1,8 +1,8 @@
 // Runs scripts/verify-live.mjs against a deployment that does not exist: `aws` and `kubectl` are
 // fakes first in PATH and the app's address does not resolve. What is tested is what must hold on
-// the day the script first meets a real deployment: the temporary user never stays behind, no
-// identifier reaches the output, the password is never an argument, kubectl always names the
-// context, and the exit code tells the result.
+// the day the script meets a real deployment: nobody signs in and no user is created, no
+// identifier reaches the output, kubectl always names the context, and the exit code tells the
+// result.
 import { spawn } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,19 +27,10 @@ const dir = process.env.FAKE_DIR;
 const args = process.argv.slice(2);
 fs.appendFileSync(dir + '/calls.log', 'aws ' + JSON.stringify(args) + '\\n');
 const fixture = JSON.parse(fs.readFileSync(dir + '/fixture.json', 'utf8'));
-const state = JSON.parse(fs.readFileSync(dir + '/state.json', 'utf8'));
-const save = () => fs.writeFileSync(dir + '/state.json', JSON.stringify(state));
 const out = (value) => process.stdout.write(JSON.stringify(value));
 const arg = (name) => args[args.indexOf(name) + 1];
 switch (args[0] + ' ' + args[1]) {
   case 'cloudformation describe-stacks': out({ Stacks: [{ Outputs: fixture.outputs[arg('--stack-name')] }] }); break;
-  case 'cognito-idp admin-create-user': state.users.push(arg('--username')); save(); out({}); break;
-  case 'cognito-idp admin-set-user-password':
-    if (process.env.FAKE_FAIL === 'set-password') { process.stderr.write('An error occurred (InvalidPasswordException)'); process.exit(254); }
-    fs.writeFileSync(dir + '/stdin.txt', fs.readFileSync(0, 'utf8'));
-    break;
-  case 'cognito-idp admin-delete-user': state.users = state.users.filter((name) => name !== arg('--username')); save(); break;
-  case 'cognito-idp list-users': out({ Users: state.users.map((Username) => ({ Username })) }); break;
   case 'elbv2 describe-load-balancers': out(fixture.alb); break;
   case 'ec2 describe-security-group-rules': out(fixture.rules); break;
   case 'ec2 describe-route-tables': out(fixture.routes); break;
@@ -94,7 +85,6 @@ function fixture(change = {}) {
 let work = '';
 const fake = () => join(work, 'fake');
 const calls = () => (existsSync(join(fake(), 'calls.log')) ? readFileSync(join(fake(), 'calls.log'), 'utf8').split('\n').filter(Boolean) : []);
-const usersLeft = () => JSON.parse(readFileSync(join(fake(), 'state.json'), 'utf8')).users;
 const envFile = (region) => `export AWS_REGION="${region}"\nexport CLUSTER_NAME="icn-eks-01"\nexport KUBE_CONTEXT="icn-eks-01"\nexport VPC_ID="${id('vpc', 1)}"\nexport VPC_ORIGIN_SG_ID="${ORIGIN_GROUP}"\n`;
 
 beforeEach(() => {
@@ -109,7 +99,6 @@ beforeEach(() => {
     writeFileSync(join(work, 'bin', name), text);
     chmodSync(join(work, 'bin', name), 0o755);
   }
-  writeFileSync(join(fake(), 'state.json'), '{"users":[]}');
   writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(fixture()));
 });
 afterEach(() => rmSync(work, { recursive: true, force: true }));
@@ -138,31 +127,28 @@ describe('scripts/verify-live.mjs', () => {
     expect(calls()).toEqual([]);
   });
 
-  it('fails the checks of an app that does not answer, still checks the ALB and the Pods, and leaves no user and no identifier behind', { timeout: 120_000 }, async () => {
+  it('fails the checks of an app that does not answer, still checks the ALB and the Pods, signs nobody in and leaves no identifier behind', { timeout: 120_000 }, async () => {
     const { code, out } = await verify();
     expect(code).toBe(1);
-    expect(out).toContain(`[FAIL] without a login the snapshot of ${HOME_REGION} is refused`);
-    expect(out).toContain('[FAIL] a temporary user signs in on the Cognito page');
-    expect(out).toContain(`[FAIL] the snapshot of ${HOME_REGION}`);
+    expect(out).toContain('[FAIL] the sign-in path leads to the status screen');
+    expect(out).toContain('[FAIL] the collection status names no account');
+    expect(out).toContain('[FAIL] the visitor count answers with numbers, hands out its cookie and refuses a signal of another site');
+    expect(out).toContain('[FAIL] the status table shows rows without a sign-in');
+    expect(out).toContain('[FAIL] the finder lists candidates');
+    expect(out).toContain('[FAIL] the page counts this browser as a visitor');
+    expect(out).toContain(`[FAIL] the snapshot of ${HOME_REGION} answers without a login`);
     expect(out).toContain('[PASS] the ALB is internal and lets in only the CloudFront VPC origins on port 80: internal, 1 inbound rule over 2 security group(s): tcp 80 from the VPC origin group; 2 private subnets');
     expect(out).toContain('[PASS] every Pod is on a general node in a private subnet, the API Pods in two zones: 3 Pods on 2 node(s) in 2 private subnet(s); API Pods in zone-a and zone-b');
     expect(out).toContain('[PASS] no Pod carries injected instrumentation: 3 Pods with one container each and no init container');
-    expect(out).toContain('[PASS] no temporary user is left in the user pool: 1 created and deleted');
     expect(out).toMatch(/Result: \d+ check\(s\) failed\./);
 
-    // the user of the run is gone, and its password travelled on standard input only
+    // the site is open: the user pool is never asked and no user is made
     const log = calls();
-    const created = /"admin-create-user".*"--username","(spot-monitor-e2e-[0-9a-f]{6})"/.exec(log.join('\n'))?.[1];
-    expect(created).toBeTruthy();
-    expect(log.some((line) => line.includes('"admin-delete-user"') && line.includes(`"${created}"`))).toBe(true);
-    expect(usersLeft()).toEqual([]);
-    const password = readFileSync(join(fake(), 'stdin.txt'), 'utf8');
-    expect(password.length).toBeGreaterThan(20);
-    expect(log.join('\n')).not.toContain(password);
-    expect(log.some((line) => line.includes('"admin-set-user-password"') && line.includes('"file:///dev/stdin"'))).toBe(true);
+    expect(log.join('\n')).not.toContain('cognito-idp');
+    expect(out).not.toContain('temporary user');
 
     // nothing that identifies the environment is printed
-    for (const secret of [ADDRESS, LOGIN, POOL, ALB_DNS, password, 'sg-0', 'subnet-0', 'vpc-0', 'i-0']) expect(out, secret).not.toContain(secret);
+    for (const secret of [ADDRESS, LOGIN, POOL, ALB_DNS, 'sg-0', 'subnet-0', 'vpc-0', 'i-0']) expect(out, secret).not.toContain(secret);
     // and no colour code of a tool it calls
     expect(out).not.toContain('\u001b[');
 
@@ -170,15 +156,6 @@ describe('scripts/verify-live.mjs', () => {
     const kubectl = log.filter((line) => line.startsWith('kubectl '));
     expect(kubectl.length).toBe(2);
     for (const line of kubectl) expect(line.startsWith('kubectl ["--context","icn-eks-01",')).toBe(true);
-  });
-
-  it('deletes the user when its password could not be set', { timeout: 120_000 }, async () => {
-    const { code, out } = await verify({ FAKE_FAIL: 'set-password' });
-    expect(code).toBe(1);
-    expect(out).toContain('[FAIL] a temporary user signs in on the Cognito page: aws cognito-idp admin-set-user-password: An error occurred (InvalidPasswordException)');
-    expect(calls().some((line) => line.includes('"admin-delete-user"'))).toBe(true);
-    expect(usersLeft()).toEqual([]);
-    expect(out).toContain('[PASS] no temporary user is left in the user pool: 1 created and deleted');
   });
 
   it('reports a second way into the ALB and a subnet with a route to an internet gateway', { timeout: 120_000 }, async () => {

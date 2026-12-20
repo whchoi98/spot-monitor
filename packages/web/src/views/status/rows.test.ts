@@ -2,7 +2,7 @@ import { REGIONS } from '@spot-monitor/shared';
 import { describe, expect, it } from 'vitest';
 import { L40S, activeConfig, az, catalogOf, snapshotOf, spec, typeStatus } from '../../testing/status.js';
 import { DEFAULT_FILTERS, type Filters } from './filters.js';
-import { buildRows, sortRows, type Row } from './rows.js';
+import { buildRows, hasScores, sortRows, type Row } from './rows.js';
 
 const [A, B] = REGIONS.map((r) => r.code) as [string, string];
 const SHORT_A = REGIONS[0]!.short;
@@ -158,5 +158,29 @@ describe('sortRows by change', () => {
     expect(types(sortRows(rows, key, 'asc', '1d')).at(-1)).toBe('m7gd.large');
     expect(types(sortRows(rows, key, 'desc', '7d')).at(-1)).toBe('c6g.large');
     expect(types(sortRows(rows, key, 'asc', '7d')).at(-1)).toBe('c6g.large');
+  });
+});
+
+describe('hasScores', () => {
+  // a score counts with the configuration it was asked under, as in a collected snapshot
+  const scored = { [A]: snapshotOf(A, [typeStatus('m7g.large', [az(`${A}a`, 0.03, 8)], { scoreConfigId: 'f:m7g' }), typeStatus('g6e.xlarge', [az(`${A}a`, 0.6)])], family) };
+  const bare = {
+    [A]: snapshotOf(A, [typeStatus('m7g.large', [az(`${A}a`, 0.03)])]),
+    [B]: snapshotOf(B, [typeStatus('m7g.large', [az(`${B}a`, 0.03, 7)], { scoreConfigId: 'f:m7g' })], family),
+  };
+
+  it('is true when a type of the kind on screen has a score in a region on screen', () => {
+    expect(hasScores(catalog, scored, [A], 'general')).toBe(true);
+  });
+  it('is false when only the other kind has scores', () => {
+    expect(hasScores(catalog, scored, [A], 'gpu')).toBe(false);
+  });
+  it('reads only the regions on screen', () => {
+    expect(hasScores(catalog, bare, [A], 'general')).toBe(false);
+    expect(hasScores(catalog, bare, [A, B], 'general')).toBe(true);
+  });
+  it('is false for a region that has not answered and for a type the catalog does not know', () => {
+    expect(hasScores(catalog, {}, [A], 'general')).toBe(false);
+    expect(hasScores(catalog, { [A]: snapshotOf(A, [typeStatus('zz9.large', [az(`${A}a`, 0.03, 9)], { scoreConfigId: 'f:m7g' })], family) }, [A], 'general')).toBe(false);
   });
 });

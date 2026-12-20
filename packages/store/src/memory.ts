@@ -81,6 +81,22 @@ export class MemoryTableStore implements TableStore {
     this.part(pk).set(sk, structuredClone(attrs) as Attrs);
   }
 
+  async putItemIfAbsent(pk: string, sk: string, attrs: object): Promise<boolean> {
+    const part = this.part(pk);
+    if (part.has(sk)) return false;
+    part.set(sk, structuredClone(attrs) as Attrs);
+    return true;
+  }
+
+  async addToItem(pk: string, sk: string, field: string, by: number, once: Record<string, string | number> = {}): Promise<number> {
+    const part = this.part(pk);
+    const item: Attrs = { ...once, ...(part.get(sk) ?? {}) };
+    const current = typeof item[field] === 'number' ? (item[field] as number) : 0;
+    item[field] = current + by;
+    part.set(sk, item);
+    return current + by;
+  }
+
   async queryItems<T extends object>(pk: string, skPrefix?: string): Promise<Array<T & { sk: string }>> {
     const part = this.parts.get(pk);
     if (!part) return [];

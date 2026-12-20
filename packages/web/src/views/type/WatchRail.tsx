@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { formatUsd, sizeRank, type InstanceCatalog, type InstanceSpec, type RegionSnapshot } from '@spot-monitor/shared';
+import { formatUsd, isGpuType, sizeRank, type InstanceCatalog, type InstanceSpec, type RegionSnapshot } from '@spot-monitor/shared';
 import { usePrefs } from '../../app/prefs.js';
 import { routeLink } from '../../app/router.js';
 import { useWatchlist } from '../../app/watchlist.js';
@@ -9,9 +9,33 @@ import { changeOf, type ChangePeriod } from '../status/market.js';
 import { summariesOf } from '../status/rows.js';
 import styles from './TypeView.module.css';
 
-type Tab = 'watch' | 'family';
+type Tab = 'watch' | 'family' | 'alt';
 
 const byName = new Intl.Collator('en', { numeric: true });
+
+/**
+ * The types that can stand in for one in a region: the same vCPU and memory, the same kind (a GPU
+ * type for a GPU type) and an architecture in common, offered by the region. The cheapest first;
+ * one without a price now comes last. Nothing before the region has answered.
+ */
+export function alternativesOf(spec: InstanceSpec, catalog: InstanceCatalog, snapshot: RegionSnapshot | null): string[] {
+  if (!snapshot) return [];
+  const summaries = summariesOf(snapshot);
+  const gpu = isGpuType(spec);
+  return Object.values(catalog.specs)
+    .filter(
+      (other) =>
+        other.type !== spec.type &&
+        other.vcpu === spec.vcpu &&
+        other.memMiB === spec.memMiB &&
+        isGpuType(other) === gpu &&
+        other.arch.some((arch) => spec.arch.includes(arch)) &&
+        summaries.has(other.type),
+    )
+    .map((other) => ({ type: other.type, price: summaries.get(other.type)?.minSpot ?? Number.POSITIVE_INFINITY }))
+    .sort((a, b) => (a.price === b.price ? 0 : a.price - b.price) || byName.compare(a.type, b.type))
+    .map((other) => other.type);
+}
 
 interface WatchRailProps {
   /** the type on screen */
@@ -25,8 +49,9 @@ interface WatchRailProps {
 }
 
 /**
- * The way from one type to the next without the status screen in between: the watched types, or
- * the sizes of the family of the type on screen. It starts on the watchlist when there is one.
+ * The way from one type to the next without the status screen in between: the watched types, the
+ * sizes of the family of the type on screen, or the types that can stand in for it in the region
+ * on screen. It starts on the watchlist when there is one.
  */
 export function WatchRail({ spec, catalog, snapshot, period, hrefOf }: WatchRailProps) {
   const { t } = usePrefs();
@@ -41,8 +66,11 @@ export function WatchRail({ spec, catalog, snapshot, period, hrefOf }: WatchRail
         .map((other) => other.type),
     [catalog, spec.family],
   );
-  const listed = tab === 'watch' ? [...watched].sort(byName.compare) : family;
+  const alternatives = useMemo(() => alternativesOf(spec, catalog, snapshot), [spec, catalog, snapshot]);
+  const listed = tab === 'watch' ? [...watched].sort(byName.compare) : tab === 'alt' ? alternatives : family;
   const summaries = snapshot ? summariesOf(snapshot) : null;
+  // an empty list says why; the alternatives say nothing before the region has answered
+  const empty = tab === 'watch' ? t('rail.empty') : tab === 'alt' && snapshot ? t('rail.altEmpty') : null;
 
   return (
     <nav className={styles.rail} aria-label={t('rail.label')} data-rail="">
@@ -54,12 +82,15 @@ export function WatchRail({ spec, catalog, snapshot, period, hrefOf }: WatchRail
           options={[
             { value: 'watch', label: t('rail.watch') },
             { value: 'family', label: t('rail.family') },
+            { value: 'alt', label: t('rail.alt') },
           ]}
           onChange={setTab}
         />
       </div>
       {listed.length === 0 ? (
-        <p className={styles.railEmpty}>{t('rail.empty')}</p>
+        empty ? (
+          <p className={styles.railEmpty}>{empty}</p>
+        ) : null
       ) : (
         <ol className={styles.railList}>
           {listed.map((type) => {

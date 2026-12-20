@@ -146,3 +146,24 @@ export function assetPaths(html) {
   }
   return paths;
 }
+
+/** The visitor count as /api/presence answers it. */
+export function presenceProblems(body) {
+  if (!body || typeof body !== 'object') return ['the answer is not an object'];
+  const count = (value) => Number.isSafeInteger(value) && value >= 0;
+  const time = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const problems = [];
+  for (const name of ['active', 'total']) {
+    if (!count(body[name])) problems.push(`${name} is not a count`);
+  }
+  if (!(typeof body.windowSec === 'number' && body.windowSec > 0)) problems.push('windowSec is not a positive number');
+  if (!time(body.asOf)) problems.push('asOf is not a time');
+  if (body.since !== null && !time(body.since)) problems.push('since is neither a time nor null');
+  return problems;
+}
+
+/** What in a public answer has the form of an AWS account ID. The numbers themselves are not repeated. */
+export function accountProblems(text) {
+  const found = new Set(String(text).match(/(?<!\d)\d{12}(?!\d)/g) ?? []);
+  return found.size === 0 ? [] : [`${found.size} number(s) with the form of an account ID`];
+}

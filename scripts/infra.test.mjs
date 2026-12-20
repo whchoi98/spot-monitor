@@ -338,6 +338,8 @@ describe('infra/k8s', () => {
       COGNITO_USER_POOL_ID: 'cognito_user_pool_id-value',
       COOKIE_KEY_SECRET_ID: 'cookie_key_secret_id-value',
       PUBLIC_BASE_URL: 'https://app.example',
+      // anyone reads the site; 'login' with the values above brings the sign-in back
+      ACCESS: 'public',
     });
     // a Pod that is told to stop keeps answering while the ALB takes it out
     expect(container.lifecycle.preStop.sleep.seconds).toBeLessThan(spec.terminationGracePeriodSeconds);
@@ -472,8 +474,8 @@ describe('scripts/verify-live.mjs', () => {
   const constant = (name) => new RegExp(`^const ${name} = '([^']+)';`, 'm').exec(text)?.[1];
   const shell = (path, name) => new RegExp(`^${name}="([^"]+)"`, 'm').exec(read(path))?.[1];
 
-  it('names the stacks, the namespace, the ALB and the node pool as the deployment scripts do', () => {
-    for (const name of ['CORE_STACK', 'EDGE_STACK', 'NAMESPACE', 'ALB_NAME', 'API_NAME']) {
+  it('names the stack, the namespace, the ALB and the node pool as the deployment scripts do', () => {
+    for (const name of ['EDGE_STACK', 'NAMESPACE', 'ALB_NAME', 'API_NAME']) {
       expect(constant(name), name).toBeTruthy();
       expect(constant(name), name).toBe(shell('scripts/deploy.sh', name));
     }
@@ -481,9 +483,15 @@ describe('scripts/verify-live.mjs', () => {
     expect(constant('NODEPOOL')).toBeTruthy();
   });
 
+  it('reads the user pool no more: nobody signs in on a public site', () => {
+    expect(text).not.toContain('cognito-idp');
+    expect(text).not.toContain('CognitoDomain');
+    expect(text).not.toContain('UserPoolId');
+  });
+
   it('reads only outputs the templates have and settings preflight writes', () => {
     const outputs = [...text.matchAll(/stackOutput\(([A-Z_]+), '([A-Za-z]+)'\)/g)].map((match) => [match[1], match[2]]);
-    expect(outputs.length).toBeGreaterThan(2);
+    expect(outputs).toEqual([['EDGE_STACK', 'DistributionDomainName']]);
     for (const [stack, name] of outputs) {
       expect(Object.keys(cfn(stack === 'EDGE_STACK' ? 'infra/edge.yaml' : 'infra/core.yaml').Outputs), name).toContain(name);
     }
@@ -498,12 +506,35 @@ describe('scripts/verify-live.mjs', () => {
     expect(calls[0]).toContain("['--context', env.KUBE_CONTEXT,");
   });
 
-  it('asks the API for the routes it has', () => {
+  it('asks the API for the routes it has, and for none that needs a session', () => {
     expect(read('packages/api/src/routes/snapshot.ts')).toContain("'/snapshot/:region'");
-    expect(read('packages/api/src/routes/me.ts')).toContain("'/me'");
+    expect(read('packages/api/src/routes/status.ts')).toContain("'/status'");
+    expect(read('packages/api/src/routes/presence.ts')).toContain("'/presence'");
+    expect(read('packages/api/src/routes/auth.ts')).toContain("'/auth/login'");
     expect(read('packages/api/src/routes/health.ts')).toContain("'/healthz'");
     expect(text).toContain('`/api/snapshot/${');
-    expect(text).toContain("'/api/me'");
+    expect(text).toContain("'/api/status'");
+    expect(text).toContain("'/api/presence'");
+    expect(text).toContain("'/auth/login'");
     expect(text).toContain("'/healthz'");
+    expect(text).not.toContain('/api/me');
+  });
+
+  it('knows the visitor cookie and the marks of the screens by the names the app gives them', () => {
+    expect(constant('VISITOR_COOKIE')).toBe(/^export const VISITOR_COOKIE = '([^']+)';/m.exec(read('packages/api/src/data/presence.ts'))?.[1]);
+    expect(constant('VISITOR_COOKIE')).toBeTruthy();
+    const marks = [
+      ['tr[data-type]', 'packages/web/src/views/status/StatusTable.tsx', 'data-type={type}'],
+      ['tr[data-candidate]', 'packages/web/src/views/find/FindTable.tsx', 'data-candidate={candidate.key}'],
+      ['td[data-col="score"]', 'packages/web/src/views/find/FindTable.tsx', 'data-col="score"'],
+      ['footer[data-statusbar]', 'packages/web/src/components/StatusBar.tsx', 'data-statusbar=""'],
+      ['details[data-visitors="ok"]', 'packages/web/src/components/Visitors.tsx', 'data-visitors={state}'],
+      ['[data-active]', 'packages/web/src/components/Visitors.tsx', 'data-active=""'],
+      ['[data-total]', 'packages/web/src/components/Visitors.tsx', 'data-total=""'],
+    ];
+    for (const [selector, file, mark] of marks) {
+      expect(text, selector).toContain(selector);
+      expect(read(file), `${file}: ${mark}`).toContain(mark);
+    }
   });
 });

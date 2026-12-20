@@ -56,7 +56,7 @@ describe('runtimeCaching', () => {
     expect(options?.expiration?.maxEntries).toBeGreaterThanOrEqual(5);
     expect(options?.expiration?.maxAgeSeconds).toBeLessThanOrEqual(7 * 86400);
   });
-  it.each(['/api/chat', '/api/forecast', '/api/me', '/api/status', '/api/series?kind=price&region=us-east-1&type=m7g.large&days=14', '/auth/login', '/auth/logout', '/healthz', '/api/snapshot', '/api/catalog/models/x'])(
+  it.each(['/api/chat', '/api/forecast', '/api/me', '/api/presence', '/api/status', '/api/series?kind=price&region=us-east-1&type=m7g.large&days=14', '/auth/login', '/auth/logout', '/healthz', '/api/snapshot', '/api/catalog/models/x'])(
     'leaves %s to the network',
     (path) => {
       const rule = ruleFor(path);

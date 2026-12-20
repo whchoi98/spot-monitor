@@ -13,6 +13,12 @@ describe('keys', () => {
     expect(k.collectSk('prices', 'us-west-2')).toBe('prices#us-west-2');
     expect(k.scoreConfigSk('us-west-2', 'f:m7g')).toBe('us-west-2#f:m7g');
   });
+  it('builds visitor keys', () => {
+    expect(k.PK_VISITOR_SEEN).toBe('V#seen');
+    expect(k.PK_VISITOR_META).toBe('V#meta');
+    expect(k.SK_VISITOR_TOTAL).toBe('total');
+    expect(k.visitorOnlinePk(29_961_260)).toBe('V#on#29961260');
+  });
   it('builds object keys', () => {
     expect(k.snapshotKey('us-west-2')).toBe('snapshots/us-west-2.json.gz');
     expect(k.pricesLayerKey('us-west-2')).toBe('state/prices/us-west-2.json.gz');

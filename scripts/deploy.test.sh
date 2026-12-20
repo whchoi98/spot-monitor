@@ -410,6 +410,7 @@ if [ "$code" = 0 ] && [ "$(called '^kubectl ')" -gt 0 ] && [ "$(called '^kubectl
     && echo "$applied" | grep -q "image: registry.test/spot-monitor:[0-9a-f]\{12\}$" \
     && echo "$applied" | grep -q "\"values\":\[\"$SECRET_VALUE\"\]" \
     && echo "$applied" | grep -q "subnets: subnet-la,subnet-lb" && echo "$applied" | grep -q "security-groups: 'sg-alb,sg-backend'" \
+    && echo "$applied" | grep -q '{ name: ACCESS, value: "public" }' \
     && ! echo "$out" | grep -q "$SECRET_VALUE"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="manifests creates the prices job suspended while the price state of the home Region is missing"

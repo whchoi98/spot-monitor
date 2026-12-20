@@ -70,6 +70,25 @@ describe('GroupBars', () => {
     expect(item('T4').querySelector<HTMLElement>('[data-bar]')?.style.width).toBe('100%');
   });
 
+  it('names the instance types that carry each GPU model: the family when it has several, the type when it is one', async () => {
+    const { item } = await mount(
+      [quote('g6e.xlarge', 2, model('L40S')), quote('g6e.2xlarge', 0, model('L40S')), quote('g6e.4xlarge', null, model('L40S')), quote('g4dn.xlarge', -4, model('T4'))],
+      { mode: 'gpu' },
+    );
+    expect(item('L40S').querySelector('[data-group-types]')?.textContent).toBe('g6e');
+    expect(item('T4').querySelector('[data-group-types]')?.textContent).toBe('g4dn.xlarge');
+    // the whole list on hover and for a screen reader; the count is of the types with a change
+    expect(item('L40S').getAttribute('title')).toBe('L40S 탑재 타입: g6e.xlarge, g6e.2xlarge, g6e.4xlarge (변동을 계산한 타입 2개)');
+    expect(item('L40S').textContent).toContain('L40S 탑재 타입: g6e.xlarge, g6e.2xlarge, g6e.4xlarge');
+    expect(item('L40S').querySelector('[data-group-types]')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('names no types beside an instance class', async () => {
+    const { item } = await mount([quote('c6g.large', 4), quote('c6g.xlarge', 2)]);
+    expect(item('compute').querySelector('[data-group-types]')).toBeNull();
+    expect(item('compute').getAttribute('title')).toBe('변동을 계산한 타입 2개');
+  });
+
   it('keeps both ends of a list longer than its eight lines and says, where it cut, how many it left out', async () => {
     const many = Array.from({ length: 10 }, (_, i) => quote(`g${i}.xlarge`, 10 - i, model(`M${i}`)));
     const { panel } = await mount(many, { mode: 'gpu' });
@@ -108,5 +127,6 @@ describe('GroupBars', () => {
     cleanup();
     const gpu = await mount([quote('g6e.xlarge', 2, model('L40S'))], { mode: 'gpu', lang: 'en' });
     expect(gpu.panel.querySelector('h2')?.textContent).toBe('Change by GPU model');
+    expect(gpu.item('L40S').getAttribute('title')).toBe('Types with L40S: g6e.xlarge (1 types with a change)');
   });
 });

@@ -11,7 +11,7 @@ const session = { sub: 'user-1', email: 'user@example.com', exp: NOW_MS + 60_000
 const config: Config = {
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: 'x.auth.ap-northeast-2.amazoncognito.com', clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
-  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir: '/nonexistent', devAuth: false,
+  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir: '/nonexistent', devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info',
 };
 
 describe('signCookie and verifyCookie', () => {

@@ -112,6 +112,18 @@ describe('StatusBar', () => {
     expect(part('[data-clock]')?.textContent).not.toBe(zoned(NOW));
   });
 
+  it('carries the visitor count before the collection times', async () => {
+    const { bar, part, asked } = await mount({
+      '/api/presence': { active: 3, total: 1284, since: NOW - 86_400, asOf: NOW, windowSec: 90 },
+    });
+    expect(asked).toContain('/api/presence');
+    expect(part('details[data-visitors] [data-active]')?.textContent).toBe('3');
+    expect(part('details[data-visitors] [data-total]')?.textContent).toBe('1,284');
+    // the count comes first in the right-hand group, the clock stays last
+    const order = [...bar.querySelectorAll('[data-visitors], [data-online], [data-clock]')].map((el) => (el.hasAttribute('data-visitors') ? 'visitors' : el.hasAttribute('data-online') ? 'online' : 'clock'));
+    expect(order).toEqual(['visitors', 'online', 'clock']);
+  });
+
   it('reads in English', async () => {
     const { bar, part } = await mount({ [snapshotPath(A.code)]: snapshotOf(A.code, [], {}, NOW - 3600) }, 'en');
     expect(bar.getAttribute('aria-label')).toBe('Collection times and connection');

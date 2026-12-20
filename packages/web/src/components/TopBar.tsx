@@ -1,26 +1,15 @@
-import type { MouseEvent } from 'react';
 import { LANG_NAMES, type Lang, type MessageKey } from '@spot-monitor/shared';
 import { usePrefs, type ThemePref } from '../app/prefs.js';
 import { routeLink, useRoute } from '../app/router.js';
-import { clearDataCache } from '../pwa/register.js';
-import { MoonIcon, SignOutIcon, SunIcon, SystemIcon } from './icons.js';
+import { MoonIcon, SunIcon, SystemIcon } from './icons.js';
 import { Segmented, type SegmentedOption } from './Segmented.js';
 import styles from './TopBar.module.css';
 import { TypeSearch } from './TypeSearch.js';
 
-const SIGN_OUT_PATH = '/auth/logout';
-
-/** Signing out first removes the API answers the service worker stored, then leaves for the sign-out address. */
-function signOut(event: MouseEvent<HTMLAnchorElement>): void {
-  // a click with a modifier key or another button opens the link the browser's way
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  void clearDataCache().then(() => location.assign(SIGN_OUT_PATH));
-}
-
 /** The screens of the app in the order of the navigation. Plans 2 to 4 add theirs here. */
 export const SCREENS: ReadonlyArray<{ path: string; label: MessageKey }> = [
   { path: '/', label: 'nav.status' },
+  { path: '/find', label: 'nav.find' },
   { path: '/collect', label: 'nav.collect' },
 ];
 
@@ -72,9 +61,6 @@ export function TopBar() {
           <TypeSearch />
           <Segmented legend={t('lang.label')} name="lang" value={lang} options={LANG_OPTIONS} onChange={setLang} />
           <Segmented legend={t('theme.label')} name="theme" value={theme} options={themeOptions} onChange={setTheme} />
-          <a className={styles.signOut} href={SIGN_OUT_PATH} title={t('account.signOut')} aria-label={t('account.signOut')} onClick={signOut}>
-            <SignOutIcon />
-          </a>
         </div>
       </div>
     </header>

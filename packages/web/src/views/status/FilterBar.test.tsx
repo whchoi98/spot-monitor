@@ -11,16 +11,17 @@ interface Setup {
   families?: string[];
   count?: number | null;
   compact?: boolean;
+  scoreless?: boolean;
 }
 
-async function mount(url = '/', { families = ['c6g', 'm7g', 'm7gd'], count = 12, compact = false }: Setup = {}) {
+async function mount(url = '/', { families = ['c6g', 'm7g', 'm7gd'], count = 12, compact = false, scoreless = false }: Setup = {}) {
   vi.resetModules();
   resetBrowser(url);
   const { useRoute } = await import('../../app/router.js');
   const { FilterBar } = await import('./FilterBar.js');
   function Host() {
     const { query } = useRoute();
-    return <FilterBar filters={parseFilters(query)} families={families} count={count} compact={compact} />;
+    return <FilterBar filters={parseFilters(query)} families={families} count={count} compact={compact} scoreless={scoreless} />;
   }
   return render(<Host />);
 }
@@ -41,6 +42,33 @@ afterEach(() => {
 });
 
 describe('FilterBar choices', () => {
+  it('turns the lowest score off and says why when no type on screen has a score', async () => {
+    const { container } = await mount('/', { scoreless: true });
+    const score = screen.getByLabelText('최소 점수') as HTMLSelectElement;
+    expect(score.disabled).toBe(true);
+    const reason = container.querySelector<HTMLElement>('[data-no-scores]');
+    expect(reason?.textContent).toBe('이 화면의 타입에는 수집한 점수가 없습니다');
+    expect(score.getAttribute('aria-describedby')).toBe(reason?.id);
+    expect(reason?.id).toBeTruthy();
+  });
+
+  it('leaves a lowest score that is already in the address on, so that it can be taken away', async () => {
+    const { container } = await mount('/?score=7', { scoreless: true });
+    const score = screen.getByLabelText('최소 점수') as HTMLSelectElement;
+    expect(score.disabled).toBe(false);
+    expect(container.querySelector('[data-no-scores]')).not.toBeNull();
+    fireEvent.change(score, { target: { value: '' } });
+    expect(filtersNow().minScore).toBeNull();
+    expect((screen.getByLabelText('최소 점수') as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it('gives no reason while the types have scores', async () => {
+    const { container } = await mount();
+    expect((screen.getByLabelText('최소 점수') as HTMLSelectElement).disabled).toBe(false);
+    expect(container.querySelector('[data-no-scores]')).toBeNull();
+    expect(screen.getByLabelText('최소 점수').hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('has no control for the kind of instance or for the region: the tools row above it has them', async () => {
     await mount();
     expect(document.querySelector('input[name="mode"]')).toBeNull();

@@ -47,12 +47,6 @@ export const SearchIcon = () => (
   </Icon>
 );
 
-export const SignOutIcon = () => (
-  <Icon>
-    <path d="M6.25 2.75h-2.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1h2.5M10.25 5l3 3-3 3M13.25 8h-7" />
-  </Icon>
-);
-
 /** The direction a column is sorted in: up for ascending. Smaller than the others, it sits next to a column name. */
 export const SortIcon = ({ dir }: { dir: 'asc' | 'desc' }) => (
   <svg

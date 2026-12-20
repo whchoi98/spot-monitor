@@ -74,22 +74,6 @@
   min-width: 0;
 }
 
-.signOut {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-h);
-  height: var(--control-h);
-  border-radius: var(--radius-control);
-  color: var(--text-muted);
-}
-
-.signOut:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
 .narrow {
   display: none;
 }

@@ -1,30 +1,28 @@
 #!/usr/bin/env node
-// Checks the deployed Spot Monitor the way a person reaches it: through CloudFront, with a login.
+// Checks the deployed Spot Monitor the way a person reaches it: through CloudFront, without a login.
 //
 //   node scripts/verify-live.mjs
 //
-// It reads infra/env.local.sh and the two stacks, asks the app without a login, creates one
-// temporary user (spot-monitor-e2e-<6 hex>) whose random password exists only in this process,
-// signs in on the Cognito page, reads the snapshot of every Region, and then looks at the ALB,
-// the Pods and their nodes. The user is deleted also when a check fails. The CloudFront address,
-// the Cognito domain and every identifier are masked in everything it prints.
+// It reads infra/env.local.sh and the edge stack, asks the app as anyone on the internet does
+// (the page, the data, the visitor count, the old sign-in path), opens the status screen and the
+// finder in a browser, reads the snapshot of every Region, and then looks at the ALB, the Pods and
+// their nodes. Nobody signs in and no user is created. The browser of a run counts as one visit.
+// The CloudFront address and every identifier are masked in everything it prints.
 //
 // Exit code: 0 when every check passes, 1 when one fails, 2 when the checks could not start.
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, presenceProblems, snapshotProblems } from './verify-lib.mjs';
 
 // the names scripts/deploy.sh and scripts/preflight.sh use (scripts/infra.test.mjs compares them)
-const CORE_STACK = 'spot-monitor-core';
 const EDGE_STACK = 'spot-monitor-edge';
 const NAMESPACE = 'spot-monitor';
 const ALB_NAME = 'spot-monitor-icn-private';
 const API_NAME = 'spot-monitor-api';
 const NODEPOOL = 'general';
-const USER_PREFIX = 'spot-monitor-e2e-';
+const VISITOR_COOKIE = 'sm_visitor';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const stop = (message) => {
@@ -59,18 +57,14 @@ function hide(value, label) {
   mask = makeMask(hidden);
 }
 
-// Runs a command and returns the JSON it prints. `input` goes to standard input, so a password
-// is never an argument. The AWS CLI opens /dev/stdin by path, which fails on the socket Node.js
-// gives a child as its standard input; `cat |` puts a real pipe in between.
-function run(command, args, label, input) {
+// Runs a command and returns the JSON it prints.
+function run(command, args, label) {
   return new Promise((done, fail) => {
-    const options = { env: { ...process.env, AWS_PAGER: '' } };
-    const child = input === undefined ? spawn(command, args, options) : spawn('bash', ['-c', `cat | ${command} "$@"`, command, ...args], options);
+    const child = spawn(command, args, { env: { ...process.env, AWS_PAGER: '' } });
     let out = '';
     let err = '';
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (err += chunk));
-    child.stdin.on('error', () => {}); // a child that ends before it reads its input
     child.on('error', fail);
     child.on('close', (code) => {
       if (code !== 0) return fail(new Error(`${label}: ${flat(err).slice(0, 300)}`));
@@ -80,10 +74,10 @@ function run(command, args, label, input) {
         fail(new Error(`${label}: the answer is not JSON`));
       }
     });
-    child.stdin.end(input ?? '');
+    child.stdin.end();
   });
 }
-const aws = (args, input) => run('aws', [...args, '--region', REGION, '--output', 'json'], `aws ${args[0]} ${args[1]}`, input);
+const aws = (args) => run('aws', [...args, '--region', REGION, '--output', 'json'], `aws ${args[0]} ${args[1]}`);
 // the context is named on every call; the current context of the kubeconfig is never used
 const kube = (args) => run('kubectl', ['--context', env.KUBE_CONTEXT, ...args, '-o', 'json'], `kubectl ${args.join(' ')}`);
 
@@ -95,18 +89,12 @@ async function stackOutput(stack, key) {
 }
 
 let domain = '';
-let cognito = '';
-let pool = '';
 try {
   domain = await stackOutput(EDGE_STACK, 'DistributionDomainName');
-  cognito = await stackOutput(CORE_STACK, 'CognitoDomain');
-  pool = await stackOutput(CORE_STACK, 'UserPoolId');
 } catch (error) {
   stop(`The deployment could not be read: ${mask(flat(error.message))}`);
 }
 hide(domain, '<address>');
-hide(cognito, '<cognito>');
-hide(pool, '<pool>');
 const base = `https://${domain}`;
 
 let fails = 0;
@@ -131,8 +119,9 @@ const expect = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
-// One request as a browser sends it, without following a redirect.
-const get = (path, cookie) => fetch(`${base}${path}`, { redirect: 'manual', headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(30_000) });
+// One request as a browser sends it, without following a redirect and without a cookie.
+const ask = (path, init = {}) => fetch(`${base}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(30_000), ...init });
+const get = (path) => ask(path);
 
 // The subnets among `subnetIds` that have a route to an internet gateway. A subnet without a
 // route table of its own uses the main route table of the VPC.
@@ -153,11 +142,41 @@ async function publicSubnets(subnetIds) {
 
 console.log('Checking the deployed app (the address and every identifier are masked).');
 
-// ---------------------------------------------------------------- without a login
-await check(`without a login the snapshot of ${REGION} is refused`, async () => {
-  const response = await get(`/api/snapshot/${REGION}`);
-  expect(response.status === 401, `status ${response.status}, not 401`);
-  return 'status 401';
+// ---------------------------------------------------------------- as anyone on the internet
+await check('the sign-in path leads to the status screen', async () => {
+  const response = await get('/auth/login');
+  const to = response.headers.get('location') ?? 'missing';
+  expect(response.status >= 300 && response.status < 400, `status ${response.status}, not a redirect`);
+  // the address of a sign-in page is never printed: only whether the way leads back to this site
+  expect(to === '/' || to === `${base}/`, 'the redirect does not lead to /');
+  return `status ${response.status} to /`;
+});
+
+await check('the collection status names no account', async () => {
+  const response = await get('/api/status');
+  const text = await response.text();
+  expect(response.status === 200, `status ${response.status}`);
+  expect(response.headers.get('set-cookie') === null, 'the answer sets a cookie');
+  const problems = accountProblems(text);
+  expect(problems.length === 0, problems.join('; '));
+  return 'status 200, no account ID, no cookie';
+});
+
+await check('the visitor count answers with numbers, hands out its cookie and refuses a signal of another site', async () => {
+  const response = await get('/api/presence');
+  const body = await response.json().catch(() => null);
+  expect(response.status === 200, `status ${response.status}`);
+  expect(response.headers.get('cache-control') === 'no-store', `cache-control is ${response.headers.get('cache-control') ?? 'missing'}`);
+  const problems = presenceProblems(body);
+  expect(problems.length === 0, problems.join('; '));
+  const cookie = (response.headers.getSetCookie?.() ?? []).find((line) => line.startsWith(`${VISITOR_COOKIE}=`)) ?? '';
+  expect(cookie !== '', `no ${VISITOR_COOKIE} cookie`);
+  for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax']) expect(cookie.includes(flag), `the cookie is not ${flag}`);
+  // a form of another site can send the cookie but not the header of this app
+  const forged = await ask('/api/presence', { method: 'POST', headers: { cookie: cookie.split(';')[0] } });
+  await forged.arrayBuffer();
+  expect(forged.status === 403, `a signal without the header of the app answers ${forged.status}, not 403`);
+  return `${body.active} active, ${body.total} visits, the cookie is HttpOnly and Secure, a foreign signal answers 403`;
 });
 
 await check('/healthz answers', async () => {
@@ -208,77 +227,70 @@ await check('a second request for an asset is answered from the CloudFront cache
   throw new Error(`x-cache is "${seen}" after 5 requests`);
 });
 
-// ---------------------------------------------------------------- with a login
-let user = null;
-async function createUser() {
-  const name = `${USER_PREFIX}${randomBytes(3).toString('hex')}`;
-  // upper case, lower case and a digit are certain; the rest is random
-  const password = `Aa1${randomBytes(24).toString('base64url')}`;
-  hide(password, '<password>');
-  await aws(['cognito-idp', 'admin-create-user', '--user-pool-id', pool, '--username', name, '--message-action', 'SUPPRESS']);
-  user = { name, password };
-  // the argument names standard input; the password itself travels there
-  await aws(['cognito-idp', 'admin-set-user-password', '--user-pool-id', pool, '--username', name, '--permanent', '--password', 'file:///dev/stdin'], password);
-}
-
+// ---------------------------------------------------------------- in a browser
 let page = null;
-let cookie = '';
-let submitted = false; // browser errors count from the moment the sign-in form is sent
 const browserProblems = [];
-const note = (text) => {
-  if (submitted && page && new URL(page.url()).hostname === domain) browserProblems.push(flat(text).slice(0, 200));
-};
+const note = (text) => browserProblems.push(flat(text).slice(0, 200));
 let pods = [];
 
 const browser = await chromium.launch();
 try {
-  await check('a temporary user signs in on the Cognito page', async () => {
-    await createUser();
+  await check('the status table shows rows without a sign-in', async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     page = await context.newPage();
     page.on('pageerror', (error) => note(`pageerror ${error.message}`));
     page.on('console', (message) => {
       if (message.type() === 'error') note(message.text());
     });
-    // the page asks the API, is refused and goes to the login by itself
     await page.goto(`${base}/`);
-    await page.waitForURL((url) => url.hostname === cognito, { timeout: 30_000 });
-    // The page holds one form per screen width: only one is visible. A newer sign-in page
-    // asks for the name first and the password on a second step.
-    await page.locator('input[name="username"]:visible').first().fill(user.name);
-    const password = page.locator('input[name="password"]:visible').first();
-    if (!(await password.count())) {
-      await page.locator('button[type="submit"]:visible, input[type="submit"]:visible').first().click();
-      await password.waitFor({ timeout: 15_000 });
-    }
-    await password.fill(user.password);
-    submitted = true;
-    await page.locator('input[name="signInSubmitButton"]:visible, button[type="submit"]:visible, input[type="submit"]:visible').first().click();
-    await page.waitForURL((url) => url.hostname === domain && !url.pathname.startsWith('/auth/'), { timeout: 30_000 });
-    cookie = (await context.cookies(base)).map((item) => `${item.name}=${item.value}`).join('; ');
-    const me = await get('/api/me', cookie);
-    expect(me.status === 200, `/api/me answers ${me.status} after the sign-in`);
-    return '/api/me answers 200';
-  });
-
-  await check('the status table shows rows', async () => {
-    expect(page !== null && cookie !== '', 'nobody is signed in');
     await page.locator('tr[data-type]').first().waitFor({ timeout: 30_000 });
+    expect(new URL(page.url()).hostname === domain, 'the page left the site');
+    expect((await page.locator('a[href^="/auth/"]').count()) === 0, 'the page links to a sign-in or a sign-out');
     const rows = await page.locator('tr[data-type]').count();
     await sleep(1_000); // errors that arrive just after the first rows
     expect(browserProblems.length === 0, `${browserProblems.length} browser error(s), the first: ${browserProblems[0]}`);
     return `${rows} rows on the screen, no browser error`;
   });
 
+  await check('the finder lists candidates', async () => {
+    expect(page !== null, 'the page did not open');
+    await page.goto(`${base}/find`);
+    await page.locator('tr[data-candidate]').first().waitFor({ timeout: 30_000 });
+    const rows = await page.locator('tr[data-candidate]').count();
+    // a collected score is a number; a score that is not collected is said in words
+    const scored = await page.locator('tr[data-candidate] td[data-col="score"]').evaluateAll((cells) => cells.filter((cell) => /\d/.test(cell.textContent ?? '')).length);
+    await sleep(1_000);
+    expect(browserProblems.length === 0, `${browserProblems.length} browser error(s), the first: ${browserProblems[0]}`);
+    return `${rows} candidates on the screen, ${scored} with a collected score, no browser error`;
+  });
+
+  await check('the page counts this browser as a visitor', async () => {
+    expect(page !== null, 'the page did not open');
+    const count = page.locator('footer[data-statusbar] details[data-visitors="ok"]');
+    await count.waitFor({ timeout: 30_000 });
+    const number = async (selector) => Number((await count.locator(selector).textContent())?.replace(/\D/g, ''));
+    // the page signals right after its first read
+    let active = 0;
+    for (let look = 0; look < 20 && active < 1; look += 1) {
+      active = await number('[data-active]');
+      if (active < 1) await sleep(500);
+    }
+    const total = await number('[data-total]');
+    expect(active >= 1, `${active} active browsers while this one is open`);
+    expect(total >= 1, `${total} visits in all while this one is open`);
+    return `${active} active, ${total} visits`;
+  });
+
   for (const { code } of config.regions) {
-    await check(`the snapshot of ${code}`, async () => {
-      const response = await get(`/api/snapshot/${code}`, cookie);
+    await check(`the snapshot of ${code} answers without a login`, async () => {
+      const response = await get(`/api/snapshot/${code}`);
       expect(response.status === 200, `status ${response.status}`);
+      expect(response.headers.get('set-cookie') === null, 'the answer sets a cookie');
       const snapshot = await response.json().catch(() => null);
       const now = Math.floor(Date.now() / 1000);
       const problems = snapshotProblems(snapshot, { region: code, now, encoding: response.headers.get('content-encoding') });
       expect(problems.length === 0, problems.join('; '));
-      return `${snapshot.types.length} types, prices ${Math.floor((now - snapshot.pricesAt) / 60)} min old, gzip`;
+      return `${snapshot.types.length} types, prices ${Math.floor((now - snapshot.pricesAt) / 60)} min old, gzip, no cookie`;
     });
   }
 
@@ -325,23 +337,8 @@ try {
     return `${pods.length} Pods with one container each and no init container`;
   });
 } finally {
-  // Whatever happened: the user of this run does not stay behind.
-  if (user) {
-    try {
-      await aws(['cognito-idp', 'admin-delete-user', '--user-pool-id', pool, '--username', user.name]);
-    } catch (error) {
-      fail(`the user ${user.name} could not be deleted: ${flat(error.message).slice(0, 200)}`);
-    }
-  }
   await browser.close();
 }
-
-await check('no temporary user is left in the user pool', async () => {
-  const listed = await aws(['cognito-idp', 'list-users', '--user-pool-id', pool, '--filter', `username ^= "${USER_PREFIX}"`]);
-  const left = listed?.Users?.length ?? 0;
-  expect(left === 0, `${left} user(s) named ${USER_PREFIX}… are left; delete them with aws cognito-idp admin-delete-user`);
-  return user ? '1 created and deleted' : 'none was created';
-});
 
 if (browserProblems.length) {
   console.log('');

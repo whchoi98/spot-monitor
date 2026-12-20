@@ -42,6 +42,22 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'finder',
+    path: '/find',
+    ready: async (page) => {
+      await expect(page.locator('tr[data-candidate]').first()).toBeVisible();
+      await expect(page.locator('[data-chart="trend"] svg path').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'finder with GPU types and a selection',
+    path: '/find?mode=gpu&sel=g6e.4xlarge@icn,p5.48xlarge@iad',
+    ready: async (page) => {
+      await expect(page.locator('tr[data-candidate]').first()).toBeVisible();
+      await expect(page.locator('[data-panel="picked"] pre code')).toBeVisible();
+    },
+  },
+  {
     name: 'collection status',
     path: '/collect',
     ready: async (page) => {

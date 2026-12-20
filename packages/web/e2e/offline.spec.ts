@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { GENERAL_TYPES, expectTypes, rows } from './helpers.js';
+import { GENERAL_TYPES, expectTypes } from './helpers.js';
 
 const offlineNotice = '[data-notice="offline"]';
 
@@ -38,6 +38,7 @@ test('offline after a first visit: the table still shows and the notice gives th
   await expect(page.locator(offlineNotice)).toHaveCount(0);
 });
 
+// the site is open now, and the sign-in stays in the code as a setting: this is what a 401 still does
 test('a 401 from a snapshot sends the page to the sign-in once', async ({ browser }) => {
   // without the service worker, so the page's own requests can be answered here
   const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -55,22 +56,4 @@ test('a 401 from a snapshot sends the page to the sign-in once', async ({ browse
   // four snapshots answered 401 together; one visit to the sign-in
   expect(signIns).toBe(1);
   await context.close();
-});
-
-test('a session that ends while the stored data still answers sends the page to the sign-in once', async ({ page }) => {
-  await visitUntilStored(page);
-  await expect(rows(page).first()).toBeVisible();
-
-  let signIns = 0;
-  await page.route('**/auth/login', async (route) => {
-    signIns++;
-    await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>sign-in</title><p id="sign-in">sign-in</p>' });
-  });
-  // the session check is a path the service worker has no rule for, so it reaches the network
-  await page.route('**/api/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' }));
-
-  await page.reload();
-  await expect(page.locator('#sign-in')).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/auth/login');
-  expect(signIns).toBe(1);
 });

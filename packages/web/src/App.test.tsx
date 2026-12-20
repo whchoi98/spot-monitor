@@ -11,7 +11,7 @@ const STATUS = {
 async function mount(url = '/') {
   vi.resetModules();
   resetBrowser(url);
-  const asked = stubApi({ '/api/catalog/instances': CATALOG, '/api/status': STATUS, '/api/me': { sub: 'u-1' } });
+  const asked = stubApi({ '/api/catalog/instances': CATALOG, '/api/status': STATUS });
   const { App } = await import('./App.js');
   return { ...render(<App />), asked };
 }
@@ -63,6 +63,15 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { level: 2, name: '수집 작업' })).toBeNull();
     expect(document.querySelector('tr[data-job]')).toBeNull();
   });
+  it('shows the finder at its address only', async () => {
+    await mount('/find');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('조건 검색');
+    expect(document.title).toBe('조건 검색 - Spot Monitor');
+    expect(document.querySelector('[data-view="find"]')).not.toBeNull();
+    expect(screen.queryByRole('search', { name: '필터' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '현황' }));
+    expect(document.querySelector('[data-view="find"]')).toBeNull();
+  });
   it('follows the address to the collection status, with or without a trailing slash', async () => {
     await mount('/collect/');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('수집 상태');
@@ -77,9 +86,17 @@ describe('App', () => {
     expect(location.pathname).toBe('/');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('현황');
   });
-  it('asks on every screen whether the session still holds, with a request that is never answered from a cache', async () => {
+  it('asks nothing about a session: the site is open to everyone', async () => {
     const { asked } = await mount('/collect');
-    expect(asked).toContain('/api/me');
+    expect(asked).not.toContain('/api/me');
+  });
+  it('shows the visitor count at the bottom of every screen', async () => {
+    for (const path of ['/', '/find', '/collect']) {
+      const { container, asked } = await mount(path);
+      expect(container.querySelector('footer[data-statusbar] details[data-visitors]'), path).not.toBeNull();
+      expect(asked, path).toContain('/api/presence');
+      cleanup();
+    }
   });
   it('says so under the top bar while the browser is offline', async () => {
     Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });

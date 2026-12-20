@@ -23,6 +23,12 @@ describe('TopBar', () => {
     expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('수집 상태');
     expect(screen.getByRole('link', { name: '현황' }).hasAttribute('aria-current')).toBe(false);
   });
+  it('lists the screens in the order of the work: the status, the finder, the collection status', async () => {
+    await mount('/find');
+    const nav = screen.getByRole('navigation', { name: '화면 전환' });
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['현황', '조건 검색', '수집 상태']);
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('조건 검색');
+  });
   it('changes the screen without loading the page', async () => {
     await mount('/');
     const notPrevented = fireEvent.click(screen.getByRole('link', { name: '수집 상태' }));
@@ -69,37 +75,10 @@ describe('TopBar', () => {
     fireEvent.click(screen.getByRole('radio', { name: '다크' }));
     expect(document.documentElement.dataset['theme']).toBe('dark');
   });
-  it('has the type search and a way to sign out', async () => {
-    await mount('/');
+  it('has the type search and no way to sign out: the site is open to everyone', async () => {
+    const { container } = await mount('/');
     expect(screen.getByRole('combobox', { name: '인스턴스 타입 검색' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: '로그아웃' }).getAttribute('href')).toBe('/auth/logout');
-  });
-  it('removes the stored API answers before it signs out', async () => {
-    await mount('/');
-    const remove = vi.fn(async () => true);
-    vi.stubGlobal('caches', { delete: remove });
-    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
-    const notPrevented = fireEvent.click(screen.getByRole('link', { name: '로그아웃' }));
-    expect(notPrevented).toBe(false);
-    expect(remove).toHaveBeenCalledWith('sm-data');
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/logout'));
-    assign.mockRestore();
-  });
-  it('signs out all the same when the stored answers cannot be removed', async () => {
-    await mount('/');
-    vi.stubGlobal('caches', { delete: vi.fn(async () => Promise.reject(new Error('denied'))) });
-    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
-    fireEvent.click(screen.getByRole('link', { name: '로그아웃' }));
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/logout'));
-    assign.mockRestore();
-  });
-  it('leaves a sign-out click with a modifier key to the browser', async () => {
-    await mount('/');
-    const link = screen.getByRole('link', { name: '로그아웃' });
-    link.addEventListener('click', (event) => event.preventDefault()); // keep the test page where it is
-    const remove = vi.fn(async () => true);
-    vi.stubGlobal('caches', { delete: remove });
-    fireEvent.click(link, { ctrlKey: true });
-    expect(remove).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: '로그아웃' })).toBeNull();
+    expect(container.querySelector('[href^="/auth/"]')).toBeNull();
   });
 });

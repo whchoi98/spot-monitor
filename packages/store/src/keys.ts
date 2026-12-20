@@ -6,6 +6,12 @@ export const PK_SCORE_CONFIG = 'C#score';
 export const SK_ROLLOUT = 'scores#rollout';
 export const collectSk = (job: string, region: string) => `${job}#${region}`;
 export const scoreConfigSk = (region: string, configId: string) => `${region}#${configId}`;
+// Visitor counting: one item per visitor ever seen, the total, and one partition per minute of who is online.
+export const PK_VISITOR_SEEN = 'V#seen';
+export const PK_VISITOR_META = 'V#meta';
+export const SK_VISITOR_TOTAL = 'total';
+/** `minute` is epoch seconds divided by 60, rounded down. */
+export const visitorOnlinePk = (minute: number) => `V#on#${minute}`;
 
 // S3 keys. Each job writes only its own layer file; the snapshot is rebuilt from the layers.
 export const snapshotKey = (region: string) => `snapshots/${region}.json.gz`;

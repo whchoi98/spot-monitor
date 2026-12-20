@@ -8,6 +8,8 @@
 }
 
 .inner {
+  /* the note of the visitor count opens against this box */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -46,10 +48,93 @@
 
 .end {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-16);
+  justify-content: flex-end;
+  gap: var(--sp-4) var(--sp-16);
   margin-left: auto;
   white-space: nowrap;
+}
+
+/* ---- the visitor count ---- */
+
+.visitorsSummary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-12);
+  border-radius: 4px;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 0.3em;
+}
+
+.visitorsSummary::-webkit-details-marker {
+  display: none;
+}
+
+.visitorsSummary:hover,
+.visitors[open] > .visitorsSummary {
+  color: var(--text);
+}
+
+.visitorsSummary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The bar is at the bottom of the window, so the note opens upward, against the right edge of the bar. */
+.note {
+  position: absolute;
+  right: var(--page-pad);
+  bottom: calc(100% + var(--sp-4));
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  width: min(380px, calc(100% - 2 * var(--page-pad)));
+  padding: var(--sp-12);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text);
+  line-height: var(--lh-body);
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.note p {
+  margin: 0;
+}
+
+.noteTitle {
+  font-weight: var(--fw-strong);
+}
+
+.noteFacts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: 0;
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--border);
+}
+
+.noteFacts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-16);
+}
+
+.noteFacts dt {
+  color: var(--text-muted);
+}
+
+.noteFacts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .online {

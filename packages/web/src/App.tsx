@@ -3,7 +3,6 @@ import { ThemeProvider } from 'ztd-charts';
 import { chartTheme } from './app/chartTheme.js';
 import { usePrefs } from './app/prefs.js';
 import { routeLink, useRoute } from './app/router.js';
-import { useResource } from './app/useResource.js';
 import styles from './App.module.css';
 import { RegionStrip } from './components/RegionStrip.js';
 import { StatusBar } from './components/StatusBar.js';
@@ -12,15 +11,8 @@ import { OfflineBanner } from './pwa/OfflineBanner.js';
 import { UpdatePrompt } from './pwa/UpdatePrompt.js';
 import util from './styles/util.module.css';
 import { CollectView } from './views/collect/CollectView.js';
+import { FindView } from './views/find/FindView.js';
 import { StatusView } from './views/status/StatusView.js';
-
-/**
- * Asked once a minute on every screen. The service worker answers snapshots and the catalog from
- * its cache, so an expired session would not show there; this request always reaches the server,
- * and its 401 sends the page to the login (app/api.ts).
- */
-const SESSION_PATH = '/api/me';
-const SESSION_CHECK_MS = 60_000;
 
 export function App() {
   const { lang, resolvedTheme, t } = usePrefs();
@@ -32,7 +24,6 @@ export function App() {
   const openType = path === '/' ? query.get('open') : null;
   // the status screen is as tall as the window and scrolls inside; every other screen scrolls as a page
   const fit = path === '/';
-  useResource(SESSION_PATH, { refreshMs: SESSION_CHECK_MS });
 
   useEffect(() => {
     document.title = openType ? `${openType} - ${title} - ${appName}` : `${title} - ${appName}`;
@@ -57,6 +48,7 @@ export function App() {
             {/* the navigation already shows which screen this is; a screen that is missing says so in the page */}
             <h1 className={screen ? util.visuallyHidden : styles.title}>{title}</h1>
             {path === '/' ? <StatusView /> : null}
+            {path === '/find' ? <FindView /> : null}
             {path === '/collect' ? <CollectView /> : null}
             {screen ? null : (
               <p className={styles.lead}>

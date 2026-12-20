@@ -77,12 +77,3 @@ export function registerPwa(): void {
   navigator.serviceWorker.addEventListener('message', onWorkerMessage);
   window.addEventListener('beforeinstallprompt', (event) => event.preventDefault());
 }
-
-/** Removes the stored API answers, so that nothing of a session stays in the browser after sign-out. */
-export async function clearDataCache(): Promise<void> {
-  try {
-    if (typeof caches !== 'undefined') await caches.delete(DATA_CACHE);
-  } catch {
-    // storage is refused or gone: there is nothing to remove
-  }
-}

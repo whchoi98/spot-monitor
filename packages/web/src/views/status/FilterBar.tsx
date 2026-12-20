@@ -18,13 +18,13 @@ function addressValue(name: TypedName, text: string): string {
   return filtersToQuery(parseFilters(new URLSearchParams([[name, text]])))[name] ?? '';
 }
 
-interface Kind<D> {
+export interface Kind<D> {
   toDraft(value: string): D;
   toText(draft: D): string;
   blank(draft: D): boolean;
 }
 
-const TEXT: Kind<string> = { toDraft: (value) => value, toText: (draft) => draft, blank: (draft) => draft.trim() === '' };
+export const TEXT: Kind<string> = { toDraft: (value) => value, toText: (draft) => draft, blank: (draft) => draft.trim() === '' };
 
 interface RangeDraft {
   min: string;
@@ -44,15 +44,25 @@ const RANGE: Kind<RangeDraft> = {
  * A value the user types. The field shows the text as typed; the address gets its normalized
  * value a moment after the typing stops, without a history entry per key. When the address
  * changes from elsewhere (a step back, a reset), the field shows the value of the address.
+ *
+ * `normalize` says what a text means ('' when it is empty or cannot be used) and `write` what the
+ * address gets for it; without them the value is one of the status filters. Another screen passes
+ * its own, as the finder does for its numbers.
  */
-function useTyped<D>(name: TypedName, current: string, kind: Kind<D>): { draft: D; change(next: D): void; invalid: boolean } {
+export function useTyped<D>(
+  name: string,
+  current: string,
+  kind: Kind<D>,
+  normalize: (text: string) => string = (text) => addressValue(name as TypedName, text),
+  write: (value: string) => string | null = (value) => value || null,
+): { draft: D; change(next: D): void; invalid: boolean } {
   const [draft, setDraft] = useState(() => kind.toDraft(current));
   const latest = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     // while a key is waiting to be written the text is the user's; otherwise the address decides
-    if (timer.current != null || addressValue(name, kind.toText(latest.current)) === current) return;
+    if (timer.current != null || normalize(kind.toText(latest.current)) === current) return;
     latest.current = kind.toDraft(current);
     setDraft(latest.current);
   }, [name, current, kind]);
@@ -71,11 +81,11 @@ function useTyped<D>(name: TypedName, current: string, kind: Kind<D>): { draft: 
     timer.current = setTimeout(() => {
       timer.current = null;
       // only this value: a choice made during the pause stays as it is
-      setQuery({ [name]: addressValue(name, kind.toText(latest.current)) || null }, { replace: true });
+      setQuery({ [name]: write(normalize(kind.toText(latest.current))) }, { replace: true });
     }, TYPING_PAUSE_MS);
   };
 
-  return { draft, change, invalid: !kind.blank(draft) && addressValue(name, kind.toText(draft)) === '' };
+  return { draft, change, invalid: !kind.blank(draft) && normalize(kind.toText(draft)) === '' };
 }
 
 interface TextFieldProps {
@@ -139,7 +149,8 @@ interface RangeFieldProps {
   problem: string;
 }
 
-function RangeField({ name, current, label, min, max, problem }: RangeFieldProps) {
+/** The two ends of a range of sizes. The finder uses it as well: both screens write `vcpu` and `mem` the same way. */
+export function RangeField({ name, current, label, min, max, problem }: RangeFieldProps) {
   const { draft, change, invalid } = useTyped(name, current, RANGE);
   const labelId = useId();
   const problemId = useId();
@@ -184,6 +195,8 @@ export interface FilterBarProps {
   count: number | null;
   /** narrow screen: the fields fold away */
   compact?: boolean;
+  /** no type of the kind on screen has a collected score in the regions on screen */
+  scoreless?: boolean;
 }
 
 /**
@@ -191,8 +204,9 @@ export interface FilterBarProps {
  * value to the address, which is where the screen reads the filters from: a choice adds a history
  * entry, typing does not. The region, the kind of instance and the period are in the tools row.
  */
-export function FilterBar({ filters, families, count, compact = false }: FilterBarProps) {
+export function FilterBar({ filters, families, count, compact = false, scoreless = false }: FilterBarProps) {
   const { lang, t } = usePrefs();
+  const reasonId = useId();
   // a reset starts the typed fields over, whatever was still waiting to be written
   const [resets, setResets] = useState(0);
   const query = filtersToQuery(filters);
@@ -223,7 +237,14 @@ export function FilterBar({ filters, families, count, compact = false }: FilterB
 
       <label className={styles.field}>
         <span className={styles.label}>{t('filter.minScore')}</span>
-        <select className={styles.select} value={filters.minScore ?? ''} onChange={(event) => setQuery({ score: event.target.value || null })}>
+        {/* a score that is already asked for stays on, so that it can be taken away */}
+        <select
+          className={styles.select}
+          value={filters.minScore ?? ''}
+          disabled={scoreless && filters.minScore == null}
+          aria-describedby={scoreless ? reasonId : undefined}
+          onChange={(event) => setQuery({ score: event.target.value || null })}
+        >
           <option value="">{t('filter.any')}</option>
           {SCORES.map((n) => (
             <option key={n} value={n}>
@@ -232,6 +253,11 @@ export function FilterBar({ filters, families, count, compact = false }: FilterB
           ))}
         </select>
       </label>
+      {scoreless ? (
+        <span id={reasonId} className={styles.reason} data-no-scores="">
+          {t('filter.noScores')}
+        </span>
+      ) : null}
 
       <TextField key={`q${resets}`} name="q" current={query['q'] ?? ''} label={t('filter.q')} hint={t('filter.qHint')} problem={problem} wide />
     </>

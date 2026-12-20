@@ -3,7 +3,8 @@ import { TYPE_CLASSES, type MessageKey, type TypeClass } from '@spot-monitor/sha
 import { usePrefs } from '../../../app/prefs.js';
 import { ChangeText, directionOf } from '../../../components/ChangeText.js';
 import { Panel } from '../../../components/Panel.js';
-import { groupChanges, type GroupChange } from '../market.js';
+import util from '../../../styles/util.module.css';
+import { gpuTypeNames, groupChanges, type GroupChange } from '../market.js';
 import styles from './market.module.css';
 import { periodLabel, reasonOf, type MarketPanelProps } from './shared.js';
 
@@ -20,7 +21,7 @@ interface GroupBarsProps extends MarketPanelProps {
 
 /**
  * The average change of each group of types, the largest rise first: instance classes for the
- * general types, GPU models for the GPU types. A bar grows from the middle to the side of its
+ * general types, GPU models (with the instance types that carry them) for the GPU types. A bar grows from the middle to the side of its
  * direction; its length is measured against the largest average on screen.
  */
 export function GroupBars({ quotes, mode, period, pending }: GroupBarsProps) {
@@ -40,9 +41,23 @@ export function GroupBars({ quotes, mode, period, pending }: GroupBarsProps) {
   const line = (g: GroupChange) => {
     const dir = directionOf(g.avg);
     const bar = <span className={styles.bar} data-bar="" style={{ width: `${largest > 0 ? (Math.abs(g.avg) / largest) * 100 : 0}%` }} />;
+    const counted = t('groups.count', { n: g.count });
+    // a GPU model says little to someone who asks for capacity by instance type: its types stand beside it
+    const carried = mode === 'gpu' ? t('groups.types', { gpu: nameOf(g.key), types: g.types.join(', ') }) : null;
     return (
-      <li key={g.key} className={styles.group} data-group={g.key} data-dir={dir} title={t('groups.count', { n: g.count })}>
-        <span className={styles.groupName}>{nameOf(g.key)}</span>
+      <li key={g.key} className={styles.group} data-group={g.key} data-dir={dir} title={carried ? `${carried} (${counted})` : counted}>
+        <span className={styles.groupName}>
+          {nameOf(g.key)}
+          {carried ? (
+            <>
+              {' '}
+              <span className={styles.groupTypes} data-group-types="" aria-hidden="true">
+                {gpuTypeNames(g.types)}
+              </span>
+              <span className={util.visuallyHidden}>{carried}</span>
+            </>
+          ) : null}
+        </span>
         {/* the figure beside it carries the sign and the value */}
         <span className={styles.track} aria-hidden="true">
           <span className={styles.half}>{dir === 'down' ? bar : null}</span>

@@ -91,7 +91,8 @@ function parseRegion(text: string | null): string {
   return text === ALL_REGIONS || (text != null && regionByShort(text)) ? text : DEFAULT_FILTERS.region;
 }
 
-function parseRange(text: string | null): Range {
+/** 'min-max' with either end left out; a text that is not one, or whose ends are the wrong way round, is no range at all. */
+export function parseRange(text: string | null): Range {
   const match = text == null ? null : RANGE.exec(text);
   if (!match) return [null, null];
   const min = match[1] === undefined ? null : Number(match[1]);
@@ -131,7 +132,7 @@ export function parseFilters(query: URLSearchParams): Filters {
   };
 }
 
-const rangeText = ([min, max]: Range): string | null => (min == null && max == null ? null : `${min ?? ''}-${max ?? ''}`);
+export const rangeText = ([min, max]: Range): string | null => (min == null && max == null ? null : `${min ?? ''}-${max ?? ''}`);
 
 /** The address values for the filters: a patch for setQuery, with null for every value that equals its default. */
 export function filtersToQuery(f: Filters): Record<string, string | null> {

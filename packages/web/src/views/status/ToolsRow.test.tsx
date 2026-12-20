@@ -35,13 +35,23 @@ afterEach(() => {
 });
 
 describe('ToolsRow region', () => {
-  it('offers the four regions and the comparison of all, with the first region chosen', async () => {
+  it('offers all regions first and then the four regions, with the first region chosen', async () => {
     await mount();
-    expect(values('region')).toEqual([...REGIONS.map((r) => r.short), 'all']);
+    expect(values('region')).toEqual(['all', ...REGIONS.map((r) => r.short)]);
     expect(radio('region', A.short).checked).toBe(true);
     expect(screen.getByRole('radiogroup', { name: '리전' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: `${A.short.toUpperCase()} ${A.ko}` })).toBe(radio('region', A.short));
-    expect(screen.getByRole('radio', { name: '비교' })).toBe(radio('region', 'all'));
+    // read aloud as "all regions", drawn as the one word
+    const all = screen.getByRole('radio', { name: '전체 리전' });
+    expect(all).toBe(radio('region', 'all'));
+    expect(all.closest('label')?.querySelector('[aria-hidden="true"]')?.textContent).toBe('전체');
+    expect(all.closest('label')?.getAttribute('title')).toBe('전체 리전');
+  });
+
+  it('names the choice of all regions in English', async () => {
+    await mount('/', false, 'en');
+    expect(screen.getByRole('radio', { name: 'All regions' })).toBe(radio('region', 'all'));
+    expect(radio('region', 'all').closest('label')?.querySelector('[aria-hidden="true"]')?.textContent).toBe('All');
   });
 
   it('chooses a region with a history entry and leaves the address empty for the first one', async () => {
@@ -62,7 +72,7 @@ describe('ToolsRow region', () => {
     expect(radio('region', 'all').checked).toBe(true);
   });
 
-  it('has no comparison on a narrow screen and shows the first region as chosen when the address asks for it', async () => {
+  it('has no choice of all regions on a narrow screen and shows the first region as chosen when the address asks for it', async () => {
     await mount('/?region=all', true);
     expect(values('region')).toEqual(REGIONS.map((r) => r.short));
     expect(radio('region', A.short).checked).toBe(true);
@@ -154,7 +164,7 @@ describe('ToolsRow kind, period and watchlist', () => {
     await mount('/', false, 'en');
     expect(screen.getByRole('group', { name: 'View' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: `${A.short.toUpperCase()} ${A.en}` })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Compare' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'All regions' })).toBeTruthy();
     expect(screen.getByRole('radiogroup', { name: 'Change over' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: '24 hours' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: '7 days' })).toBeTruthy();

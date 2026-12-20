@@ -29,6 +29,12 @@
   font-size: var(--fs-14);
 }
 
+/* why a control beside it is off, in words */
+.reason {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
 .input::placeholder {
   color: var(--text-muted);
   opacity: 1;

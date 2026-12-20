@@ -1,7 +1,7 @@
 import type { AzStatus, RegionSnapshot } from '@spot-monitor/shared';
 import { describe, expect, it } from 'vitest';
 import { catalogOf, L40S, snapshotOf, spec, typeStatus } from '../../testing/status.js';
-import { breadth, groupChanges, movers, quotesOf, spotIndex, type TypeQuote } from './market.js';
+import { breadth, gpuTypeNames, groupChanges, movers, quotesOf, spotIndex, type TypeQuote } from './market.js';
 
 const R = 'us-east-1';
 /** One AZ with the price now, 24 hours ago and 7 days ago. */
@@ -94,21 +94,36 @@ describe('groupChanges', () => {
   it('averages the change of each instance class, largest average first', () => {
     const quotes = [quote('m7g.large', 1), quote('m7g.xlarge', 2.005), quote('c6g.large', -1), quote('r7g.large', null)];
     expect(groupChanges(quotes, 'general')).toEqual([
-      { key: 'general', count: 2, avg: 1.5 },
-      { key: 'compute', count: 1, avg: -1 },
+      { key: 'general', count: 2, avg: 1.5, types: ['m7g.large', 'm7g.xlarge'] },
+      { key: 'compute', count: 1, avg: -1, types: ['c6g.large'] },
     ]);
   });
   it('groups GPU types by the GPU model', () => {
     const quotes = [quote('g6e.4xlarge', -2), quote('g5.12xlarge', 4), quote('p5.48xlarge', 0)];
     expect(groupChanges(quotes, 'gpu')).toEqual([
-      { key: 'A10G', count: 1, avg: 4 },
-      { key: 'H100', count: 1, avg: 0 },
-      { key: 'L40S', count: 1, avg: -2 },
+      { key: 'A10G', count: 1, avg: 4, types: ['g5.12xlarge'] },
+      { key: 'H100', count: 1, avg: 0, types: ['p5.48xlarge'] },
+      { key: 'L40S', count: 1, avg: -2, types: ['g6e.4xlarge'] },
     ]);
+  });
+  it('names every type of a group by name, the ones without a change too, and counts only the ones with a change', () => {
+    const quotes = [quote('m7g.xlarge', 2), quote('m7g.large', null)];
+    expect(groupChanges(quotes, 'general')).toEqual([{ key: 'general', count: 1, avg: 2, types: ['m7g.large', 'm7g.xlarge'] }]);
   });
   it('leaves out a group without a change and gives an average of nothing no sign', () => {
     expect(groupChanges([quote('r7g.large', null)], 'general')).toEqual([]);
     const flat = groupChanges([quote('m7g.large', 0.004), quote('m7g.xlarge', -0.005)], 'general');
     expect(Object.is(flat[0]?.avg, 0)).toBe(true);
+  });
+});
+
+describe('gpuTypeNames', () => {
+  it('names a family that has several of the types, and the type itself when it is the only one of its family', () => {
+    expect(gpuTypeNames(['g6e.xlarge', 'g6e.4xlarge'])).toBe('g6e');
+    expect(gpuTypeNames(['p5.48xlarge'])).toBe('p5.48xlarge');
+    expect(gpuTypeNames(['g6e.4xlarge', 'g6.xlarge', 'g6e.xlarge', 'gr6.4xlarge'])).toBe('g6.xlarge, g6e, gr6.4xlarge');
+  });
+  it('is empty for no type', () => {
+    expect(gpuTypeNames([])).toBe('');
   });
 });

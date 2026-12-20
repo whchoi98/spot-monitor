@@ -1,6 +1,6 @@
 // The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
 import { describe, expect, it } from 'vitest';
-import { assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, presenceProblems, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
   it('reads the export lines of the local env file and nothing else', () => {
@@ -138,5 +138,37 @@ describe('assetPaths', () => {
   it('lists the /assets/ files a page names, each once', () => {
     const html = '<script type="module" src="/assets/index-AbC123.js"></script><link rel="stylesheet" href="/assets/index-x9.css"><link rel="modulepreload" href="/assets/index-AbC123.js"><script src="/boot.js"></script>';
     expect(assetPaths(html)).toEqual(['/assets/index-AbC123.js', '/assets/index-x9.css']);
+  });
+});
+
+describe('presenceProblems', () => {
+  const numbers = { active: 2, total: 31, since: 1_797_000_000, asOf: 1_797_700_000, windowSec: 90 };
+
+  it('accepts whole numbers and a start time or none yet', () => {
+    expect(presenceProblems(numbers)).toEqual([]);
+    expect(presenceProblems({ active: 0, total: 0, since: null, asOf: 1_797_700_000, windowSec: 90 })).toEqual([]);
+  });
+
+  it('does not judge the two counts against each other: a visit whose count failed to be written is still an active browser', () => {
+    expect(presenceProblems({ ...numbers, active: 40 })).toEqual([]);
+  });
+
+  it('names what is not a count and an answer that is no object', () => {
+    expect(presenceProblems(null)).toEqual(['the answer is not an object']);
+    expect(presenceProblems({ ...numbers, active: '2', total: -1 })).toEqual(['active is not a count', 'total is not a count']);
+    expect(presenceProblems({ ...numbers, windowSec: 0, asOf: null, since: 'yesterday' })).toEqual(['windowSec is not a positive number', 'asOf is not a time', 'since is neither a time nor null']);
+  });
+});
+
+describe('accountProblems', () => {
+  it('accepts times, counts and text without an identifier', () => {
+    expect(accountProblems(JSON.stringify({ asOf: 1_797_700_000, ms: 1_797_700_000_123, err: 'AccessDenied for arn:aws:sts::<account>:assumed-role/<role>' }))).toEqual([]);
+  });
+
+  it('names an account ID, alone or inside an ARN, without repeating it', () => {
+    const account = '1'.repeat(12);
+    expect(accountProblems(`{"err":"User: arn:aws:sts::${account}:assumed-role/x is not authorized"}`)).toEqual(['1 number(s) with the form of an account ID']);
+    expect(accountProblems(`a ${account} b ${'2'.repeat(12)}`)).toEqual(['2 number(s) with the form of an account ID']);
+    expect(accountProblems(`a ${account}`).join(' ')).not.toContain(account);
   });
 });

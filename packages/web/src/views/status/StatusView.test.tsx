@@ -73,6 +73,28 @@ afterEach(() => {
 beforeAll(() => void vi.setSystemTime((AT + 300) * 1000));
 
 describe('StatusView', () => {
+  it('turns the lowest score off with the reason when no type of the kind on screen has a score', async () => {
+    const bare = snapshotOf(A.code, [typeStatus('m7g.large', [az(`${A.code}a`, 0.03)]), typeStatus('g6e.xlarge', [az(`${A.code}a`, 0.6, 3)], { scoreConfigId: 't:g6e.xlarge' })], configs, AT);
+    const { container } = await mount('/', { [snapshotPath(A.code)]: bare });
+    expect((screen.getByLabelText('최소 점수') as HTMLSelectElement).disabled).toBe(true);
+    expect(container.querySelector('[data-no-scores]')?.textContent).toBe('이 화면의 타입에는 수집한 점수가 없습니다');
+    cleanup();
+    // the GPU types of the same region have one
+    const gpu = await mount('/?mode=gpu', { [snapshotPath(A.code)]: bare });
+    expect((screen.getByLabelText('최소 점수') as HTMLSelectElement).disabled).toBe(false);
+    expect(gpu.container.querySelector('[data-no-scores]')).toBeNull();
+  });
+
+  it('leaves the lowest score on while the types have scores, and while the region has not answered', async () => {
+    const { container } = await mount();
+    expect((screen.getByLabelText('최소 점수') as HTMLSelectElement).disabled).toBe(false);
+    expect(container.querySelector('[data-no-scores]')).toBeNull();
+    cleanup();
+    const waiting = await mount('/', { [snapshotPath(A.code)]: error(404, 'not-ready') });
+    expect((screen.getByLabelText('최소 점수') as HTMLSelectElement).disabled).toBe(false);
+    expect(waiting.container.querySelector('[data-no-scores]')).toBeNull();
+  });
+
   it('asks for the catalog and the snapshot of the first region and shows its general types', async () => {
     const { container, asked } = await mount();
     expect([...asked].sort()).toEqual([CATALOG_PATH, snapshotPath(A.code)].sort());

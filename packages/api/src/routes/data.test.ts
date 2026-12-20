@@ -4,7 +4,7 @@ import {
   INSTANCE_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, priceSeriesPk, scoreSeriesPk, snapshotKey, writeJsonGz,
 } from '@spot-monitor/store';
 import type { ObjectStore } from '@spot-monitor/store';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import type { Config } from '../config.js';
 import { ObjectCache, cacheKeys } from '../data/objectCache.js';
@@ -33,24 +33,38 @@ const snapshot: RegionSnapshot = {
 };
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
-  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: true, ...over,
+  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: true, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', ...over,
 });
 
-async function setup(o: { snapshot?: boolean; catalog?: boolean; store?: (inner: MemoryObjectStore) => ObjectStore; config?: Partial<Config> } = {}) {
+async function setup(o: { snapshot?: boolean; catalog?: boolean; use?: InstanceCatalog; store?: (inner: MemoryObjectStore) => ObjectStore; config?: Partial<Config>; log?: (line: string) => void } = {}) {
   const inner = new MemoryObjectStore();
   const table = new MemoryTableStore();
   const clock = { now: NOW };
   let etag = '';
-  if (o.catalog !== false) await writeJsonGz(inner, INSTANCE_CATALOG_KEY, catalog, { 'built-at': String(catalog.builtAt) });
+  const stored = o.use ?? catalog;
+  if (o.catalog !== false) await writeJsonGz(inner, INSTANCE_CATALOG_KEY, stored, { 'built-at': String(stored.builtAt) });
   if (o.snapshot !== false) etag = (await writeJsonGz(inner, snapshotKey(R), snapshot, { 'built-at': String(snapshot.builtAt) })).etag;
   const objects = o.store ? o.store(inner) : inner;
   const cache = new ObjectCache(objects, cacheKeys(), () => clock.now);
   await cache.refresh();
-  const app = await buildApp({ config: config(o.config), objects, table, cookieKey: Buffer.alloc(32, 1), now: () => clock.now, cache });
+  const app = await buildApp({ config: config(o.config), objects, table, cookieKey: Buffer.alloc(32, 1), now: () => clock.now, cache, ...(o.log ? { logger: { write: o.log } } : {}) });
   return { app, inner, table, cache, clock, etag };
 }
 const get = (app: Awaited<ReturnType<typeof setup>>['app'], url: string, headers: Record<string, string> = {}) =>
   app.inject({ method: 'GET', url, headers: { 'accept-encoding': 'gzip', ...headers } });
+/** The headers of a request that came through CloudFront and the load balancer from this viewer. */
+const from = (viewer: string): Record<string, string> => ({ 'x-forwarded-for': `${viewer}, 10.0.0.5` });
+/** A catalog with `n` more types, m7g.s1 to m7g.s<n>, each offered in one AZ. */
+const wide = (n: number): InstanceCatalog => {
+  const names = Array.from({ length: n }, (_, i) => `m7g.s${i + 1}`);
+  const region = catalog.regions[R]!;
+  return {
+    ...catalog,
+    specs: { ...catalog.specs, ...Object.fromEntries(names.map((name) => [name, spec(name, false)])) },
+    regions: { [R]: { ...region, offerings: { ...region.offerings, ...Object.fromEntries(names.map((name) => [name, ['apne2-az1']])) } } },
+  };
+};
+const priceOf = (type: string, days = 14): string => `/api/series?kind=price&region=${R}&type=${type}&days=${days}`;
 
 describe('GET /api/snapshot/:region', () => {
   it('sends the stored gzip body with its ETag and age', async () => {
@@ -299,5 +313,143 @@ describe('session', () => {
       expect(res.statusCode, url).toBe(401);
       expect(res.json()).toEqual({ error: 'unauthorized' });
     }
+  });
+});
+
+describe('reuse of answers that read the table', () => {
+  it('reads the collect status once in 30 seconds', async () => {
+    const { app, table, clock } = await setup();
+    const reads = vi.spyOn(table, 'queryItems');
+    expect((await get(app, '/api/status')).statusCode).toBe(200);
+    const after = reads.mock.calls.length;
+    expect(after).toBeGreaterThan(0);
+    clock.now += 29;
+    expect((await get(app, '/api/status')).statusCode).toBe(200);
+    expect(reads.mock.calls.length).toBe(after);
+    clock.now += 2;
+    await get(app, '/api/status');
+    expect(reads.mock.calls.length).toBe(after * 2);
+  });
+  it('hides account numbers and ARNs in the error text of a job', async () => {
+    const { app, table } = await setup();
+    await table.putItem(PK_COLLECT, `prices#${R}`, {
+      okAt: null, count: null, errAt: NOW - 60,
+      err: 'User: arn:aws:sts::123456789012:assumed-role/spot-monitor-collector-role/x is not authorized on account 123456789012',
+    });
+    const body = (await get(app, '/api/status')).json<StatusResponse>();
+    expect(body.jobs[0]?.err).toBe('User: <arn> is not authorized on account <account>');
+  });
+  it('names only the kind of an error on the public site: the sentence can hold addresses and names of the environment', async () => {
+    const { app, table } = await setup({ config: { access: 'public', devAuth: false } });
+    const errors: Array<[sk: string, err: string, shown: string]> = [
+      [`prices#${R}`, 'TimeoutError: connect ETIMEDOUT 10.0.12.34:443', 'TimeoutError'],
+      [`scores#${R}`, 'Error: getaddrinfo ENOTFOUND vpce-0abc-xyz.ec2.ap-northeast-2.vpce.amazonaws.com', 'Error'],
+      // cut at 300 characters in the middle of an account number
+      [`advisor#${R}`, 'AccessDeniedException: User: ARN:AWS:STS::1234567', 'AccessDeniedException'],
+      [`catalog#${R}`, '10.0.0.7 refused the connection to table spot-monitor', 'Error'],
+    ];
+    for (const [sk, err] of errors) await table.putItem(PK_COLLECT, sk, { okAt: null, count: null, errAt: NOW - 60, err });
+    const res = await get(app, '/api/status');
+    expect(res.statusCode).toBe(200);
+    const shown = new Map(res.json<StatusResponse>().jobs.map((job) => [`${job.job}#${job.region}`, job.err]));
+    for (const [sk, , name] of errors) expect(shown.get(sk), sk).toBe(name);
+    for (const leak of ['10.0.', 'vpce', 'amazonaws', '1234567', 'ARN', 'spot-monitor']) expect(res.payload, leak).not.toContain(leak);
+  });
+  it('reads a series once in 5 minutes, per question', async () => {
+    const { app, table, clock } = await setup();
+    const reads = vi.spyOn(table, 'queryDays');
+    const url = priceOf('g6e.4xlarge', 7);
+    const first = await get(app, url);
+    expect(first.statusCode).toBe(200);
+    const after = reads.mock.calls.length;
+    expect(after).toBeGreaterThan(0);
+    clock.now += 299;
+    const again = await get(app, url);
+    expect(again.json()).toEqual(first.json());
+    expect(reads.mock.calls.length).toBe(after);
+    clock.now += 2;
+    await get(app, url);
+    expect(reads.mock.calls.length).toBe(after * 2);
+  });
+  it('reads the table once for the ranges of one type that a screen asks together', async () => {
+    const { app, table, clock } = await setup();
+    const day = (n: number): number => DAY19 - n * 86400;
+    const [old, mid, last]: SeriesPoint[] = [[day(30) + 60, 0.4], [day(18) + 60, 0.5], [day(1) + 60, 0.7]];
+    await table.putDays([
+      { pk: priceSeriesPk(R, 'm7g.xlarge', 'ap-northeast-2a'), day: '2026-11-19', points: [old!] },
+      { pk: priceSeriesPk(R, 'm7g.xlarge', 'ap-northeast-2a'), day: '2026-12-01', points: [mid!] },
+      { pk: priceSeriesPk(R, 'm7g.xlarge', 'ap-northeast-2a'), day: '2026-12-18', points: [last!] },
+    ]);
+    const reads = vi.spyOn(table, 'queryDays');
+    const [quarter, week] = await Promise.all([get(app, priceOf('m7g.xlarge', 90)), get(app, priceOf('m7g.xlarge', 7))]);
+    expect(reads.mock.calls.length).toBe(1);
+    // each range is cut from the same read: 7 days start with the last price before them
+    expect(quarter.json<SeriesResponse>()).toMatchObject({ days: 90, series: [{ points: [old, mid, last] }] });
+    expect(week.json<SeriesResponse>()).toMatchObject({ days: 7, series: [{ points: [mid, last] }] });
+    clock.now += 5;
+    // 30 days start half a day after the oldest price, which is therefore the price they start with
+    expect((await get(app, priceOf('m7g.xlarge', 30))).json<SeriesResponse>()).toMatchObject({ days: 30, series: [{ points: [old, mid, last] }] });
+    expect(reads.mock.calls.length).toBe(1);
+    // the read is not kept for long: half a minute later another range reads again
+    clock.now += 30;
+    await get(app, priceOf('m7g.xlarge', 14));
+    expect(reads.mock.calls.length).toBe(2);
+  });
+  it('answers a type the catalog does not have with an empty list: no read, and nothing of the budget', async () => {
+    const { app, table } = await setup();
+    const reads = vi.spyOn(table, 'queryDays');
+    for (let i = 1; i <= 40; i++) {
+      const res = await get(app, priceOf(`zz${i}.none`), from('198.51.100.7'));
+      expect(res.statusCode, `request ${i}`).toBe(200);
+      expect(res.json<SeriesResponse>().series).toEqual([]);
+    }
+    expect((await get(app, `/api/series?kind=score&region=${R}&config=f:zz9`, from('198.51.100.7'))).json<SeriesResponse>().series).toEqual([]);
+    expect(reads.mock.calls.length).toBe(0);
+    // the budget of the minute is still whole for a type that exists
+    expect((await get(app, priceOf('g6e.4xlarge'), from('198.51.100.8'))).statusCode).toBe(200);
+    expect(reads.mock.calls.length).toBeGreaterThan(0);
+  });
+  it('gives one address half of the reads of a minute: its 16th is refused and another address is still answered', async () => {
+    const { app, clock } = await setup({ use: wide(40) });
+    clock.now = Math.floor(clock.now / 60) * 60 + 10;
+    for (let i = 1; i <= 15; i++) expect((await get(app, priceOf(`m7g.s${i}`), from('198.51.100.7'))).statusCode, `read ${i}`).toBe(200);
+    const refused = await get(app, priceOf('m7g.s16'), from('198.51.100.7'));
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate-limited' });
+    expect(refused.headers['retry-after']).toBe('50');
+    expect(refused.headers['cache-control']).toBe('no-store');
+    // an answer that is kept costs nothing, also for the address that is over its share
+    expect((await get(app, priceOf('m7g.s3'), from('198.51.100.7'))).statusCode).toBe(200);
+    expect((await get(app, priceOf('m7g.s16'), from('198.51.100.8'))).statusCode).toBe(200);
+  });
+  it('writes one log line a minute for the series reads it refuses', async () => {
+    const lines: Array<{ msg: string }> = [];
+    const { app, clock } = await setup({ use: wide(40), config: { logLevel: 'warn' }, log: (line) => void lines.push(JSON.parse(line)) });
+    clock.now = Math.floor(clock.now / 60) * 60 + 10;
+    for (let i = 1; i <= 20; i++) await get(app, priceOf(`m7g.s${i}`), from('198.51.100.7'));
+    expect(lines.filter((line) => line.msg === 'series reads of the minute are used up').length).toBe(1);
+    clock.now += 60;
+    for (let i = 21; i <= 40; i++) await get(app, priceOf(`m7g.s${i}`), from('198.51.100.7'));
+    expect(lines.filter((line) => line.msg === 'series reads of the minute are used up').length).toBe(2);
+  });
+  it('refuses the 31st series read of a minute with 429 whoever asks, and answers a stored one', async () => {
+    const { app, clock } = await setup({ use: wide(40) });
+    clock.now = Math.floor(clock.now / 60) * 60 + 10;
+    for (let i = 1; i <= 30; i++) {
+      expect((await get(app, priceOf(`m7g.s${i}`), from(i <= 15 ? '198.51.100.7' : '198.51.100.8'))).statusCode, `read ${i}`).toBe(200);
+    }
+    const refused = await get(app, priceOf('m7g.s31'), from('198.51.100.9'));
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate-limited' });
+    expect(refused.headers['retry-after']).toBe('50');
+    expect((await get(app, priceOf('m7g.s5'), from('198.51.100.9'))).statusCode).toBe(200);
+    clock.now += 50;
+    expect((await get(app, priceOf('m7g.s31'), from('198.51.100.9'))).statusCode).toBe(200);
+  });
+  it('does not keep a question that was refused as a bad request', async () => {
+    const { app, table } = await setup();
+    const reads = vi.spyOn(table, 'queryDays');
+    expect((await get(app, `/api/series?kind=price&region=${R}&type=BAD`)).statusCode).toBe(400);
+    expect(reads.mock.calls.length).toBe(0);
   });
 });
