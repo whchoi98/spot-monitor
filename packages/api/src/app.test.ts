@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import type { AppDeps } from './app.js';
 import { signCookie } from './auth.js';
-import type { Config } from './config.js';
+import { CHAT_DEFAULTS, type Config } from './config.js';
 
 const NOW = 1_797_700_000; // epoch seconds
 const key = Buffer.alloc(32, 7);
@@ -29,7 +29,7 @@ afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: DOMAIN, clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
-  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', ...over,
+  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', chat: CHAT_DEFAULTS, ...over,
 });
 const make = (over: Partial<AppDeps> = {}) =>
   buildApp({ config: config(), objects: new MemoryObjectStore(), table: new MemoryTableStore(), cookieKey: key, now: () => NOW, ...over });

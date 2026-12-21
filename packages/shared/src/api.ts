@@ -22,10 +22,26 @@ export interface ScoreRolloutStatus {
   gpuAllActiveAt: number | null;
 }
 
+/** The use of the chat on one UTC day, over all Pods. */
+export interface ChatUsage {
+  /** false when the chat is switched off: the screen then does not offer it */
+  enabled: boolean;
+  /** UTC date, YYYY-MM-DD */
+  day: string;
+  /** questions admitted that day, never more than `limit` */
+  questions: number;
+  /** questions the day allows */
+  limit: number;
+  /** model calls made for those questions */
+  calls: number;
+}
+
 export interface StatusResponse {
   now: number;
   jobs: JobStatus[];
   scores: ScoreRolloutStatus;
+  /** absent from an API without the chat, and when the usage could not be read */
+  chat?: ChatUsage;
 }
 
 /** GET and POST /api/presence: how many browsers are on the site now and how many have ever been. */

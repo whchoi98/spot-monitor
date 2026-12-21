@@ -1,5 +1,5 @@
 import { SCORE_BASE_INTERVAL_SEC, scoreConfigIdFor } from '@spot-monitor/shared';
-import type { CollectStatus, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
+import type { ChatUsage, CollectStatus, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
 import { PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, SK_ROLLOUT_FIRST_SCHEME, scoreConfigSk } from '@spot-monitor/store';
 import type { TableStore } from '@spot-monitor/store';
 
@@ -70,4 +70,17 @@ export async function loadStatus(table: TableStore, catalog: InstanceCatalog | n
       gpuAllActiveAt: rollout?.gpuAllActiveAt ?? null,
     },
   };
+}
+
+/**
+ * The usage of the chat for the status answer. Null when there is no chat to report or its item
+ * cannot be read: the status of the collection is shown all the same.
+ */
+export async function chatUsageOrNull(read: (() => Promise<ChatUsage>) | undefined): Promise<ChatUsage | null> {
+  if (!read) return null;
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
 }

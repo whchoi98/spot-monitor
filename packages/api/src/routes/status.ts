@@ -1,10 +1,10 @@
-import type { StatusResponse } from '@spot-monitor/shared';
+import type { ChatUsage, StatusResponse } from '@spot-monitor/shared';
 import type { TableStore } from '@spot-monitor/store';
 import type { FastifyInstance } from 'fastify';
 import { errorName, maskIdentifiers } from '../data/mask.js';
 import type { ObjectCache } from '../data/objectCache.js';
 import { Reuse } from '../data/reuse.js';
-import { loadStatus } from '../data/status.js';
+import { chatUsageOrNull, loadStatus } from '../data/status.js';
 
 /** The jobs run every 10 minutes at most, so half a minute of age shows nothing wrong. */
 const REUSE_SEC = 30;
@@ -14,14 +14,14 @@ const REUSE_SEC = 30;
  * many browsers ask. On the public site a failed job shows the name of its error and nothing of
  * the sentence; behind the login the sentence is shown without account numbers and ARNs.
  */
-export function registerStatus(api: FastifyInstance, o: { cache: ObjectCache; table: TableStore; now: () => number; open: boolean }): void {
+export function registerStatus(api: FastifyInstance, o: { cache: ObjectCache; table: TableStore; now: () => number; open: boolean; chatUsage?: () => Promise<ChatUsage> }): void {
   const reuse = new Reuse<StatusResponse>({ ttlSec: REUSE_SEC, maxEntries: 1, now: o.now });
   const shown = o.open ? errorName : maskIdentifiers;
   api.get('/status', async (_request, reply) => {
     reply.header('cache-control', 'no-store');
     return reuse.get('status', async () => {
-      const status = await loadStatus(o.table, o.cache.catalog(), o.now());
-      return { ...status, jobs: status.jobs.map((job) => ({ ...job, err: job.err == null ? null : shown(job.err) })) };
+      const [status, chat] = await Promise.all([loadStatus(o.table, o.cache.catalog(), o.now()), chatUsageOrNull(o.chatUsage)]);
+      return { ...status, jobs: status.jobs.map((job) => ({ ...job, err: job.err == null ? null : shown(job.err) })), ...(chat ? { chat } : {}) };
     });
   });
 }

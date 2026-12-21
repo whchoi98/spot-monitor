@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { createAuth, createIdTokenVerifier } from './auth.js';
 import type { SessionUser } from './auth.js';
+import { createChatLimits } from './chat/limits.js';
 import type { Config } from './config.js';
 import { ObjectCache, cacheKeys } from './data/objectCache.js';
 import { createPresence } from './data/presence.js';
@@ -110,7 +111,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerSnapshot(api, data);
       registerCatalog(api, data);
       registerSeries(api, data);
-      registerStatus(api, { ...data, open });
+      const limits = createChatLimits({ table: deps.table, chat: config.chat, now: deps.now });
+      registerStatus(api, { ...data, open, chatUsage: () => limits.usage() });
       const pass = createVisitorPass({ key: deps.cookieKey, now: deps.now });
       registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }), pass });
     },

@@ -2,7 +2,7 @@ import type { InstanceCatalog, InstanceSpec, ModelCatalog, RegionSnapshot, Serie
 import { INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, priceSeriesPk, snapshotKey, writeJsonGz } from '@spot-monitor/store';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
-import type { Config } from '../config.js';
+import { CHAT_DEFAULTS, type Config } from '../config.js';
 import { ObjectCache, cacheKeys } from '../data/objectCache.js';
 import { toolData } from './toolData.js';
 
@@ -27,7 +27,7 @@ const snapshot: RegionSnapshot = { region: R, builtAt: NOW - 120, pricesAt: NOW 
 const models: ModelCatalog = { builtAt: NOW - 900, models: [], skipped: [] };
 const config: Config = {
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
-  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info',
+  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info', chat: CHAT_DEFAULTS,
 };
 
 async function cacheWith(catalog: InstanceCatalog | null = catalogOf(2)) {

@@ -2,12 +2,13 @@ import { gunzipSync } from 'node:zlib';
 import { REGION_SCORE_KEY } from '@spot-monitor/shared';
 import type { InstanceCatalog, InstanceSpec, ModelCatalog, RegionSnapshot, Rollout, ScoreConfigState, SeriesPoint, SeriesResponse, StatusResponse } from '@spot-monitor/shared';
 import {
-  INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, priceSeriesPk, scoreSeriesPk, snapshotKey, writeJsonGz,
+  INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, PK_CHAT_USAGE, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, chatUsageSk, priceSeriesPk, scoreSeriesPk, snapshotKey,
+  writeJsonGz,
 } from '@spot-monitor/store';
 import type { ObjectStore } from '@spot-monitor/store';
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
-import type { Config } from '../config.js';
+import { CHAT_DEFAULTS, type Config } from '../config.js';
 import { ObjectCache, cacheKeys } from '../data/objectCache.js';
 
 const R = 'ap-northeast-2';
@@ -34,7 +35,7 @@ const snapshot: RegionSnapshot = {
 };
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
-  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: true, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', ...over,
+  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: true, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', chat: CHAT_DEFAULTS, ...over,
 });
 
 async function setup(o: { snapshot?: boolean; catalog?: boolean; use?: InstanceCatalog; store?: (inner: MemoryObjectStore) => ObjectStore; config?: Partial<Config>; log?: (line: string) => void } = {}) {
@@ -364,6 +365,38 @@ describe('GET /api/status', () => {
     const { app, table } = await setup({ catalog: false });
     await table.putItem(PK_SCORE_CONFIG, `${R}#t:g9z.xlarge`, state('pending', ['g9z.xlarge']));
     expect((await get(app, '/api/status')).json<StatusResponse>().scores).toMatchObject({ pending: 1, total: 1 });
+  });
+});
+
+describe('GET /api/status: the chat', () => {
+  it('reports the questions and the model calls of today with the limit of the day', async () => {
+    const { app, table } = await setup({ config: { chat: { ...CHAT_DEFAULTS, perDay: 50 } } });
+    await table.putItem(PK_COLLECT, `prices#${R}`, { okAt: NOW - 60, count: 12, errAt: null, err: null });
+    await table.addToItem(PK_CHAT_USAGE, chatUsageSk('2026-12-19'), 'questions', 3);
+    await table.addToItem(PK_CHAT_USAGE, chatUsageSk('2026-12-19'), 'calls', 5);
+    await table.addToItem(PK_CHAT_USAGE, chatUsageSk('2026-12-18'), 'questions', 40);
+    const body = (await get(app, '/api/status')).json<StatusResponse>();
+    expect(body.chat).toEqual({ enabled: true, day: '2026-12-19', questions: 3, limit: 50, calls: 5 });
+    // the fields that were there stay as they were
+    expect(body.now).toBe(NOW);
+    expect(body.jobs).toEqual([{ job: 'prices', region: R, okAt: NOW - 60, count: 12, errAt: null, err: null, expectedIntervalSec: 600 }]);
+    expect(body.scores).toMatchObject({ active: 0, pending: 0, skipped: 0, total: 0 });
+  });
+  it('is zero before the first question of the day and says when the chat is off', async () => {
+    const { app } = await setup({ config: { chat: { ...CHAT_DEFAULTS, enabled: false } } });
+    expect((await get(app, '/api/status')).json<StatusResponse>().chat).toEqual({ enabled: false, day: '2026-12-19', questions: 0, limit: 2000, calls: 0 });
+  });
+  it('leaves only the chat out when its usage cannot be read', async () => {
+    const { app, table } = await setup();
+    await table.putItem(PK_COLLECT, `prices#${R}`, { okAt: NOW - 60, count: 12, errAt: null, err: null });
+    vi.spyOn(table, 'getItem').mockRejectedValue(new Error('table down'));
+    const res = await get(app, '/api/status');
+    expect(res.statusCode).toBe(200);
+    const body = res.json<StatusResponse>();
+    expect(body.chat).toBeUndefined();
+    expect('chat' in body).toBe(false);
+    expect(body.jobs).toHaveLength(1);
+    expect(body.now).toBe(NOW);
   });
 });
 

@@ -17,6 +17,10 @@ export const PK_VISITOR_META = 'V#meta';
 export const SK_VISITOR_TOTAL = 'total';
 /** `minute` is epoch seconds divided by 60, rounded down. */
 export const visitorOnlinePk = (minute: number) => `V#on#${minute}`;
+// The chat: one item per day with the questions admitted and the model calls made.
+export const PK_CHAT_USAGE = 'U#chat';
+/** `day` is the UTC date, YYYY-MM-DD. */
+export const chatUsageSk = (day: string) => day;
 
 // S3 keys. Each job writes only its own layer file; the snapshot is rebuilt from the layers.
 export const snapshotKey = (region: string) => `snapshots/${region}.json.gz`;

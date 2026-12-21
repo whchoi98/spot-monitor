@@ -3,13 +3,13 @@ import type { PresenceResponse } from '@spot-monitor/shared';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
-import type { Config } from '../config.js';
+import { CHAT_DEFAULTS, type Config } from '../config.js';
 import { ObjectCache, cacheKeys } from '../data/objectCache.js';
 
 const NOW = 1_797_700_000;
 const config: Config = {
   port: 8080, region: 'ap-northeast-2', tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
-  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info',
+  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info', chat: CHAT_DEFAULTS,
 };
 
 async function setup() {

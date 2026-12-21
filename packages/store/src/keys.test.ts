@@ -19,6 +19,10 @@ describe('keys', () => {
     expect(k.SK_VISITOR_TOTAL).toBe('total');
     expect(k.visitorOnlinePk(29_961_260)).toBe('V#on#29961260');
   });
+  it('builds the keys of the chat usage', () => {
+    expect(k.PK_CHAT_USAGE).toBe('U#chat');
+    expect(k.chatUsageSk('2026-12-21')).toBe('2026-12-21');
+  });
   it('builds object keys', () => {
     expect(k.snapshotKey('us-west-2')).toBe('snapshots/us-west-2.json.gz');
     expect(k.pricesLayerKey('us-west-2')).toBe('state/prices/us-west-2.json.gz');

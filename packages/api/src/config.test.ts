@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from './config.js';
+import { CHAT_DEFAULTS, ConfigError, loadConfig } from './config.js';
 
 const live = {
   BUCKET_NAME: 'bucket-1',
@@ -77,5 +77,51 @@ describe('loadConfig', () => {
     // the values of the login service may stay in the environment: they are not read
     expect(loadConfig({ ...live, ACCESS: 'public' })).toMatchObject({ access: 'public', cognito: null, publicBaseUrl: 'https://app.example.com' });
     expect(() => loadConfig({ BUCKET_NAME: 'bucket-1', TABLE_NAME: 'table-1', ACCESS: 'public' })).toThrow(/COOKIE_KEY_SECRET_ID/);
+  });
+});
+
+describe('loadConfig: the chat', () => {
+  const local = { DATA_DIR: 'fixtures/dev-data', ACCESS: 'public' };
+
+  it('is on with the limits of the plan and the model settings the measurement chose', () => {
+    expect(loadConfig(live).chat).toEqual({
+      enabled: true, perVisitor: 30, perAddress: 90, windowSec: 600, perDay: 2000, maxConcurrent: 8,
+      model: 'global.anthropic.claude-haiku-5-5', effort: 'medium', thinking: 'disabled', fakeModel: false,
+    });
+    expect(loadConfig(live).chat).toEqual(CHAT_DEFAULTS);
+  });
+  it('reads every value from the environment', () => {
+    const chat = loadConfig({
+      ...live, CHAT_ENABLED: '0', CHAT_PER_VISITOR: '5', CHAT_PER_ADDRESS: '9', CHAT_WINDOW_SEC: '60', CHAT_PER_DAY: '100', CHAT_MAX_CONCURRENT: '2',
+      CHAT_MODEL: 'global.anthropic.claude-haiku-5-5-v2', CHAT_EFFORT: 'low', CHAT_THINKING: 'adaptive',
+    }).chat;
+    expect(chat).toEqual({
+      enabled: false, perVisitor: 5, perAddress: 9, windowSec: 60, perDay: 100, maxConcurrent: 2,
+      model: 'global.anthropic.claude-haiku-5-5-v2', effort: 'low', thinking: 'adaptive', fakeModel: false,
+    });
+    expect(loadConfig({ ...live, CHAT_ENABLED: '1' }).chat.enabled).toBe(true);
+  });
+  it('refuses a limit that is not a whole number above zero', () => {
+    for (const name of ['CHAT_PER_VISITOR', 'CHAT_PER_ADDRESS', 'CHAT_WINDOW_SEC', 'CHAT_PER_DAY', 'CHAT_MAX_CONCURRENT']) {
+      for (const bad of ['0', '-1', '1.5', 'many', '1e3', '1000001']) {
+        expect(() => loadConfig({ ...live, [name]: bad }), `${name}=${bad}`).toThrow(new ConfigError(`${name} must be a whole number between 1 and 1000000`));
+      }
+    }
+  });
+  it('refuses a switch, an effort, a thinking setting or a model name it does not know', () => {
+    expect(() => loadConfig({ ...live, CHAT_ENABLED: 'yes' })).toThrow('CHAT_ENABLED must be 1 or 0');
+    // the measured choice was between low and medium: a higher effort makes every answer slower and dearer
+    expect(() => loadConfig({ ...live, CHAT_EFFORT: 'high' })).toThrow('CHAT_EFFORT must be low or medium');
+    expect(() => loadConfig({ ...live, CHAT_THINKING: 'enabled' })).toThrow('CHAT_THINKING must be adaptive or disabled');
+    expect(() => loadConfig({ ...live, CHAT_MODEL: 'a model' })).toThrow(/CHAT_MODEL/);
+  });
+  it('takes the fake model only for a local run outside production', () => {
+    expect(loadConfig({ ...local, CHAT_FAKE_MODEL: '1' }).chat.fakeModel).toBe(true);
+    expect(loadConfig(local).chat.fakeModel).toBe(false);
+    expect(() => loadConfig({ ...local, CHAT_FAKE_MODEL: '1', NODE_ENV: 'production' })).toThrow('CHAT_FAKE_MODEL must not be set when NODE_ENV is production');
+    expect(() => loadConfig({ ...local, CHAT_FAKE_MODEL: '0', NODE_ENV: 'production' })).toThrow(/CHAT_FAKE_MODEL/);
+    // a deployed server reads the table and the bucket: there the answers come from the model
+    expect(() => loadConfig({ ...live, CHAT_FAKE_MODEL: '1' })).toThrow('CHAT_FAKE_MODEL needs DATA_DIR: it is for a local run');
+    expect(() => loadConfig({ ...local, CHAT_FAKE_MODEL: 'true' })).toThrow('CHAT_FAKE_MODEL must be 1 or unset');
   });
 });
