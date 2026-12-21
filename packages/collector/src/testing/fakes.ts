@@ -2,10 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { InstanceTypeInfo } from '@aws-sdk/client-ec2';
+import { PATH_STEPS } from '@spot-monitor/shared';
 import type { InstanceCatalog } from '@spot-monitor/shared';
 import { INSTANCE_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, writeJsonGz } from '@spot-monitor/store';
 import { toInstanceSpec } from '../aws/ec2.js';
 import type { Deps, Ec2Api, PricingApi, SpotPriceRecord } from '../deps.js';
+import { EngineError } from '../forecast/engine.js';
+import type { EngineSeries, ForecastEngine } from '../forecast/engine.js';
 import { HfError } from '../hf.js';
 import type { HfApi } from '../hf.js';
 
@@ -100,4 +103,34 @@ export function fakeDeps(
 export async function seedEmptyCatalog(deps: FakeDeps): Promise<void> {
   const catalog: InstanceCatalog = { builtAt: 1, specs: {}, regions: Object.fromEntries(deps.regions.map((r) => [r, { azs: {}, offerings: {}, onDemand: {} }])) };
   await writeJsonGz(deps.objects, INSTANCE_CATALOG_KEY, catalog);
+}
+
+/**
+ * A forecast engine without a model: at every stored step it answers 0.95, 1 and 1.08 times the
+ * last value of a series. `down` makes start fail as a server that is not there, `fail` decides
+ * per request whether it fails, `drop` names series it leaves out of its answers.
+ */
+export function fakeEngine(
+  o: { model?: string; down?: boolean; fail?(series: EngineSeries[]): 'unavailable' | 'failed' | null; drop?: string[] } = {},
+): ForecastEngine & { calls: EngineSeries[][] } {
+  const calls: EngineSeries[][] = [];
+  return {
+    calls,
+    async start() {
+      if (o.down) throw new EngineError('unavailable', 'forecast: the serving server was not ready');
+      return { model: o.model ?? 'chronos-3-base@test' };
+    },
+    async predict(series) {
+      calls.push(series);
+      const kind = o.fail?.(series) ?? null;
+      if (kind) throw new EngineError(kind, `forecast: ${kind}`);
+      const rows = new Map<string, number[][]>();
+      for (const s of series) {
+        if (o.drop?.includes(s.id)) continue;
+        const last = s.values[s.values.length - 1] as number;
+        rows.set(s.id, PATH_STEPS.map(() => [last * 0.95, last, last * 1.08]));
+      }
+      return rows;
+    },
+  };
 }
