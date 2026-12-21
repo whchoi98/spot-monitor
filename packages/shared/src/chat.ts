@@ -106,7 +106,17 @@ export type ChatErrorReason =
   | 'restarting'
   | 'unavailable';
 
-/** One event of the answer stream. `done` and `error` end it; `dataAt` is the oldest collection time the tools read, in epoch seconds. */
+/**
+ * One event of the answer stream. `done` and `error` end it; `dataAt` is the oldest collection time the tools read, in epoch seconds.
+ *
+ * `status` says what the answer waits for: `start` when the stream opens, `tool` before each tool
+ * runs (with its name when it is one of the chat's) and `answer` when the results go back to the
+ * model. `delta` texts are handed on as they arrive, also the few words a model writes before it
+ * calls a tool. The text an answer has before its first `status` `tool` is not part of the answer:
+ * the screen drops it when that event comes. Text before a later tool stays. After `error` the
+ * screen drops the whole text of the answer; after `done` with `max_tokens` it keeps the text and
+ * marks it as cut.
+ */
 export type ChatEvent =
   | { event: 'status'; phase: 'start' | 'tool' | 'answer'; tool?: ToolName }
   | { event: 'delta'; text: string }
