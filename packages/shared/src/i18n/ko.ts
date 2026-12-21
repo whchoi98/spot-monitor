@@ -405,4 +405,6 @@ export const ko = {
   'chart.needs.note': '가로선은 GPU 한 개의 메모리입니다. 판정은 필요 메모리가 GPU 메모리의 90% 이하일 때 가능이므로 선 바로 아래의 막대는 여유 적음입니다',
   'chart.needs.noMarks': '막대 범위에 드는 GPU 메모리를 가진 타입이 화면의 리전에 없어 가로선을 표시하지 않았습니다',
   'chart.needs.pick': '막대를 누르면 그 양자화를 선택합니다',
+  'chat.ref.table': '표에서 보기',
+  'chat.ref.type': '{type} 타입 화면',
 } as const;

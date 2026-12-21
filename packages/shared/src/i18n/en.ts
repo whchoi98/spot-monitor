@@ -407,4 +407,6 @@ export const en: Record<keyof typeof ko, string> = {
   'chart.needs.note': 'A line across is the memory of one GPU. The verdict is Fits when the need is 90% of the GPU memory or less, so a bar just under a line is Tight',
   'chart.needs.noMarks': 'No line across: no type offered in the regions on screen has a GPU with memory in the range of the bars',
   'chart.needs.pick': 'Select a bar to choose that quantization',
+  'chat.ref.table': 'Show in the table',
+  'chat.ref.type': 'Screen of {type}',
 };
