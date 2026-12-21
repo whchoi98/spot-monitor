@@ -1,5 +1,6 @@
 import { Fragment, useId, useMemo } from 'react';
 import { REGIONS, type JobStatus, type MessageKey, type ScoreRolloutStatus, type StatusResponse } from '@spot-monitor/shared';
+import type { ChatUsage } from '@spot-monitor/shared';
 import { usePrefs } from '../../app/prefs.js';
 import { durationText, useNow } from '../../app/time.js';
 import { reloadResource, useResource } from '../../app/useResource.js';
@@ -241,6 +242,17 @@ function ModelsBlock() {
   );
 }
 
+/** How much the chatbot was used today, in one line: the questions against their limit and the model calls. */
+function ChatUsageLine({ chat }: { chat: ChatUsage }) {
+  const { lang, t } = usePrefs();
+  const n = (value: number) => value.toLocaleString(lang);
+  return (
+    <p className={styles.checked} data-chat-usage="">
+      {t('chat.usage', { questions: n(chat.questions), limit: n(chat.limit), calls: n(chat.calls) })}
+    </p>
+  );
+}
+
 /**
  * The collection status: every job and region with its last success, count and error, and how
  * far the placement score request configurations have been added. A request that fails never
@@ -262,6 +274,7 @@ export function CollectView() {
         <p className={styles.checked} data-checked>
           {t('collect.checked')} <ClockTime at={loadedAt} />
         </p>
+        {data.chat ? <ChatUsageLine chat={data.chat} /> : null}
         {error ? <LoadFailed /> : null}
       </div>
       <div className={styles.columns}>

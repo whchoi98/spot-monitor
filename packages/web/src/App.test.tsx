@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CATALOG, resetBrowser, stubApi } from './testing/dom.js';
+import { stubMedia } from './testing/dom.js';
 
 const STATUS = {
   now: 1_797_675_600,
@@ -141,4 +142,116 @@ describe('App', () => {
     expect(charts()?.getAttribute('lang')).toBe('en');
     expect(document.title).toBe('Status - Spot Monitor');
   });
+
+describe('App, the chat panel', () => {
+  const WIDE = '(min-width: 1100px)';
+  const STORED = [
+    { id: 'q1', role: 'user', text: '서울 최저 가격', refs: [], dataAt: null, state: 'done' },
+    { id: 'a1', role: 'assistant', text: '가장 싼 타입은 g6e.xlarge입니다', refs: [], dataAt: 1_797_675_000, state: 'done' },
+  ];
+
+  async function mountChat(opts: { wide?: boolean; stored?: boolean; open?: boolean } = {}) {
+    vi.resetModules();
+    resetBrowser('/collect');
+    if (opts.stored) sessionStorage.setItem('sm.chat', JSON.stringify(STORED));
+    if (opts.open) sessionStorage.setItem('sm.chat.open', '1');
+    stubMedia((query) => query === WIDE && opts.wide === true);
+    stubApi({ '/api/catalog/instances': CATALOG, '/api/status': STATUS });
+    const { App } = await import('./App.js');
+    return render(<App />);
+  }
+  const opener = () => document.querySelector<HTMLButtonElement>('[data-chat-open]')!;
+  const panel = () => document.querySelector<HTMLElement>('[data-chat-panel]');
+
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-chat');
+  });
+
+  it('is closed until its button is pressed and then open, as the button says', async () => {
+    await mountChat({ wide: true });
+    expect(panel()).toBeNull();
+    expect(document.documentElement.hasAttribute('data-chat')).toBe(false);
+    expect(screen.getByRole('button', { name: '챗봇 열기' })).toBe(opener());
+    expect(opener().getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(opener());
+    expect(panel()).not.toBeNull();
+    expect(opener().getAttribute('aria-expanded')).toBe('true');
+    expect(opener().getAttribute('aria-controls')).toBe(panel()!.id);
+    expect(screen.getAllByRole('button', { name: '챗봇 닫기' })).toContain(opener());
+
+    fireEvent.click(opener());
+    expect(panel()).toBeNull();
+    expect(opener().getAttribute('aria-expanded')).toBe('false');
+  });
+  it('stands after the screen, outside its main part', async () => {
+    await mountChat({ wide: true });
+    fireEvent.click(opener());
+    const main = screen.getByRole('main');
+    expect(main.contains(panel())).toBe(false);
+    expect(document.querySelector('[data-top]')!.contains(panel())).toBe(false);
+    expect(main.compareDocumentPosition(panel()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('keeps the panel and the conversation when the screen changes', async () => {
+    await mountChat({ wide: true, stored: true });
+    fireEvent.click(opener());
+    const texts = () => [...document.querySelectorAll('[data-chat-msg]')].map((m) => m.textContent);
+    expect(texts()).toHaveLength(2);
+    const before = texts();
+
+    fireEvent.click(screen.getByRole('link', { name: '조건 검색' }));
+    expect(location.pathname).toBe('/find');
+    expect(panel()).not.toBeNull();
+    expect(texts()).toEqual(before);
+    expect(opener().getAttribute('aria-expanded')).toBe('true');
+  });
+  it('covers a narrow screen as a dialog: Escape closes it and the focus is back on its button', async () => {
+    await mountChat({ wide: false });
+    fireEvent.click(opener());
+    expect(panel()!.getAttribute('role')).toBe('dialog');
+    expect(panel()!.getAttribute('aria-modal')).toBe('true');
+    expect(document.documentElement.getAttribute('data-chat')).toBe('modal');
+    // the focus is in the dialog, on its title: a phone does not open its keyboard over the examples
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '챗봇' }));
+    // the screen under the dialog is out of reach: the only button that closes is the dialog's own
+    expect(screen.getAllByRole('button', { name: '챗봇 닫기' })).toEqual([panel()!.querySelector('[data-chat-close]')]);
+    expect(screen.queryByRole('main')).toBeNull();
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(panel()).toBeNull();
+    expect(document.documentElement.hasAttribute('data-chat')).toBe(false);
+    expect(document.activeElement).toBe(opener());
+  });
+  it('sits next to a wide screen with the focus in its input, and gives the focus back to its button when it is closed', async () => {
+    await mountChat({ wide: true });
+    fireEvent.click(opener());
+    expect(panel()!.getAttribute('role')).toBe('complementary');
+    expect(document.documentElement.getAttribute('data-chat')).toBe('docked');
+    expect(document.activeElement).toBe(document.querySelector('textarea[name="chat"]'));
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(panel()).not.toBeNull();
+    fireEvent.click(panel()!.querySelector<HTMLButtonElement>('[data-chat-close]')!);
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(opener());
+  });
+  it('gives the focus to its title when the input is off', async () => {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+    try {
+      await mountChat({ wide: true });
+      fireEvent.click(opener());
+      expect(document.querySelector<HTMLTextAreaElement>('textarea[name="chat"]')!.disabled).toBe(true);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '챗봇' }));
+    } finally {
+      Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+    }
+  });
+  it('is open again after a reload, without taking the focus', async () => {
+    await mountChat({ wide: true, open: true, stored: true });
+    expect(panel()).not.toBeNull();
+    expect(opener().getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelectorAll('[data-chat-msg]')).toHaveLength(2);
+    expect(panel()!.contains(document.activeElement)).toBe(false);
+  });
+});
 });

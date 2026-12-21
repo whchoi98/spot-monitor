@@ -81,4 +81,37 @@ describe('TopBar', () => {
     expect(screen.queryByRole('link', { name: '로그아웃' })).toBeNull();
     expect(container.querySelector('[href^="/auth/"]')).toBeNull();
   });
+  it('has a button that opens and closes the chat panel and says which of the two it does', async () => {
+    await mount('/');
+    const button = screen.getByRole('button', { name: '챗봇 열기' });
+    expect(button.hasAttribute('data-chat-open')).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-controls')).toBe('chat-panel');
+    expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toBe('챗봇 열기');
+
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: '챗봇 닫기' })).toBe(button);
+    expect(button.textContent).toBe('챗봇 닫기');
+    expect(sessionStorage.getItem('sm.chat.open')).toBe('1');
+
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(sessionStorage.getItem('sm.chat.open')).toBeNull();
+  });
+  it('shows the button as open when the panel was open before a reload', async () => {
+    vi.resetModules();
+    resetBrowser('/');
+    sessionStorage.setItem('sm.chat.open', '1');
+    stubApi({ '/api/catalog/instances': CATALOG });
+    const { TopBar } = await import('./TopBar.js');
+    render(<TopBar />);
+    expect(screen.getByRole('button', { name: '챗봇 닫기' }).getAttribute('aria-expanded')).toBe('true');
+  });
+  it('names the chat button in English', async () => {
+    await mount('/');
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }));
+    expect(screen.getByRole('button', { name: 'Open chatbot' })).toBeTruthy();
+  });
 });

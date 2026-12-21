@@ -97,3 +97,16 @@
 .lead {
   margin-top: var(--sp-12);
 }
+
+/*
+ * The chat panel (views/chat/ChatPanel) says on the document how it is open. As a column it is
+ * 380px wide at the right edge and the whole screen makes room for it. As a dialog it covers the
+ * screen, which is then out of sight, out of the tab order and out of a screen reader's reach.
+ */
+:global(html[data-chat='docked']) .shell {
+  padding-right: 380px;
+}
+
+:global(html[data-chat='modal']) .shell {
+  visibility: hidden;
+}

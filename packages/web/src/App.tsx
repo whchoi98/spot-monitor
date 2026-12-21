@@ -10,6 +10,7 @@ import { SCREENS, TopBar } from './components/TopBar.js';
 import { OfflineBanner } from './pwa/OfflineBanner.js';
 import { UpdatePrompt } from './pwa/UpdatePrompt.js';
 import util from './styles/util.module.css';
+import { ChatPanel } from './views/chat/ChatPanel.js';
 import { CollectView } from './views/collect/CollectView.js';
 import { FindView } from './views/find/FindView.js';
 import { GpuView } from './views/gpu/GpuView.js';
@@ -63,6 +64,8 @@ export function App() {
           <StatusBar />
         </div>
       </div>
+      {/* after the screen and outside it: a column at its right on a wide screen, a dialog over it on a narrow one */}
+      <ChatPanel />
     </ThemeProvider>
   );
 }
