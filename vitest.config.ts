@@ -11,6 +11,7 @@ export default defineConfig({
       '@spot-monitor/shared': src('shared'),
       '@spot-monitor/store': src('store'),
       '@spot-monitor/collector': src('collector'),
+      '@spot-monitor/forecast': src('forecast'),
       // the module vite-plugin-pwa makes at build time; tests get a stand-in that registers nothing
       'virtual:pwa-register': fileURLToPath(new URL('./packages/web/src/testing/pwaRegister.ts', import.meta.url)),
     },
@@ -21,6 +22,7 @@ export default defineConfig({
       { extends: true, test: { name: 'shared', environment: 'node', include: ['packages/shared/src/**/*.test.ts'] } },
       { extends: true, test: { name: 'store', environment: 'node', include: ['packages/store/src/**/*.test.ts'] } },
       { extends: true, test: { name: 'collector', environment: 'node', include: ['packages/collector/src/**/*.test.ts'] } },
+      { extends: true, test: { name: 'forecast', environment: 'node', include: ['packages/forecast/src/**/*.test.ts'] } },
       { extends: true, test: { name: 'api', environment: 'node', include: ['packages/api/src/**/*.test.ts'] } },
       { extends: true, test: { name: 'scripts', environment: 'node', include: ['scripts/**/*.test.mjs'] } },
       {

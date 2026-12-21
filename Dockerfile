@@ -12,6 +12,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/store/package.json packages/store/
+COPY packages/forecast/package.json packages/forecast/
 COPY packages/collector/package.json packages/collector/
 COPY packages/api/package.json packages/api/
 COPY packages/web/package.json packages/web/
@@ -31,6 +32,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/store/package.json packages/store/
+COPY packages/forecast/package.json packages/forecast/
 COPY packages/collector/package.json packages/collector/
 COPY packages/api/package.json packages/api/
 COPY packages/web/package.json packages/web/
@@ -38,6 +40,7 @@ COPY packages/web/package.json packages/web/
 RUN npm ci --omit=dev --no-audit --no-fund -w @spot-monitor/api -w @spot-monitor/collector && npm cache clean --force
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/packages/store/dist packages/store/dist
+COPY --from=build /app/packages/forecast/dist packages/forecast/dist
 COPY --from=build /app/packages/collector/dist packages/collector/dist
 COPY --from=build /app/packages/api/dist packages/api/dist
 COPY --from=build /app/packages/web/dist packages/web/dist

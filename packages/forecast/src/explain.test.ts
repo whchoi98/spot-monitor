@@ -1,0 +1,187 @@
+import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
+import { describe, expect, it } from 'vitest';
+import { EXPLAIN_MODEL, ExplanationSchema, checkExplanation, fixedExplainer, makeBedrockExplainer, noteSent } from './explain.js';
+import type { ExplainResult } from './explain.js';
+import { buildExplainInput } from './input.js';
+import { SPEC, summaryOf } from './testing/fixtures.js';
+
+const NAMES = ['ap-northeast-2a', 'ap-northeast-2b', 'ap-northeast-2c', 'ap-northeast-2d'];
+const input = buildExplainInput({ summary: summaryOf(NAMES), spec: SPEC, onDemand: 1.2021, interruption: 1, stats: {} });
+
+const good = {
+  recommendedAz: 'ap-northeast-2a',
+  confidence: 'medium' as const,
+  summary: { ko: 'ap-northeast-2a의 추정 가격이 24시간과 7일 모두 가장 낮습니다.', en: 'ap-northeast-2a has the lowest estimated price at 24 hours and 7 days.' },
+  rationale: {
+    ko: '네 AZ 가운데 ap-northeast-2a의 추정 중앙값이 가장 낮고 범위도 좁습니다. 90일 이력에서 변동이 적었습니다. g6.xlarge의 배치 점수는 ap-northeast-2 리전 단위 값입니다.',
+    en: 'Among the four AZs, ap-northeast-2a has the lowest estimated median and a narrow range. The price moved little over 90 days. The placement score of g6.xlarge is a value of the ap-northeast-2 Region.',
+  },
+};
+const answer = (parsed: unknown, extra: object = {}) => ({ stop_reason: 'end_turn', parsed_output: parsed, usage: { input_tokens: 2100, output_tokens: 640 }, content: [], ...extra });
+
+/** A client that records what it was asked and answers with `reply` (or throws it when it is an Error). */
+function fakeClient(reply: unknown | (() => unknown)) {
+  const calls: Array<{ body: any; options: any }> = [];
+  return {
+    calls,
+    messages: {
+      async parse(body: object, options?: object): Promise<unknown> {
+        calls.push({ body, options });
+        const r = typeof reply === 'function' ? (reply as () => unknown)() : reply;
+        if (r instanceof Error) throw r;
+        return r;
+      },
+    },
+  };
+}
+const explain = (reply: unknown | (() => unknown)): Promise<ExplainResult> =>
+  makeBedrockExplainer({ region: 'ap-northeast-2', effort: 'low', client: fakeClient(reply) }).explain(input);
+
+describe('makeBedrockExplainer request', () => {
+  it('asks Sonnet 5.5 for structured output with the configured effort and nothing the model rejects', async () => {
+    const client = fakeClient(answer(good));
+    const result = await makeBedrockExplainer({ region: 'ap-northeast-2', effort: 'medium', client }).explain(input);
+    expect(result.ok).toBe(true);
+    expect(client.calls).toHaveLength(1);
+    const { body, options } = client.calls[0]!;
+    expect(EXPLAIN_MODEL).toBe('global.anthropic.claude-sonnet-5-5');
+    expect(body.model).toBe('global.anthropic.claude-sonnet-5-5');
+    expect(body.max_tokens).toBe(4000);
+    expect(body.output_config.effort).toBe('medium');
+    expect(body.output_config.format.type).toBe('json_schema');
+    expect(Object.keys(body.output_config.format.schema.properties).sort()).toEqual(['confidence', 'rationale', 'recommendedAz', 'summary']);
+    for (const key of ['thinking', 'tool_choice', 'temperature', 'top_p', 'top_k', 'tools']) expect(body, key).not.toHaveProperty(key);
+    expect(Object.keys(body).sort()).toEqual(['max_tokens', 'messages', 'model', 'output_config', 'system']);
+    expect(options).toEqual({ timeout: 40_000, maxRetries: 0 });
+  });
+  it('sends the input as JSON in one user message and tells the model to call everything an estimate', async () => {
+    const client = fakeClient(answer(good));
+    await makeBedrockExplainer({ region: 'ap-northeast-2', effort: 'low', timeoutMs: 15_000, client }).explain(input);
+    const { body, options } = client.calls[0]!;
+    expect(body.messages).toHaveLength(1);
+    expect(body.messages[0].role).toBe('user');
+    expect(body.messages[0].content).toContain(JSON.stringify(input));
+    expect(body.system).toContain('추정');
+    expect(body.system).toMatch(/estimate/);
+    for (const word of ['보장', '확실', '반드시', '120', '400', '24시간', '7일', '90일']) expect(body.system, word).toContain(word);
+    expect(options.timeout).toBe(15_000);
+  });
+});
+
+describe('makeBedrockExplainer answers', () => {
+  it('returns the explanation and the token counts of the answer', async () => {
+    expect(await explain(answer(good))).toEqual({ ok: true, value: good, usage: { input: 2100, output: 640 } });
+  });
+  it('records a refusal as a failure that was billed', async () => {
+    expect(await explain(answer(null, { stop_reason: 'refusal' }))).toEqual({ ok: false, reason: 'refusal', billed: true });
+    expect(await explain(answer(good, { stop_reason: 'refusal' }))).toEqual({ ok: false, reason: 'refusal', billed: true });
+  });
+  it('fails on an answer without parsed output, with a wrong shape, or cut off', async () => {
+    expect(await explain(answer(null))).toEqual({ ok: false, reason: 'parse', billed: true });
+    expect(await explain(answer({ ...good, confidence: 'sure' }))).toEqual({ ok: false, reason: 'parse', billed: true });
+    expect(await explain(answer({ ...good, summary: { ko: 'x' } }))).toEqual({ ok: false, reason: 'parse', billed: true });
+    expect(await explain(answer(good, { stop_reason: 'max_tokens' }))).toEqual({ ok: false, reason: 'parse', billed: true });
+    // what the SDK throws when the text of an answer is not JSON of the schema
+    const unparsed = () => { noteSent(); return new AnthropicBedrock.AnthropicError('Failed to parse structured output: x'); };
+    expect(await explain(unparsed)).toEqual({ ok: false, reason: 'parse', billed: true });
+    expect(await explain({ stop_reason: 'end_turn' })).toEqual({ ok: false, reason: 'parse', billed: true });
+  });
+  it('fails on an AZ the input does not have', async () => {
+    expect(await explain(answer({ ...good, recommendedAz: 'ap-northeast-2z' }))).toEqual({ ok: false, reason: 'az', billed: true });
+  });
+  it('fails on a summary over 120 characters and grounds over 400', async () => {
+    const ko = (n: number): string => '추정'.repeat(n / 2);
+    expect(await explain(answer({ ...good, summary: { ko: `${ko(120)}가`, en: good.summary.en } }))).toEqual({ ok: false, reason: 'length', billed: true });
+    expect(await explain(answer({ ...good, rationale: { ko: good.rationale.ko, en: `${'estimate '.repeat(44)}abcde` } }))).toEqual({ ok: false, reason: 'length', billed: true });
+    const edge = await explain(answer({ ...good, summary: { ko: ko(120), en: good.summary.en }, rationale: { ko: ko(400), en: good.rationale.en } }));
+    expect(edge.ok).toBe(true);
+  });
+  it('fails on a word that promises an outcome', async () => {
+    for (const ko of ['이 AZ가 가장 낮을 것이 확실합니다.', '낮은 가격이 보장됩니다.', '반드시 이 AZ를 선택해야 합니다.', '불확실성이 큽니다.']) {
+      expect(await explain(answer({ ...good, rationale: { ko, en: good.rationale.en } })), ko).toEqual({ ok: false, reason: 'wording', billed: true });
+    }
+    expect(await explain(answer({ ...good, summary: { ko: good.summary.ko, en: 'This AZ is guaranteed to be the cheapest.' } }))).toEqual({ ok: false, reason: 'wording', billed: true });
+  });
+  it('fails on an empty sentence', async () => {
+    expect(await explain(answer({ ...good, summary: { ko: '  ', en: good.summary.en } }))).toEqual({ ok: false, reason: 'length', billed: true });
+  });
+  it('fails on a number in a sentence', async () => {
+    expect(await explain(answer({ ...good, summary: { ko: '추정 가격은 0.0345달러입니다.', en: good.summary.en } }))).toEqual({ ok: false, reason: 'digits', billed: true });
+    expect(await explain(answer({ ...good, rationale: { ko: good.rationale.ko, en: 'The estimated price falls by 12%.' } }))).toEqual({ ok: false, reason: 'digits', billed: true });
+    expect(await explain(answer({ ...good, summary: { ko: good.summary.ko, en: 'Three of 4 AZs are close.' } }))).toEqual({ ok: false, reason: 'digits', billed: true });
+  });
+});
+
+describe('checkExplanation', () => {
+  it('lets AZ names, the type, the Region and the three periods through', () => {
+    expect(checkExplanation(input, good)).toBeNull();
+    const periods = {
+      ...good,
+      summary: { ko: 'ap-northeast-2a가 24시간, 7일, 90일 모두 낮게 추정됩니다.', en: 'ap-northeast-2a is estimated lowest over 24 hours, 7 days and 90 days.' },
+      rationale: { ko: '24시간 뒤와 7일 뒤 추정입니다.', en: 'A 24-hour and a 7-day estimate from 90-day history of g6.xlarge with an L4 GPU.' },
+    };
+    expect(checkExplanation(input, periods)).toBeNull();
+  });
+  it('names what is wrong', () => {
+    expect(checkExplanation(input, { ...good, recommendedAz: 'us-east-1a' })).toBe('az');
+    expect(checkExplanation(input, { ...good, summary: { ko: '추정 가격은 0.0345입니다.', en: good.summary.en } })).toBe('digits');
+    expect(checkExplanation(input, { ...good, summary: { ko: good.summary.ko, en: 'x'.repeat(121) } })).toBe('length');
+    expect(checkExplanation(input, { ...good, summary: { ko: '24시간 뒤 12시간 추정', en: good.summary.en } })).toBe('digits');
+  });
+  it('accepts what the schema describes', () => {
+    expect(ExplanationSchema.safeParse(good).success).toBe(true);
+    expect(ExplanationSchema.safeParse({ ...good, confidence: 'certain' }).success).toBe(false);
+  });
+});
+
+describe('makeBedrockExplainer errors', () => {
+  const E = AnthropicBedrock;
+  it('counts a timeout as billed', async () => {
+    expect(await explain(new E.APIConnectionTimeoutError({ message: 'Request timed out.' }))).toEqual({ ok: false, reason: 'timeout', billed: true });
+  });
+  it('stops waiting for an answer that does not end', async () => {
+    const client = { messages: { parse: () => new Promise<unknown>(() => {}) } };
+    const started = Date.now();
+    expect(await makeBedrockExplainer({ region: 'r', effort: 'low', timeoutMs: 30, client }).explain(input)).toEqual({ ok: false, reason: 'timeout', billed: true });
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+  it('does not count an SDK error raised before the request left', async () => {
+    expect(await explain(new E.AnthropicError('Streaming is required'))).toEqual({ ok: false, reason: 'api', billed: false });
+  });
+  it('does not count an error before the request left, such as credentials that could not be resolved', async () => {
+    expect(await explain(new E.APIConnectionError({ message: 'Failed to resolve AWS credentials from the credential provider chain.' }))).toEqual({ ok: false, reason: 'api', billed: false });
+    expect(await explain(new Error('boom'))).toEqual({ ok: false, reason: 'api', billed: false });
+  });
+  it('counts a connection that failed after the request left', async () => {
+    const reply = () => { noteSent(); return new E.APIConnectionError({ message: 'Connection error.' }); };
+    expect(await explain(reply)).toEqual({ ok: false, reason: 'api', billed: true });
+  });
+  it('does not count an error status, which is not billed', async () => {
+    const reply = () => { noteSent(); return E.APIError.generate(429, { error: { type: 'rate_limit_error', message: 'slow down' } }, 'slow down', new Headers()); };
+    expect(await explain(reply)).toEqual({ ok: false, reason: 'api', billed: false });
+    const denied = () => { noteSent(); return E.APIError.generate(403, { error: { type: 'permission_error', message: 'no' } }, 'no', new Headers()); };
+    expect(await explain(denied)).toEqual({ ok: false, reason: 'api', billed: false });
+  });
+  it('keeps the calls of two requests apart', async () => {
+    const sent = makeBedrockExplainer({ region: 'r', effort: 'low', client: fakeClient(() => { noteSent(); return new E.APIConnectionError({ message: 'x' }); }) });
+    const unsent = makeBedrockExplainer({ region: 'r', effort: 'low', client: fakeClient(() => new E.APIConnectionError({ message: 'x' })) });
+    const [a, b] = await Promise.all([sent.explain(input), unsent.explain(input)]);
+    expect([a, b]).toEqual([{ ok: false, reason: 'api', billed: true }, { ok: false, reason: 'api', billed: false }]);
+  });
+});
+
+describe('fixedExplainer', () => {
+  it('recommends the AZ with the lowest 24-hour median in fixed sentences that pass the checks', async () => {
+    const result = await fixedExplainer().explain(input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.recommendedAz).toBe('ap-northeast-2a');
+    expect(result.usage).toEqual({ input: 0, output: 0 });
+    expect(checkExplanation(input, result.value)).toBeNull();
+    expect(result.value.summary.ko).toContain('추정');
+    expect(JSON.stringify(result.value)).not.toMatch(/보장|확실|반드시/);
+  });
+  it('fails without an AZ to recommend', async () => {
+    expect(await fixedExplainer().explain({ ...input, azs: [] })).toEqual({ ok: false, reason: 'az', billed: false });
+  });
+});

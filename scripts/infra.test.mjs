@@ -2,6 +2,7 @@
 // templates and the Kubernetes manifests: names of parameters, outputs and substitution variables,
 // the permissions of each role, and the settings every Pod template must carry.
 import { existsSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -864,5 +865,54 @@ describe('scripts/deploy.sh forecast', () => {
   it('reads the model sizes from serving/chronos/models.json', () => {
     expect(text).toContain('serving/chronos/models.json');
     expect(sorted(Object.keys(JSON.parse(read('serving/chronos/models.json'))))).toEqual(['base', 'large']);
+  });
+});
+
+describe('packages/forecast', () => {
+  const dockerfile = read('Dockerfile');
+  const stages = dockerfile.split(/^(?=FROM )/m).filter((stage) => stage.startsWith('FROM '));
+  const sourcesOf = (dir) =>
+    existsSync(join(root, dir))
+      ? readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile() && /\.(ts|tsx|mjs|json)$/.test(entry.name))
+          .map((entry) => join(entry.parentPath, entry.name))
+      : [];
+
+  it('is in the image: its package.json in both stages and its built files in the run stage', () => {
+    expect(stages).toHaveLength(2);
+    for (const stage of stages) expect(stage).toMatch(/^COPY packages\/forecast\/package\.json packages\/forecast\/$/m);
+    expect(stages[1]).toMatch(/^COPY --from=build \/app\/packages\/forecast\/dist packages\/forecast\/dist$/m);
+    // npm ci of the run stage reads every workspace package.json before it installs
+    const install = stages[1].indexOf('RUN npm ci');
+    expect(install).toBeGreaterThan(stages[1].indexOf('COPY packages/forecast/package.json'));
+  });
+
+  it('is built and tested with the other packages', () => {
+    expect(JSON.parse(read('tsconfig.json')).references.map((r) => r.path)).toContain('packages/forecast');
+    expect(read('vitest.config.ts')).toContain("'@spot-monitor/forecast': src('forecast')");
+    expect(read('vitest.config.ts')).toContain("include: ['packages/forecast/src/**/*.test.ts']");
+    for (const pkg of ['api', 'collector']) {
+      expect(JSON.parse(read(`packages/${pkg}/package.json`)).dependencies, pkg).toHaveProperty('@spot-monitor/forecast');
+      expect(JSON.parse(read(`packages/${pkg}/tsconfig.json`)).references.map((r) => r.path), pkg).toContain('../forecast');
+    }
+  });
+
+  it('declares the SDK it calls Bedrock with', () => {
+    const dependencies = JSON.parse(read('packages/forecast/package.json') || '{}').dependencies ?? {};
+    expect(Object.keys(dependencies).sort()).toEqual(['@anthropic-ai/bedrock-sdk', '@anthropic-ai/sdk', '@spot-monitor/shared', '@spot-monitor/store', 'zod']);
+  });
+
+  it('stays out of the browser: neither the shared package nor the web package imports it or the SDK', () => {
+    const files = [...sourcesOf('packages/shared/src'), ...sourcesOf('packages/web/src'), join(root, 'packages/shared/package.json'), join(root, 'packages/web/package.json')];
+    expect(files.length).toBeGreaterThan(50);
+    const offenders = files.filter((file) => /@spot-monitor\/forecast|@anthropic-ai\//.test(readFileSync(file, 'utf8')));
+    expect(offenders.map((file) => file.slice(root.length))).toEqual([]);
+  });
+
+  it('names the one model it asks for an explanation', () => {
+    const source = read('packages/forecast/src/explain.ts');
+    expect(source).toContain(`EXPLAIN_MODEL = '${SONNET}'`);
+    expect(source.match(/anthropic\.claude-[a-z0-9-]+/g) ?? []).toEqual(['anthropic.claude-sonnet-5-5']);
+    for (const key of ['thinking', 'tool_choice', 'temperature', 'top_p', 'top_k']) expect(source, key).not.toMatch(new RegExp(`\\b${key}\\s*:`));
   });
 });

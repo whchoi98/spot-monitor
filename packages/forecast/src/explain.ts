@@ -1,0 +1,221 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { z } from 'zod';
+import type { ForecastExplanation } from '@spot-monitor/shared';
+import type { ExplainInput } from './input.js';
+
+// The explanation of a forecast. The numbers come from the forecast model; the model asked here
+// only says in sentences what they mean and recommends one AZ by price. An answer is used only
+// when it passes every check below: nothing else is stored or shown.
+
+export const EXPLAIN_MODEL = 'global.anthropic.claude-sonnet-5-5';
+export const EXPLAIN_MAX_TOKENS = 4000;
+/** One request, no retry. */
+export const EXPLAIN_TIMEOUT_MS = 40_000;
+/** The longest summary and the longest grounds, in characters, in either language. */
+export const SUMMARY_MAX = 120;
+export const RATIONALE_MAX = 400;
+export type Effort = 'low' | 'medium' | 'high';
+
+const Text = z.object({ ko: z.string(), en: z.string() });
+export const ExplanationSchema = z.object({
+  recommendedAz: z.string(),
+  confidence: z.enum(['high', 'medium', 'low']),
+  summary: Text,
+  rationale: Text,
+});
+type Explanation = z.infer<typeof ExplanationSchema>;
+
+export type ExplainCheck = 'az' | 'digits' | 'length' | 'wording';
+export type ExplainFailure = 'refusal' | 'parse' | ExplainCheck | 'timeout' | 'api';
+export type ExplainResult =
+  | { ok: true; value: Omit<ForecastExplanation, 'madeAt' | 'basedOn'>; usage: { input: number; output: number } }
+  /** `billed` is false only when it is known that no tokens were used. */
+  | { ok: false; reason: ExplainFailure; billed: boolean };
+
+export interface Explainer {
+  explain(input: ExplainInput): Promise<ExplainResult>;
+}
+
+const SYSTEM = `You write the short explanation shown under a Spot price forecast on a dashboard of Amazon EC2 Spot Instances. A time-series model has already produced the numbers. Your part is to say in plain words what they mean for someone choosing an Availability Zone (AZ), and to recommend one AZ.
+
+The user message is one JSON object about one instance type in one Region:
+- azs: one entry per AZ. "last" is the Spot price now in USD per hour. "h24" and "h7d" are the forecast 24 hours and 7 days ahead as three values: a low estimate, the median and a high estimate. "direction24" and "direction7d" say whether the median leaves a narrow band around the price now. "savingsPct" is the discount against On-Demand now. "historyDays" is how many days of history the forecast model read. "stats" describes the last 90 days: lowest, highest and average price, the change over 7 and 30 days in percent, and how many times the price changed in 30 days.
+- score: the placement score of the Region, from 1 to 10 (higher means a Spot request is more likely to succeed), with the same two forecasts. It is one value for the Region, not one per AZ. It is null when there is none.
+- interruption: how often Spot Instances of this type were interrupted in the Region over the last month, as a range. It is also one value for the Region.
+- accuracy: how far earlier forecasts were from what happened. "mape" is the error of the median in percent, "mapePrev" the error of assuming that the price does not change, "hitRate" the share of actual values that fell between the low and the high estimate (0.8 is expected), "n" the number of samples, and "scope" whether the samples are of this series or of its group.
+
+Return these fields:
+- recommendedAz: the "az" of one entry of azs, copied exactly. Recommend by price: normally the AZ with the lowest 24-hour median. Prefer another one only when the JSON gives a reason, such as a clearly lower 7-day median, or a much wider range or very little history for the cheapest one. Interruption and placement score cannot tell AZs apart, so they do not decide the AZ.
+- confidence: high, medium or low: how far the forecast can be relied on. Narrow ranges, long history and small past errors raise it. Wide ranges, less than 14 days of history, few samples, or a median error no better than assuming no change lower it.
+- summary: one sentence of at most ${SUMMARY_MAX} characters, in Korean (ko) and in English (en): which AZ, and why.
+- rationale: at most three short sentences, in Korean and in English: how the recommended AZ compares with the others in the forecast, what the recent price or the score and interruption range of the Region add, and what limits the forecast. An answer whose rationale is longer than ${RATIONALE_MAX} characters in either language is thrown away, and English runs long: keep the English rationale under 50 words and the Korean one under 250 characters.
+
+How to write:
+- Everything about the future is an estimate, and the text says so: "추정" in Korean, "estimated" or "estimate" in English. Promise no outcome: the words 보장, 확실 and 반드시 (also inside longer words such as 불확실) and "guarantee" are never used. To say that a forecast is unsure, say that its range is wide.
+- Write no numbers. The screen shows every number next to your text, and a number in a sentence that differs from it by rounding would confuse the reader. Describe sizes in words (slightly lower, about the same, the widest range; 소폭 낮음, 거의 같음), and spell counts as words (two AZs, 두 AZ). The only digits allowed are those inside AZ names, the Region name, the instance type, the GPU name, and the periods 24시간, 7일, 90일 in Korean and 24 hours, 7 days, 90 days in English.
+- That rule covers the days of history too: say that a history is short or long, not how many days it has. Write every AZ name in full, never a short form of it.
+- Say "median" (중앙값) and "range" (범위), not P10, P50 or P90.
+- Compare exactly. When the recommended AZ does not have the lowest 24-hour median of all, do not call it the lowest: say what it is the lowest among, or that it is the next lowest, the same way in both languages.
+- Use only what the JSON says. Add nothing about AWS capacity, events or other instance types.
+- Korean: polite formal sentences ending in -습니다, in plain words, with "권고" for recommending and "선택" for choosing. English: plain sentences. Both languages say the same thing, and the summary in each language has the word 추정 or "estimated".`;
+
+const length = (text: string): number => [...text].length;
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PERIODS = [/(?<![0-9])24\s?시간/g, /(?<![0-9])7\s?일/g, /(?<![0-9])90\s?일/g, /(?<![0-9])24[\s-]?hours?/gi, /(?<![0-9])7[\s-]?days?/gi, /(?<![0-9])90[\s-]?days?/gi];
+const PROMISE = /보장|확실|반드시|guarantee/i;
+
+/** True when the text has a digit outside the names of the input and the three periods. */
+function hasNumber(text: string, input: ExplainInput): boolean {
+  // names with a letter and a digit, such as L4 of "1 x NVIDIA L4"
+  const gpu = (input.spec.gpu ?? '').split(/\s+/).filter((word) => /[A-Za-z]/.test(word) && /[0-9]/.test(word));
+  const names = [...input.azs.map((a) => a.az), input.region, input.type, input.type.split('.')[0] ?? '', ...gpu]
+    .filter((name) => name !== '')
+    .sort((a, b) => b.length - a.length);
+  let rest = text;
+  for (const name of names) rest = rest.replace(new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'g'), ' ');
+  for (const period of PERIODS) rest = rest.replace(period, ' ');
+  return /[0-9０-９]/.test(rest);
+}
+
+/** What is wrong with an answer of the right shape, or null. */
+export function checkExplanation(input: ExplainInput, out: Explanation): ExplainCheck | null {
+  if (!input.azs.some((a) => a.az === out.recommendedAz)) return 'az';
+  const summaries = [out.summary.ko, out.summary.en];
+  const rationales = [out.rationale.ko, out.rationale.en];
+  const texts = [...summaries, ...rationales];
+  if (texts.some((t) => t.trim() === '')) return 'length';
+  if (summaries.some((t) => length(t) > SUMMARY_MAX) || rationales.some((t) => length(t) > RATIONALE_MAX)) return 'length';
+  if (texts.some((t) => hasNumber(t, input))) return 'digits';
+  if (texts.some((t) => PROMISE.test(t))) return 'wording';
+  return null;
+}
+
+// Whether the request of the call in progress left this process. A call that failed before that
+// used no tokens; after it, only an error status says for sure that it used none.
+const sending = new AsyncLocalStorage<{ sent: boolean }>();
+/** Called when the request of the explanation in progress is handed to the network. */
+export function noteSent(): void {
+  const call = sending.getStore();
+  if (call) call.sent = true;
+}
+
+const Answer = z.object({
+  stop_reason: z.string().nullable(),
+  parsed_output: z.unknown(),
+  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }),
+});
+
+function failureOf(error: unknown, sent: boolean): ExplainResult {
+  const E = AnthropicBedrock;
+  if (error instanceof E.APIConnectionTimeoutError) return { ok: false, reason: 'timeout', billed: true };
+  // an error status: the request was refused or failed, and nothing is charged
+  if (error instanceof E.APIError && typeof error.status === 'number') return { ok: false, reason: 'api', billed: false };
+  // not an API error: the answer arrived and its text was not JSON of the schema
+  if (sent && error instanceof E.AnthropicError && !(error instanceof E.APIError)) return { ok: false, reason: 'parse', billed: true };
+  return { ok: false, reason: 'api', billed: sent };
+}
+
+function resultOf(input: ExplainInput, response: unknown): ExplainResult {
+  const answer = Answer.safeParse(response);
+  if (!answer.success) return { ok: false, reason: 'parse', billed: true };
+  if (answer.data.stop_reason === 'refusal') return { ok: false, reason: 'refusal', billed: true };
+  // anything but a finished answer, such as one cut off at the token limit
+  if (answer.data.stop_reason !== 'end_turn') return { ok: false, reason: 'parse', billed: true };
+  const parsed = ExplanationSchema.safeParse(answer.data.parsed_output);
+  if (!parsed.success) return { ok: false, reason: 'parse', billed: true };
+  const value: Explanation = {
+    recommendedAz: parsed.data.recommendedAz,
+    confidence: parsed.data.confidence,
+    summary: { ko: parsed.data.summary.ko.trim(), en: parsed.data.summary.en.trim() },
+    rationale: { ko: parsed.data.rationale.ko.trim(), en: parsed.data.rationale.en.trim() },
+  };
+  const wrong = checkExplanation(input, value);
+  if (wrong) return { ok: false, reason: wrong, billed: true };
+  return { ok: true, value, usage: { input: answer.data.usage.input_tokens, output: answer.data.usage.output_tokens } };
+}
+
+/**
+ * Asks Sonnet 5.5 on Bedrock for the explanation: one request with structured output, no retry.
+ * No other model is asked, so a refusal is a failure. `client` is for tests.
+ */
+export function makeBedrockExplainer(o: {
+  region: string;
+  effort: Effort;
+  timeoutMs?: number;
+  client?: { messages: { parse(body: object, options?: object): Promise<unknown> } };
+}): Explainer {
+  const client =
+    o.client ??
+    new AnthropicBedrock({
+      awsRegion: o.region,
+      fetch: (url, init) => {
+        noteSent();
+        return fetch(url, init);
+      },
+    });
+  const timeout = o.timeoutMs ?? EXPLAIN_TIMEOUT_MS;
+  return {
+    explain(input) {
+      const call = { sent: false };
+      return sending.run(call, async (): Promise<ExplainResult> => {
+        let timer: NodeJS.Timeout | undefined;
+        // the SDK's timeout ends at the response headers; this one also ends a body that does not arrive
+        const late = new Promise<'late'>((resolve) => {
+          timer = setTimeout(() => resolve('late'), timeout + 250);
+        });
+        try {
+          const request = client.messages.parse(
+            {
+              model: EXPLAIN_MODEL,
+              max_tokens: EXPLAIN_MAX_TOKENS,
+              system: SYSTEM,
+              messages: [{ role: 'user', content: JSON.stringify(input) }],
+              output_config: { effort: o.effort, format: zodOutputFormat(ExplanationSchema) },
+            },
+            { timeout, maxRetries: 0 },
+          );
+          request.catch(() => {});
+          const response = await Promise.race([request, late]);
+          if (response === 'late') return { ok: false, reason: 'timeout', billed: true };
+          return resultOf(input, response);
+        } catch (error) {
+          return failureOf(error, call.sent);
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+    },
+  };
+}
+
+/**
+ * The explainer of local runs and tests: no model is called. It recommends the AZ with the
+ * lowest 24-hour median, as `lowestAz` does, in fixed sentences.
+ */
+export function fixedExplainer(): Explainer {
+  return {
+    async explain(input) {
+      const mid24 = (a: ExplainInput['azs'][number]): number => a.h24[1] ?? Number.POSITIVE_INFINITY;
+      const best = [...input.azs].sort((a, b) => mid24(a) - mid24(b) || a.last - b.last || (a.az < b.az ? -1 : a.az > b.az ? 1 : 0))[0];
+      if (!best) return { ok: false, reason: 'az', billed: false };
+      return {
+        ok: true,
+        value: {
+          recommendedAz: best.az,
+          confidence: 'medium',
+          summary: {
+            ko: `${best.az}의 24시간 뒤 추정 중앙값이 가장 낮습니다.`,
+            en: `${best.az} has the lowest estimated median 24 hours ahead.`,
+          },
+          rationale: {
+            ko: '로컬 실행에서 쓰는 고정 문장입니다. 모델을 호출하지 않았고 AZ별 추정 중앙값만 비교했습니다.',
+            en: 'A fixed text for local runs. No model was called: only the estimated medians of the AZs were compared.',
+          },
+        },
+        usage: { input: 0, output: 0 },
+      };
+    },
+  };
+}

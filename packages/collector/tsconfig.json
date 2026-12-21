@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist", "tsBuildInfoFile": "dist/.tsbuildinfo", "types": ["node"] },
   "include": ["src", "src/**/*.json"],
-  "references": [{ "path": "../shared" }, { "path": "../store" }]
+  "references": [{ "path": "../shared" }, { "path": "../store" }, { "path": "../forecast" }]
 }
