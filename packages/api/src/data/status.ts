@@ -1,5 +1,5 @@
 import { REGIONS, SCORE_BASE_INTERVAL_SEC, scoreConfigIdFor } from '@spot-monitor/shared';
-import type { CollectStatus, ForecastUsage, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
+import type { ChatUsage, CollectStatus, ForecastUsage, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
 import { PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, SK_ROLLOUT_FIRST_SCHEME, scoreConfigSk } from '@spot-monitor/store';
 import type { TableStore } from '@spot-monitor/store';
 import type { ObjectCache } from './objectCache.js';
@@ -78,4 +78,30 @@ export async function forecastStatus(cache: ObjectCache, usage: () => Promise<Fo
   const generatedAt: Record<string, number | null> = {};
   for (const region of REGIONS) generatedAt[region.code] = cache.forecast(region.code)?.generatedAt ?? null;
   return { ...(await usage()), generatedAt };
+}
+
+/**
+ * The forecast part of the status answer. Null when the API counts no explanations or the count
+ * cannot be read: the status of the collection is shown all the same, as with the chat.
+ */
+export async function forecastStatusOrNull(cache: ObjectCache, usage: (() => Promise<ForecastUsage>) | undefined): Promise<NonNullable<StatusResponse['forecast']> | null> {
+  if (!usage) return null;
+  try {
+    return await forecastStatus(cache, usage);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The usage of the chat for the status answer. Null when there is no chat to report or its item
+ * cannot be read: the status of the collection is shown all the same.
+ */
+export async function chatUsageOrNull(read: (() => Promise<ChatUsage>) | undefined): Promise<ChatUsage | null> {
+  if (!read) return null;
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
 }

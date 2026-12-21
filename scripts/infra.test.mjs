@@ -343,7 +343,17 @@ describe('infra/k8s', () => {
       ACCESS: 'public',
       // how hard Sonnet 5.5 works on an explanation; the API asks for one, the serving server it never calls
       FORECAST_EFFORT: 'low',
+      // the chat: the limits a visitor, an address and a day have, and the pair the measurement chose
+      CHAT_PER_VISITOR: '30',
+      CHAT_PER_ADDRESS: '90',
+      CHAT_PER_DAY: '2000',
+      CHAT_EFFORT: 'medium',
+      CHAT_THINKING: 'disabled',
+      // the switch of the chat: "1" as shipped, "0" is the rollback
+      CHAT_ENABLED: expect.stringMatching(/^[01]$/),
     });
+    // the scripted model is for a local run: no manifest names it
+    for (const name of readdirSync(join(root, 'infra', 'k8s'))) expect(readFileSync(join(root, 'infra', 'k8s', name), 'utf8'), name).not.toContain('CHAT_FAKE_MODEL');
     // a Pod that is told to stop keeps answering while the ALB takes it out
     expect(container.lifecycle.preStop.sleep.seconds).toBeLessThan(spec.terminationGracePeriodSeconds);
     expect(deployment.spec.strategy.rollingUpdate).toEqual({ maxUnavailable: 0, maxSurge: 1 });

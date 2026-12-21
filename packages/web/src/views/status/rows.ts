@@ -1,4 +1,4 @@
-import { isGpuType, regionByShort, sizeRank, summarize, type InstanceCatalog, type InstanceSpec, type RegionSnapshot, type RegionSummary } from '@spot-monitor/shared';
+import { isGpuType, regionByShort, sizeRank, summariesOf, type InstanceCatalog, type InstanceSpec, type RegionSnapshot, type RegionSummary } from '@spot-monitor/shared';
 import type { Filters, Range, RegionColumn } from './filters.js';
 import type { ChangePeriod } from './market.js';
 
@@ -11,18 +11,8 @@ export interface Row {
   byRegion: Record<string, RegionSummary | null>;
 }
 
-// A snapshot is replaced as a whole on every refresh, so its summaries can be kept as long as the object lives.
-const summaries = new WeakMap<RegionSnapshot, Map<string, RegionSummary>>();
-
-/** type -> summary of every type of a snapshot. Computed once per snapshot object. */
-export function summariesOf(snapshot: RegionSnapshot): Map<string, RegionSummary> {
-  let map = summaries.get(snapshot);
-  if (!map) {
-    map = new Map(snapshot.types.map((t) => [t.type, summarize(t, snapshot.scoreConfigs)]));
-    summaries.set(snapshot, map);
-  }
-  return map;
-}
+// The summaries of a snapshot are computed in the shared package, where the chat reads them too.
+export { summariesOf } from '@spot-monitor/shared';
 
 /** Whether a type of the kind on screen has a collected score in one of the regions on screen. */
 export function hasScores(catalog: InstanceCatalog, snapshots: Record<string, RegionSnapshot>, regions: string[], mode: 'general' | 'gpu'): boolean {

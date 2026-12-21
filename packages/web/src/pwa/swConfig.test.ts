@@ -41,6 +41,12 @@ function pngSize(file: string): { width: number; height: number } {
 }
 
 describe('runtimeCaching', () => {
+  it.each(['/api/chat', '/api/presence/pass'])('has no rule for %s: a question, its answer and a visitor pass are never stored', (path) => {
+    expect(ruleFor(path)).toBeUndefined();
+    expect(ruleFor(`${path}?x=1`)).toBeUndefined();
+    // and no rule is for anything but reading
+    for (const rule of runtimeCaching) expect(rule.method ?? 'GET').toBe('GET');
+  });
   it.each(['/api/snapshot/us-east-1', '/api/snapshot/ap-northeast-2', '/api/catalog/instances', '/api/catalog/models'])('answers %s from the cache first and refreshes it behind', (path) => {
     const rule = ruleFor(path);
     expect(rule?.handler).toBe('StaleWhileRevalidate');

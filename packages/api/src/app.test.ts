@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import type { AppDeps } from './app.js';
 import { signCookie } from './auth.js';
-import type { Config } from './config.js';
+import { CHAT_DEFAULTS, type Config } from './config.js';
+import { createVisitorPass } from './data/visitorPass.js';
 
 const NOW = 1_797_700_000; // epoch seconds
 const key = Buffer.alloc(32, 7);
@@ -29,7 +30,7 @@ afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: DOMAIN, clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
-  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, ...over,
+  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS, ...over,
 });
 const make = (over: Partial<AppDeps> = {}) =>
   buildApp({ config: config(), objects: new MemoryObjectStore(), table: new MemoryTableStore(), cookieKey: key, now: () => NOW, ...over });
@@ -307,5 +308,41 @@ describe('request limit', () => {
   it('leaves /healthz out of the count', async () => {
     const app = await make({ config: config({ access: 'public', cognito: null }) });
     for (let i = 0; i < 260; i++) expect((await app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
+  });
+});
+
+describe('chat', () => {
+  const ask = (app: Awaited<ReturnType<typeof make>>, text: string, cookies: Record<string, string> = {}) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/chat',
+      headers: { 'x-spot-monitor': '1', 'x-visitor-pass': createVisitorPass({ key, now: () => NOW }).issue('1'.repeat(32)).pass },
+      cookies,
+      payload: { lang: 'en', turns: [{ role: 'user', text }] },
+    });
+
+  it('answers from the scripted model when the configuration asks for it', async () => {
+    const app = await make({ config: config({ access: 'public', cognito: null, chat: { ...CHAT_DEFAULTS, fakeModel: true } }) });
+    const searched = await ask(app, 'What is the lowest price?');
+    expect(searched.statusCode).toBe(200);
+    expect(searched.body).toContain('event: status\ndata: {"phase":"tool","tool":"search_instances"}\n\n');
+    expect(searched.body).toMatch(/event: done\ndata: \{"stop":"end","dataAt":null,"calls":2\}\n\n$/);
+    const plain = await ask(app, 'hello');
+    expect(plain.body).not.toContain('"phase":"tool"');
+    expect(plain.body).toMatch(/event: done\ndata: \{"stop":"end","dataAt":null,"calls":1\}\n\n$/);
+    await app.close();
+  });
+  it('builds the model of the configuration without asking it anything', async () => {
+    // no credentials and no network in a test: an app that was only built has made no call
+    const app = await make({ config: config({ access: 'public', cognito: null }) });
+    expect((await app.inject({ method: 'GET', url: '/api/status' })).statusCode).toBe(200);
+    await app.close();
+  });
+  it('is behind the login like the rest of the API', async () => {
+    const app = await make({ chatModel: { stream: () => { throw new Error('asked without a session'); } } });
+    const res = await ask(app, 'hello');
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: 'unauthorized' });
+    await app.close();
   });
 });

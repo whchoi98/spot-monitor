@@ -382,6 +382,20 @@ describe('CollectView', () => {
     expect(regionHead(row(container, 'prices', A.code)).textContent).toContain(A.en);
     expect(scoreFact(container, 'interval')).toBe('30 minutes');
   });
+  it('says how much the chatbot was used today when the status has it', async () => {
+    const { container } = await mount(status({ chat: { enabled: true, day: '2026-12-21', questions: 3, limit: 2000, calls: 5 } }));
+    const line = container.querySelector('[data-chat-usage]');
+    expect(line?.textContent).toBe('오늘 챗봇 질문 3건 (한도 2,000건), 모델 호출 5회');
+    expect(line?.closest('table')).toBeNull();
+  });
+  it('has no line about the chatbot when the status does not have it', async () => {
+    const { container } = await mount();
+    expect(container.querySelector('[data-chat-usage]')).toBeNull();
+  });
+  it('says the use of the chatbot in English', async () => {
+    const { container } = await mount(status({ chat: { enabled: true, day: '2026-12-21', questions: 1234, limit: 2000, calls: 2100 } }), { lang: 'en' });
+    expect(container.querySelector('[data-chat-usage]')?.textContent).toBe('Chatbot questions today: 1,234 (limit 2,000), model calls: 2,100');
+  });
 });
 
 describe('CollectView forecast', () => {
@@ -393,7 +407,8 @@ describe('CollectView forecast', () => {
   it('counts the explanation calls of the day against the limit, with the forecast time of each Region', async () => {
     const { container } = await mount(status({ forecast: { day: '2026-12-19', used: 12, limit: 300, generatedAt: { [A.code]: NOW - 1800, [B.code]: null } } }));
     const panel = container.querySelector<HTMLElement>('[data-panel="forecast"]')!;
-    expect(panel.querySelector('[data-forecast-usage]')?.textContent).toBe('오늘 설명 호출 12 / 300');
+    expect(panel.querySelector('[data-forecast-usage]')?.textContent).toBe('오늘 예측 설명 12건 (한도 300건)');
+    expect(panel.querySelector('[data-forecast-usage]')?.textContent).not.toContain(' / ');
     expect(panel.querySelector(`[data-forecast-at="${A.code}"]`)?.textContent).not.toBe('-');
     expect(panel.querySelector(`[data-forecast-at="${B.code}"]`)?.textContent).toBe('-');
   });

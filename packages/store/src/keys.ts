@@ -29,6 +29,10 @@ export const forecastDaySk = (day: string) => `day#${day}`;
 export const forecastVisitorSk = (visitor: string, hour: number) => `v#${visitor}#${hour}`;
 /** The calls of a UTC day for a pair of the daily list that were sent and stored no explanation. */
 export const forecastListSk = (day: string, region: string, type: string) => `list#${day}#${region}#${type}`;
+// The chat: one item per day with the questions admitted and the model calls made.
+export const PK_CHAT_USAGE = 'U#chat';
+/** `day` is the UTC date, YYYY-MM-DD. */
+export const chatUsageSk = (day: string) => day;
 
 // S3 keys. Each job writes only its own layer file; the snapshot is rebuilt from the layers.
 export const snapshotKey = (region: string) => `snapshots/${region}.json.gz`;

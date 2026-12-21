@@ -35,6 +35,7 @@ export function stubApi(answers: Record<string, unknown | (() => Response)>): st
 /** A Korean browser with a light system theme, empty storage and the given address. */
 export function resetBrowser(url = '/'): void {
   localStorage.clear();
+  sessionStorage.clear();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('lang');
   Object.defineProperty(window.navigator, 'language', { value: 'ko-KR', configurable: true });

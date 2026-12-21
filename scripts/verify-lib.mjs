@@ -298,3 +298,57 @@ export function accountProblems(text) {
   const found = new Set(String(text).match(/(?<!\d)\d{12}(?!\d)/g) ?? []);
   return found.size === 0 ? [] : [`${found.size} number(s) with the form of an account ID`];
 }
+
+/** The targets of the chat: how long the first event and the first text of an answer may take, at the median. */
+export const MAX_FIRST_EVENT_MS = 300;
+export const MAX_FIRST_TEXT_MS = 2500;
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * The questions verify-live asked the chat. Each run (see `chatRunOf`) has the time to its first
+ * event, the time to the first text of the answer that stays (null when it wrote none) and the
+ * names of its events in order. The times are
+ * judged at the median, so one slow question is not a problem; every question has to end with
+ * `done`, write text and name a place on the screen (`ref`).
+ */
+export function chatProblems(runs) {
+  if (!Array.isArray(runs) || runs.length === 0) return ['no question was asked'];
+  const problems = [];
+  const firstEvent = median(runs.map((run) => run.firstEventMs));
+  if (firstEvent > MAX_FIRST_EVENT_MS) problems.push(`the first event took ${Math.round(firstEvent)} ms at the median (target ${MAX_FIRST_EVENT_MS})`);
+  const texts = runs.map((run) => run.firstTextMs).filter((ms) => ms != null);
+  if (texts.length > 0) {
+    const firstText = median(texts);
+    if (firstText > MAX_FIRST_TEXT_MS) problems.push(`the first text took ${Math.round(firstText)} ms at the median (target ${MAX_FIRST_TEXT_MS})`);
+  }
+  runs.forEach((run, i) => {
+    const events = Array.isArray(run.events) ? run.events : [];
+    if (events.includes('error')) problems.push(`question ${i + 1} ended with an error`);
+    else if (events[events.length - 1] !== 'done') problems.push(`question ${i + 1} did not end with done`);
+    if (!events.includes('ref')) problems.push(`question ${i + 1} has no ref`);
+    if (run.firstTextMs == null) problems.push(`question ${i + 1} wrote no text`);
+  });
+  return problems;
+}
+
+/**
+ * What one question of verify-live took, from its events in order (`{ name, phase?, ms }`, ms since
+ * the request began). The first text is the first `delta` of the answer that stays: a `status` with
+ * the phase `tool` says that the words before it were not the answer (the screen drops them), so
+ * the time starts over there. This is the time `chatProblems` compares with its target.
+ */
+export function chatRunOf(events) {
+  const run = { firstEventMs: Number.POSITIVE_INFINITY, firstTextMs: null, events: [] };
+  for (const { name, phase, ms } of events) {
+    if (run.events.length === 0) run.firstEventMs = ms;
+    if (name === 'status' && phase === 'tool') run.firstTextMs = null;
+    else if (name === 'delta' && run.firstTextMs === null) run.firstTextMs = ms;
+    run.events.push(name);
+  }
+  return run;
+}

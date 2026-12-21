@@ -28,7 +28,37 @@ export interface Config {
    * one visitor, how long one is returned as it is, and the effort the model is asked with.
    */
   forecast: { perDay: number; perVisitorHour: number; cacheSec: number; effort: Effort };
+  /** the chat: its switch, its limits and the model it asks */
+  chat: {
+    /** false answers every question with 503 chat-off */
+    enabled: boolean;
+    /** questions of one visitor in one window */
+    perVisitor: number;
+    /** questions of one address in one window, whoever asks them */
+    perAddress: number;
+    windowSec: number;
+    /** questions of one UTC day, over all Pods */
+    perDay: number;
+    /** answers one Pod streams at the same time */
+    maxConcurrent: number;
+    /** Bedrock model ID or inference profile */
+    model: string;
+    effort: 'low' | 'medium';
+    /** 'adaptive' leaves the model's default; 'disabled' sends thinking: disabled */
+    thinking: 'adaptive' | 'disabled';
+    /** answers come from a script instead of Bedrock; local runs and screen tests only */
+    fakeModel: boolean;
+  };
 }
+
+/**
+ * The chat as it runs without any CHAT_ variable. Effort and thinking are the pair the measurement
+ * of 2026-12-21 chose (median first answer text 1.9 s, 15 of 15 runs passed).
+ */
+export const CHAT_DEFAULTS: Config['chat'] = {
+  enabled: true, perVisitor: 30, perAddress: 90, windowSec: 600, perDay: 2000, maxConcurrent: 8,
+  model: 'global.anthropic.claude-haiku-5-5', effort: 'medium', thinking: 'disabled', fakeModel: false,
+};
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -93,6 +123,40 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   // A public site signs the cookie of the visitor count with it.
   const cookieKeySecretId = devAuth || dataDir !== null ? null : required('COOKIE_KEY_SECRET_ID', 'the secret that holds the cookie signing key');
 
+  // The chat. Every limit is a whole number above zero: a 0 would read as "no limit" to one person and "off" to another, and CHAT_ENABLED is the switch.
+  const count = (name: string, fallback: number): number => {
+    const raw = get(name);
+    if (raw === null) return fallback;
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw) || value < 1 || value > 1_000_000) throw new ConfigError(`${name} must be a whole number between 1 and 1000000`);
+    return value;
+  };
+  const chatEnabledRaw = get('CHAT_ENABLED') ?? '1';
+  if (chatEnabledRaw !== '1' && chatEnabledRaw !== '0') throw new ConfigError('CHAT_ENABLED must be 1 or 0');
+  const chatEffort = get('CHAT_EFFORT') ?? CHAT_DEFAULTS.effort;
+  if (chatEffort !== 'low' && chatEffort !== 'medium') throw new ConfigError('CHAT_EFFORT must be low or medium');
+  const chatThinking = get('CHAT_THINKING') ?? CHAT_DEFAULTS.thinking;
+  if (chatThinking !== 'adaptive' && chatThinking !== 'disabled') throw new ConfigError('CHAT_THINKING must be adaptive or disabled');
+  const chatModel = get('CHAT_MODEL') ?? CHAT_DEFAULTS.model;
+  if (!/^[\w.:/-]{1,200}$/.test(chatModel)) throw new ConfigError('CHAT_MODEL must be a model ID or an inference profile');
+  // Like DEV_AUTH: a server that answers from a script must never be the deployed one.
+  const fakeModelRaw = get('CHAT_FAKE_MODEL');
+  if (fakeModelRaw !== null && env['NODE_ENV'] === 'production') throw new ConfigError('CHAT_FAKE_MODEL must not be set when NODE_ENV is production');
+  if (fakeModelRaw !== null && fakeModelRaw !== '1') throw new ConfigError('CHAT_FAKE_MODEL must be 1 or unset');
+  if (fakeModelRaw !== null && dataDir === null) throw new ConfigError('CHAT_FAKE_MODEL needs DATA_DIR: it is for a local run');
+  const chat: Config['chat'] = {
+    enabled: chatEnabledRaw === '1',
+    perVisitor: count('CHAT_PER_VISITOR', CHAT_DEFAULTS.perVisitor),
+    perAddress: count('CHAT_PER_ADDRESS', CHAT_DEFAULTS.perAddress),
+    windowSec: count('CHAT_WINDOW_SEC', CHAT_DEFAULTS.windowSec),
+    perDay: count('CHAT_PER_DAY', CHAT_DEFAULTS.perDay),
+    maxConcurrent: count('CHAT_MAX_CONCURRENT', CHAT_DEFAULTS.maxConcurrent),
+    model: chatModel,
+    effort: chatEffort,
+    thinking: chatThinking,
+    fakeModel: fakeModelRaw === '1',
+  };
+
   const publicBaseUrl = (open ? (get('PUBLIC_BASE_URL') ?? `http://localhost:${port}`) : required('PUBLIC_BASE_URL', 'the address the browser uses')).replace(/\/+$/, '');
   if (!/^https?:\/\/[^/]+$/.test(publicBaseUrl)) throw new ConfigError('PUBLIC_BASE_URL must be an http or https origin without a path');
 
@@ -131,5 +195,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     apiRequestsPerMinute,
     logLevel,
     forecast,
+    chat,
   };
 }

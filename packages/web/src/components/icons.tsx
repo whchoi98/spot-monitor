@@ -137,3 +137,10 @@ export const ArrowLeftIcon = () => (
     <path d="M13 8H3M7 4 3 8l4 4" />
   </Icon>
 );
+
+/** A speech balloon: the chat panel. */
+export const ChatIcon = () => (
+  <Icon>
+    <path d="M3.5 2.75h9a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H8.25L5 13.25v-2.5H3.5A1.5 1.5 0 0 1 2 9.25v-5a1.5 1.5 0 0 1 1.5-1.5Z" />
+  </Icon>
+);

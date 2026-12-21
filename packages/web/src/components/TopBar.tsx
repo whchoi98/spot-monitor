@@ -5,6 +5,8 @@ import { MoonIcon, SunIcon, SystemIcon } from './icons.js';
 import { Segmented, type SegmentedOption } from './Segmented.js';
 import styles from './TopBar.module.css';
 import { TypeSearch } from './TypeSearch.js';
+import { ChatIcon } from './icons.js';
+import { CHAT_PANEL_ID, setChatOpen, useChatOpen } from '../views/chat/chatOpen.js';
 
 /** The screens of the app in the order of the navigation. Plans 2 to 4 add theirs here. */
 export const SCREENS: ReadonlyArray<{ path: string; label: MessageKey }> = [
@@ -32,6 +34,7 @@ const LANG_OPTIONS: ReadonlyArray<SegmentedOption<Lang>> = (['ko', 'en'] as cons
 export function TopBar() {
   const { lang, setLang, theme, setTheme, t } = usePrefs();
   const { path } = useRoute();
+  const chatOpen = useChatOpen();
 
   const themeOptions: ReadonlyArray<SegmentedOption<ThemePref>> = [
     { value: 'light', label: t('theme.light'), face: <SunIcon /> },
@@ -63,6 +66,19 @@ export function TopBar() {
           <TypeSearch />
           <Segmented legend={t('lang.label')} name="lang" value={lang} options={LANG_OPTIONS} onChange={setLang} />
           <Segmented legend={t('theme.label')} name="theme" value={theme} options={themeOptions} onChange={setTheme} />
+          {/* the same button opens and closes the chat panel; its name says which. The icon alone on a narrow screen */}
+          <button
+            type="button"
+            className={styles.chat}
+            data-chat-open=""
+            aria-label={t(chatOpen ? 'chat.close' : 'chat.open')}
+            aria-expanded={chatOpen}
+            aria-controls={CHAT_PANEL_ID}
+            onClick={() => setChatOpen(!chatOpen)}
+          >
+            <ChatIcon />
+            <span className={styles.wide}>{t(chatOpen ? 'chat.close' : 'chat.open')}</span>
+          </button>
         </div>
       </div>
     </header>

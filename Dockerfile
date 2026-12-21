@@ -6,7 +6,7 @@
 ARG NODE=public.ecr.aws/docker/library/node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
 # Build stage: every dependency (TypeScript and Vite are development dependencies), then the
-# four server packages and the browser files.
+# five server packages and the browser files.
 FROM ${NODE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

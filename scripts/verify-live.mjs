@@ -16,6 +16,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chatProblems } from './verify-lib.mjs';
+import { chatRunOf } from './verify-lib.mjs';
 import { accountProblems, assetPaths, cronJobProblems, firstGpuTypeWithSpot, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 // the names scripts/deploy.sh and scripts/preflight.sh use (scripts/infra.test.mjs compares them)
@@ -28,6 +30,16 @@ const NODEPOOL = 'general';
 const SERVING = { name: 'spot-monitor-chronos', nodepool: 'gpu' };
 const FORECAST_JOB = 'spot-monitor-forecast';
 const VISITOR_COOKIE = 'sm_visitor';
+// the header a page of this app adds to what it sends, and the one that carries the visitor pass (packages/web/src/views/chat/chatClient.ts)
+const OWN_HEADER = 'x-spot-monitor';
+const PASS_HEADER = 'x-visitor-pass';
+// Questions that need one tool each, asked in this order. They go to the model of the deployed app: --no-chat leaves them out.
+const CHAT_QUESTIONS = [
+  ['ko', '서울에서 Spot 가격이 가장 낮은 GPU 타입 3개'],
+  ['ko', '도쿄에서 Spot 가격이 가장 낮은 일반 타입 3개'],
+  ['en', 'Three GPU types with the lowest Spot price in us-east-1'],
+];
+const NO_CHAT = process.argv.includes('--no-chat');
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const stop = (message) => {
@@ -45,6 +57,15 @@ if (env.AWS_REGION !== REGION) stop(`infra/env.local.sh is not for the home Regi
 for (const name of ['KUBE_CONTEXT', 'VPC_ID', 'VPC_ORIGIN_SG_ID']) {
   if (!env[name]) stop(`infra/env.local.sh has no ${name}: run scripts/preflight.sh --emit-env again.`);
 }
+
+// the limit of a day the manifest gives the API Pods: /api/status has to say the same
+const apiManifest = join(root, 'infra', 'k8s', 'api.yaml');
+if (!existsSync(apiManifest)) stop('infra/k8s/api.yaml is missing.');
+const apiManifestText = readFileSync(apiManifest, 'utf8');
+const CHAT_PER_DAY = Number(/\{ name: CHAT_PER_DAY, value: "(\d+)" \}/.exec(apiManifestText)?.[1]);
+// The manifest turns the chat off with CHAT_ENABLED "0" (the rollback). Its checks are then left out and one line says so.
+const CHAT_OFF = /\{ name: CHAT_ENABLED, value: "0" \}/.test(apiManifestText);
+if (!Number.isSafeInteger(CHAT_PER_DAY)) stop('infra/k8s/api.yaml has no CHAT_PER_DAY.');
 
 // the header values the API sets, from the build of the same source that runs in the Pods
 const headersPath = join(root, 'packages', 'api', 'dist', 'plugins', 'headers.js');
@@ -166,6 +187,70 @@ await check('the collection status names no account', async () => {
   expect(problems.length === 0, problems.join('; '));
   return 'status 200, no account ID, no cookie';
 });
+
+if (CHAT_OFF) console.log('- [SKIP] the checks of the chat: infra/k8s/api.yaml sets CHAT_ENABLED to "0"');
+if (!CHAT_OFF) await check('the collection status says the chat is on, with the limit of a day', async () => {
+  const response = await get('/api/status');
+  expect(response.status === 200, `status ${response.status}`);
+  const { chat } = await response.json();
+  expect(chat !== null && typeof chat === 'object', 'the status has no chat');
+  expect(chat.enabled === true, 'the chat is off');
+  expect(chat.limit === CHAT_PER_DAY, `the limit of a day is ${chat.limit}, the manifest sets ${CHAT_PER_DAY}`);
+  return `on, ${chat.questions} of ${chat.limit} questions today, ${chat.calls} model calls`;
+});
+
+// One question to the chat: the time to its first event and to the first text of the answer that stays, and the names of its events.
+async function chatRun(lang, question, headers) {
+  const started = performance.now();
+  const response = await ask('/api/chat', {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json', accept: 'text/event-stream' },
+    body: JSON.stringify({ lang, turns: [{ role: 'user', text: question }] }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  expect(response.status === 200, `status ${response.status}`);
+  expect((response.headers.get('content-type') ?? '').startsWith('text/event-stream'), 'the answer is not an event stream');
+  const seen = [];
+  const decoder = new TextDecoder();
+  let pending = '';
+  for await (const chunk of response.body) {
+    pending += decoder.decode(chunk, { stream: true });
+    for (let end = pending.indexOf('\n\n'); end >= 0; end = pending.indexOf('\n\n')) {
+      const block = pending.slice(0, end);
+      pending = pending.slice(end + 2);
+      const name = /^event: (\w+)$/m.exec(block)?.[1];
+      if (!name) continue; // a comment line that keeps the connection open
+      // the phase of a status: `tool` says that the words before it were not the answer
+      const phase = name === 'status' ? /^data: .*"phase":"(\w+)"/m.exec(block)?.[1] : undefined;
+      seen.push({ name, phase, ms: performance.now() - started });
+    }
+  }
+  return chatRunOf(seen);
+}
+
+if (CHAT_OFF) {
+  // said above, once for the three checks of the chat
+} else if (NO_CHAT) {
+  console.log('- [SKIP] the chat answers three questions within its targets: --no-chat, no question was sent to the model');
+} else {
+  await check('the chat answers three questions within its targets', async () => {
+    // as a browser does it: the visitor cookie, then a pass for it, then the questions with the pass
+    const first = await get('/api/presence');
+    expect(first.status === 200, `the visitor count answers ${first.status}`);
+    const cookie = ((first.headers.getSetCookie?.() ?? []).find((line) => line.startsWith(`${VISITOR_COOKIE}=`)) ?? '').split(';')[0];
+    expect(cookie !== '', `no ${VISITOR_COOKIE} cookie`);
+    const passed = await ask('/api/presence/pass', { method: 'POST', headers: { cookie, [OWN_HEADER]: '1' } });
+    expect(passed.status === 200, `the visitor pass answers ${passed.status}`);
+    const { pass: visitorPass } = await passed.json();
+    expect(typeof visitorPass === 'string' && visitorPass !== '', 'no visitor pass');
+    const runs = [];
+    for (const [lang, question] of CHAT_QUESTIONS) runs.push(await chatRun(lang, question, { cookie, [OWN_HEADER]: '1', [PASS_HEADER]: visitorPass }));
+    const problems = chatProblems(runs);
+    expect(problems.length === 0, problems.join('; '));
+    const ms = (values) => values.map((value) => Math.round(value)).join(', ');
+    return `first event after ${ms(runs.map((run) => run.firstEventMs))} ms, first text after ${ms(runs.map((run) => run.firstTextMs))} ms, every answer ended with done and named a screen`;
+  });
+}
 
 await check('the visitor count answers with numbers, hands out its cookie and refuses a signal of another site', async () => {
   const response = await get('/api/presence');
@@ -306,6 +391,20 @@ try {
     expect(problems.length === 0, problems.join('; '));
     const left = Array.isArray(catalog.skipped) ? catalog.skipped.length : 0;
     return `${catalog.models.length} models, ${Math.floor(Number(age) / 3600)} h old, ${left} repositories left out, no cookie`;
+  });
+
+  if (!CHAT_OFF) await check('the chat panel opens from its button', async () => {
+    expect(page !== null, 'the page did not open');
+    expect(new URL(page.url()).hostname === domain, 'the page is not on the site');
+    await page.locator('[data-chat-open]').click({ timeout: 10_000 });
+    const panel = page.locator('[data-chat-panel]');
+    await panel.waitFor({ timeout: 10_000 });
+    const examples = await panel.locator('[data-chat-example]').count();
+    expect(examples === 4, `${examples} example questions (want 4)`);
+    expect(!(await panel.locator('textarea[name="chat"]').isDisabled()), 'the input is off');
+    await panel.locator('[data-chat-close]').click();
+    // no question is sent here: the questions above are the ones that reach the model
+    return 'open, with 4 example questions and an input that takes a question';
   });
 
   await check('the page counts this browser as a visitor', async () => {

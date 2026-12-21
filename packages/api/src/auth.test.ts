@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { AuthError, createAuth, createIdTokenVerifier, signCookie, verifyCookie } from './auth.js';
-import type { Config } from './config.js';
+import { CHAT_DEFAULTS, type Config } from './config.js';
 
 const key = Buffer.alloc(32, 7);
 const otherKey = Buffer.alloc(32, 8);
@@ -12,7 +12,7 @@ const config: Config = {
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: 'x.auth.ap-northeast-2.amazoncognito.com', clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
   cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir: '/nonexistent', devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info',
-  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' },
+  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS,
 };
 
 describe('signCookie and verifyCookie', () => {

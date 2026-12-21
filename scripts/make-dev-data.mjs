@@ -33,6 +33,7 @@ import {
 } from '@spot-monitor/collector';
 import { HOME_REGION, REGIONS, REGION_SCORE_KEY, dayKey } from '@spot-monitor/shared';
 import { FileObjectStore, MemoryTableStore, scoreSeriesPk } from '@spot-monitor/store';
+import { PK_CHAT_USAGE, chatUsageSk } from '@spot-monitor/store';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = join(ROOT, 'fixtures');
@@ -349,6 +350,10 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
   // and an explanation put together without a model, so nothing is called.
   const { engine, explainer, explainPerDay } = localDeps(outDir);
   await at(now, () => runOnce(deps, 'forecast', () => runForecast({ ...deps, engine, explainer, explainPerDay }, { config: DEV_FORECAST })));
+
+  // The chat was used today: three questions that took five model calls.
+  await table.addToItem(PK_CHAT_USAGE, chatUsageSk(dayKey(now)), 'questions', 3);
+  await table.addToItem(PK_CHAT_USAGE, chatUsageSk(dayKey(now)), 'calls', 5);
 
   clock.now = now;
   table.save(join(outDir, 'table.json'));

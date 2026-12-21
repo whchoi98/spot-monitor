@@ -259,3 +259,33 @@ test('numbers are set in the fixed-width face and phrases in the text face', asy
   // axis figures such as 2.400 read like the figures of the table beside them
   expect(await face('[data-chart="price"] svg g > text[text-anchor="end"]')).toBe(await face('[data-view="type"] tr[data-az] td'));
 });
+
+// The chat panel, open: next to the screen with a question and its answer, and over a narrow screen with its examples.
+for (const theme of ['light', 'dark'] as const) {
+  for (const lang of ['ko', 'en'] as const) {
+    test(`axe: chat panel next to the collection status with an answer, ${theme}, ${lang}`, async ({ page }) => {
+      await storePref(page, 'sm.theme', theme);
+      await storePref(page, 'sm.lang', lang);
+      await page.goto('/collect');
+      // a question needs the visitor cookie the first read of the page brings
+      await expect(page.locator('footer[data-statusbar] details[data-visitors="ok"]')).toHaveCount(1);
+      await page.locator('[data-chat-open]').click();
+      const panel = page.locator('[data-chat-panel]');
+      await panel.locator('textarea[name="chat"]').fill(lang === 'ko' ? '서울 최저 가격' : 'lowest price in Seoul');
+      await panel.locator('textarea[name="chat"]').press('Enter');
+      await expect(panel.locator('[data-chat-msg="assistant"]')).toHaveAttribute('data-state', 'done');
+      await expect(panel.locator('a[data-chat-ref]').first()).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      expect(await seriousViolations(page)).toEqual([]);
+    });
+  }
+  test(`axe: chat panel over a narrow screen with its examples, ${theme}`, async ({ page }) => {
+    await storePref(page, 'sm.theme', theme);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/');
+    await page.locator('[data-chat-open]').click();
+    await expect(page.locator('[data-chat-panel][role="dialog"] [data-chat-example]')).toHaveCount(4);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+}

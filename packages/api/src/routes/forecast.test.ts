@@ -265,6 +265,23 @@ describe('the forecasts in /api/status', () => {
     expect(body.forecast).toEqual({ day: TODAY, used: 1, limit: 300, generatedAt: { 'us-east-1': null, 'us-west-2': null, 'ap-northeast-1': null, [R]: G } });
     expect(body.jobs.find((job) => job.job === 'forecast')).toMatchObject({ region: R, okAt: NOW - 60, expectedIntervalSec: 3600 });
   });
+
+  it('leaves only the forecast part out when the count of the day cannot be read: the jobs and the chat are answered', async () => {
+    const { app, table } = await setup();
+    await table.putItem(PK_COLLECT, `forecast#${R}`, { okAt: NOW - 60, count: 12, errAt: null, err: null });
+    const read = table.getItem.bind(table);
+    vi.spyOn(table, 'getItem').mockImplementation((async (pk: string, sk: string) => {
+      if (pk === PK_FORECAST_USE) throw new Error('table down');
+      return read(pk, sk);
+    }) as typeof table.getItem);
+    const res = await app.inject({ method: 'GET', url: '/api/status' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<StatusResponse>();
+    expect('forecast' in body).toBe(false);
+    expect(body.jobs.find((job) => job.job === 'forecast')).toMatchObject({ region: R, okAt: NOW - 60 });
+    expect(body.chat).toMatchObject({ questions: 0, calls: 0 });
+    expect(body.scores).toMatchObject({ total: 0 });
+  });
 });
 
 describe('the API and the serving server', () => {

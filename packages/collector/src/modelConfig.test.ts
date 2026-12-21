@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODEL_CONFIG, parseModelConfig } from './modelConfig.js';
+import { en, ko } from '@spot-monitor/shared';
 
 type Raw = {
   ggufQuants: string[];
@@ -105,5 +106,23 @@ describe('parseModelConfig', () => {
   it('rejects a document that is not a list of models', () => {
     expect(() => parseModelConfig(null)).toThrow();
     expect(() => parseModelConfig({ models: 'x' })).toThrow();
+  });
+});
+
+// The chat panel offers a question about one model by its id. A model that leaves the list, or an
+// example that is reworded, is seen here and not by a visitor who presses the example.
+describe('the model the third example question of the chat names', () => {
+  it.each([
+    ['ko', ko['chat.example.3']],
+    ['en', en['chat.example.3']],
+  ])('is one of the configured models (%s)', (_lang, text) => {
+    const named = /[\w.-]+\/[\w.-]+/.exec(text)?.[0];
+    expect(named, text).toBeDefined();
+    expect(MODEL_CONFIG.models.map((model) => model.repo)).toContain(named);
+  });
+
+  it('is the same model in both languages', () => {
+    const id = /[\w.-]+\/[\w.-]+/;
+    expect(id.exec(ko['chat.example.3'])?.[0]).toBe(id.exec(en['chat.example.3'])?.[0]);
   });
 });

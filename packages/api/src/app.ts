@@ -6,6 +6,10 @@ import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { createAuth, createIdTokenVerifier } from './auth.js';
 import type { SessionUser } from './auth.js';
+import { fakeModel } from './chat/fakeModel.js';
+import { createChatLimits } from './chat/limits.js';
+import { bedrockModel, type ChatModel } from './chat/model.js';
+import { toolData } from './chat/toolData.js';
 import type { Config } from './config.js';
 import { createForecastData } from './data/forecast.js';
 import { ObjectCache, cacheKeys } from './data/objectCache.js';
@@ -17,6 +21,7 @@ import { registerSession, requireUser } from './plugins/session.js';
 import { registerStatic } from './plugins/static.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCatalog } from './routes/catalog.js';
+import { registerChat } from './routes/chat.js';
 import { registerForecast } from './routes/forecast.js';
 import { registerHealth } from './routes/health.js';
 import { registerMe } from './routes/me.js';
@@ -43,6 +48,8 @@ export interface AppDeps {
    * the fixed sentences when the server reads its data from a folder (a local run, the screen tests).
    */
   explainer?: Explainer;
+  /** the model of the chat; without one it is Haiku on Amazon Bedrock, or the scripted model when the configuration asks for it */
+  chatModel?: ChatModel;
 }
 
 // The callback address carries the authorization code, so the query of a login path is not logged.
@@ -130,10 +137,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerCatalog(api, data);
       registerSeries(api, data);
       const forecastLimits = createLimits({ table: deps.table, now: deps.now, perDay: config.forecast.perDay, perVisitorHour: config.forecast.perVisitorHour });
-      registerStatus(api, { ...data, open, forecastUsage: () => forecastLimits.usage() });
+      const limits = createChatLimits({ table: deps.table, chat: config.chat, now: deps.now });
+      registerStatus(api, { ...data, open, forecastUsage: () => forecastLimits.usage(), chatUsage: () => limits.usage() });
       const pass = createVisitorPass({ key: deps.cookieKey, now: deps.now });
       registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }), pass });
       registerForecast(api, { ...data, forecast, limits: forecastLimits, explainer, pass, cacheSec: config.forecast.cacheSec });
+      const chatModel = deps.chatModel ?? (config.chat.fakeModel ? fakeModel() : bedrockModel({ region: config.region, chat: config.chat }));
+      // the history tool asks this app's own series route, so that route's read limits hold for the chat
+      const inject = async (url: string, headers: Record<string, string>): Promise<{ statusCode: number; body: string }> => {
+        const res = await app.inject({ method: 'GET', url, headers });
+        return { statusCode: res.statusCode, body: res.body };
+      };
+      registerChat(api, { limits, pass, model: chatModel, data: toolData({ cache, inject, now: deps.now }), chat: config.chat, now: deps.now });
     },
     { prefix: '/api' },
   );

@@ -1,10 +1,10 @@
-import type { ForecastUsage, StatusResponse } from '@spot-monitor/shared';
+import type { ChatUsage, ForecastUsage, StatusResponse } from '@spot-monitor/shared';
 import type { TableStore } from '@spot-monitor/store';
 import type { FastifyInstance } from 'fastify';
 import { errorName, maskIdentifiers } from '../data/mask.js';
 import type { ObjectCache } from '../data/objectCache.js';
 import { Reuse } from '../data/reuse.js';
-import { forecastStatus, loadStatus } from '../data/status.js';
+import { chatUsageOrNull, forecastStatusOrNull, loadStatus } from '../data/status.js';
 
 /** The jobs run every 10 minutes at most, so half a minute of age shows nothing wrong. */
 const REUSE_SEC = 30;
@@ -16,16 +16,29 @@ const REUSE_SEC = 30;
  */
 export function registerStatus(
   api: FastifyInstance,
-  o: { cache: ObjectCache; table: TableStore; now: () => number; open: boolean; /** the explanations of forecasts made today; the answer has no forecast part without it */ forecastUsage?: () => Promise<ForecastUsage> },
+  o: {
+    cache: ObjectCache;
+    table: TableStore;
+    now: () => number;
+    open: boolean;
+    /** the explanations of forecasts made today; the answer has no forecast part without it */
+    forecastUsage?: () => Promise<ForecastUsage>;
+    /** the questions of the chat asked today; the answer has no chat part without it */
+    chatUsage?: () => Promise<ChatUsage>;
+  },
 ): void {
   const reuse = new Reuse<StatusResponse>({ ttlSec: REUSE_SEC, maxEntries: 1, now: o.now });
   const shown = o.open ? errorName : maskIdentifiers;
   api.get('/status', async (_request, reply) => {
     reply.header('cache-control', 'no-store');
     return reuse.get('status', async () => {
-      const status = await loadStatus(o.table, o.cache.catalog(), o.now());
-      const forecast = o.forecastUsage ? await forecastStatus(o.cache, o.forecastUsage) : null;
-      return { ...status, jobs: status.jobs.map((job) => ({ ...job, err: job.err == null ? null : shown(job.err) })), ...(forecast ? { forecast } : {}) };
+      // the forecast and the chat parts are extras: a read of theirs that fails leaves that part out, never the answer
+      const [status, forecast, chat] = await Promise.all([
+        loadStatus(o.table, o.cache.catalog(), o.now()),
+        forecastStatusOrNull(o.cache, o.forecastUsage),
+        chatUsageOrNull(o.chatUsage),
+      ]);
+      return { ...status, jobs: status.jobs.map((job) => ({ ...job, err: job.err == null ? null : shown(job.err) })), ...(forecast ? { forecast } : {}), ...(chat ? { chat } : {}) };
     });
   });
 }

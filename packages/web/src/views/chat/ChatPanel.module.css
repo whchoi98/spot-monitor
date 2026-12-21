@@ -1,0 +1,287 @@
+/*
+ * The chat panel. While it is open it says so on the document (data-chat): App.module.css makes
+ * room for the column on a wide screen and takes the screen out of sight under the dialog.
+ */
+.panel {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  /* Korean breaks between words, not inside one */
+  word-break: keep-all;
+}
+
+/* a column at the right edge, as wide as the room App.module.css leaves for it */
+.docked {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-topbar);
+  width: 380px;
+  border-left: 1px solid var(--border);
+}
+
+/* the whole screen */
+.modal {
+  inset: 0;
+  z-index: var(--z-overlay);
+}
+
+/* the page under the dialog does not scroll with it */
+:global(html[data-chat='modal']) {
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: var(--topbar-h);
+  padding: 0 var(--sp-8) 0 var(--sp-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+}
+
+/* focused by the panel when it opens as a dialog; there is nothing to operate */
+.title:focus {
+  outline: none;
+}
+
+.headButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-h);
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.headButton:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.notice {
+  flex: none;
+  padding: var(--sp-8) var(--sp-16);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+/* the part that scrolls: the conversation, or the examples while there is none */
+.log,
+.examples {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* the panel would cut an outline drawn outside the box */
+.log:focus-visible {
+  outline-offset: -2px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-16);
+  padding: var(--sp-16);
+}
+
+.user,
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+/* a question: at the right, one step of background */
+.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--radius-panel);
+  background: var(--surface-2);
+}
+
+/* the text as it was written: its line breaks kept, nothing read as markup */
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.step,
+.cut,
+.at {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+}
+
+.refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-12);
+  font-size: var(--fs-13);
+}
+
+.examples {
+  padding: var(--sp-16);
+}
+
+.examplesTitle {
+  margin-bottom: var(--sp-8);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.exampleList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.example {
+  width: 100%;
+  padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.example:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.example:disabled {
+  color: var(--text-muted);
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16);
+  border-top: 1px solid var(--border);
+}
+
+/* clear of the bar a phone draws at its lower edge */
+.modal .foot {
+  padding-bottom: max(var(--sp-12), env(safe-area-inset-bottom));
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--fs-13);
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.reason,
+.left {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.left {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-8);
+}
+
+/* one line tall and, with its text, up to four: 4 lines of 1.5em, the padding and the border */
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--control-h);
+  max-height: calc(6em + 12px);
+  padding: 5px var(--sp-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  line-height: 1.5;
+  overflow-y: auto;
+  resize: none;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:disabled {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.send {
+  flex: none;
+  height: var(--control-h);
+  padding: 0 var(--sp-12);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.send:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.send:disabled {
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+@media (hover: none) {
+  /* a phone zooms into a field with smaller text */
+  .input {
+    font-size: var(--fs-16);
+  }
+}

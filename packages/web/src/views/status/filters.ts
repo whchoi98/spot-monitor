@@ -1,8 +1,7 @@
-import { REGIONS, regionByShort } from '@spot-monitor/shared';
+import { REGIONS, regionByShort, type Range } from '@spot-monitor/shared';
 import type { ChangePeriod } from './market.js';
 
-/** A range with both ends included; null leaves that end open. */
-export type Range = [min: number | null, max: number | null];
+export type { Range } from '@spot-monitor/shared';
 
 /** The value of `region` that puts every region side by side. */
 export const ALL_REGIONS = 'all';

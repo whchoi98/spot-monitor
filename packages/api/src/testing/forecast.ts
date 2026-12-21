@@ -1,6 +1,7 @@
 import { PATH_STEPS, configKey, pairKey, priceSeriesId, scoreSeriesId } from '@spot-monitor/shared';
 import type { AccuracyFile, EvalCell, InstanceCatalog, InstanceSpec, RegionForecast, StoredSeries } from '@spot-monitor/shared';
 import { FORECAST_ACCURACY_KEY, INSTANCE_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, forecastLatestKey, writeJsonGz } from '@spot-monitor/store';
+import { CHAT_DEFAULTS } from '../config.js';
 import type { Config } from '../config.js';
 import { ObjectCache, cacheKeys } from '../data/objectCache.js';
 
@@ -70,7 +71,7 @@ export const accuracyFile: AccuracyFile = {
 export const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
   publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info',
-  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, ...over,
+  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS, ...over,
 });
 
 /** The stores of a test with the catalog in them; the forecast object and the error sums unless null is given. */
