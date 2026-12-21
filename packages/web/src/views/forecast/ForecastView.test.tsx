@@ -457,6 +457,8 @@ describe('ForecastCard explanation', () => {
     expect(sent.method).toBe('POST');
     expect(sent.body).toEqual({ type: GPU, region: R });
     expect(sent.headers['x-visitor-pass']).toBe('pass-1');
+    // without this header the server answers 403: a page of another site cannot add it
+    expect(sent.headers['x-spot-monitor']).toBe('1');
     release(json(explained()));
     await waitFor(() => expect(part(section, '[data-summary]')?.textContent).toBe('24시간 뒤 가격은 지금과 비슷한 수준으로 추정됩니다'));
     expect(live.textContent).toBe('설명을 만들었습니다');

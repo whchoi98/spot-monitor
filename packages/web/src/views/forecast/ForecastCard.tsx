@@ -35,8 +35,11 @@ const SCORE_MISSING: Readonly<Record<NonNullable<ForecastSummary['scoreMissing']
 const configName = (id: string): string => id.slice(id.indexOf(':') + 1);
 
 /** One explanation request. A pass the server refuses is asked for again once: the clocks may differ, or the key changed. */
+/** The header a page of another site cannot add to a request without this server's leave: the server refuses an explanation without it. */
+const OWN_HEADER = { 'x-spot-monitor': '1' };
+
 async function askExplanation(type: string, region: string): Promise<ExplainResponse> {
-  const send = async (): Promise<ExplainResponse> => postJson<ExplainResponse>(EXPLAIN_PATH, { type, region }, { 'x-visitor-pass': await getVisitorPass() });
+  const send = async (): Promise<ExplainResponse> => postJson<ExplainResponse>(EXPLAIN_PATH, { type, region }, { ...OWN_HEADER, 'x-visitor-pass': await getVisitorPass() });
   try {
     return await send();
   } catch (error) {
