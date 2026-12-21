@@ -31,6 +31,20 @@ describe('loadConfig', () => {
   it('accepts only 1 as a DEV_AUTH value', () => {
     expect(() => loadConfig({ DEV_AUTH: 'true', DATA_DIR: 'd' })).toThrow(ConfigError);
   });
+  it('lets 300 explanations be made a day and 10 by one visitor an hour, keeps one for 12 hours and asks with low effort, unless the environment says otherwise', () => {
+    expect(loadConfig(live).forecast).toEqual({ perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' });
+    expect(loadConfig({ ...live, FORECAST_PER_DAY: '50', FORECAST_PER_VISITOR_HOUR: '3', FORECAST_CACHE_HOURS: '6', FORECAST_EFFORT: 'medium' }).forecast).toEqual({
+      perDay: 50, perVisitorHour: 3, cacheSec: 21_600, effort: 'medium',
+    });
+    expect(loadConfig({ ...live, FORECAST_PER_DAY: '0', FORECAST_PER_VISITOR_HOUR: '0' }).forecast).toMatchObject({ perDay: 0, perVisitorHour: 0 });
+  });
+  it('refuses a forecast limit that is not a whole number in its range and an effort it does not know, by name', () => {
+    const wrong = [['FORECAST_PER_DAY', '-1'], ['FORECAST_PER_DAY', '1.5'], ['FORECAST_PER_DAY', '100001'], ['FORECAST_PER_VISITOR_HOUR', 'x'], ['FORECAST_CACHE_HOURS', '0'], ['FORECAST_CACHE_HOURS', '721'], ['FORECAST_EFFORT', 'max']] as const;
+    for (const [name, value] of wrong) {
+      expect(() => loadConfig({ ...live, [name]: value }), `${name}=${value}`).toThrow(ConfigError);
+      expect(() => loadConfig({ ...live, [name]: value }), `${name}=${value}`).toThrow(name);
+    }
+  });
   it('names a missing required value', () => {
     const { BUCKET_NAME: _b, ...noBucket } = live;
     expect(() => loadConfig(noBucket)).toThrow(/BUCKET_NAME/);

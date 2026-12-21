@@ -38,6 +38,17 @@ export class Reuse<T> {
     return started;
   }
 
+  /** Keeps an answer that did not come from a load, as the newest one of its key. */
+  set(key: string, value: T): void {
+    this.kept.delete(key);
+    this.kept.set(key, { at: this.o.now(), value });
+    while (this.kept.size > this.o.maxEntries) {
+      const oldest = this.kept.keys().next().value;
+      if (oldest === undefined) break;
+      this.kept.delete(oldest);
+    }
+  }
+
   /** The fresh answer, the one being loaded, or a new load: in that order. */
   get(key: string, load: () => Promise<T>): Promise<T> {
     const kept = this.peek(key);

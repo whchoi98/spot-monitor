@@ -1,0 +1,273 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { fixedExplainer, writeExplanation } from '@spot-monitor/forecast';
+import type { ExplainInput, ExplainResult, Explainer, StoredExplanation } from '@spot-monitor/forecast';
+import { REGION_SCORE_KEY, dayKey, priceSeriesId } from '@spot-monitor/shared';
+import type { ExplainResponse, ForecastResponse, RegionForecast, RegionSnapshot, StatusResponse } from '@spot-monitor/shared';
+import { PK_COLLECT, PK_FORECAST_USE, SK_EXPLAIN, forecastDaySk, forecastPk, priceSeriesPk, scoreSeriesPk, snapshotKey, writeJsonGz } from '@spot-monitor/store';
+import { describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../app.js';
+import type { Config } from '../config.js';
+import { createVisitorPass } from '../data/visitorPass.js';
+import { G, GENERAL, GPU, NOTHING, NOW, NO_SCORE, R, TODAY, config, forecastStores, regionForecast } from '../testing/forecast.js';
+
+const KEY = Buffer.alloc(32, 5);
+const VISITOR = 'a'.repeat(32);
+const OTHER = 'b'.repeat(32);
+const DAY = 86_400;
+const PAIR = { type: GPU, region: R };
+const QUERY = `?type=${GPU}&region=${R}`;
+/** an explanation older than the 12 hours one is kept for */
+const old = {
+  madeAt: G - 13 * 3600, basedOn: G - 14 * 3600, recommendedAz: 'ap-northeast-2a', confidence: 'low' as const,
+  summary: { ko: '이전 추정입니다.', en: 'An earlier estimate.' }, rationale: { ko: '이전 추정의 근거입니다.', en: 'The grounds of the earlier estimate.' },
+};
+
+async function setup(o: { limits?: Partial<Config['forecast']>; explain?: Explainer['explain']; forecast?: RegionForecast; dataDir?: string; noExplainer?: boolean } = {}) {
+  const stores = await forecastStores(o.forecast ? { forecast: o.forecast } : {});
+  const explain = vi.fn(o.explain ?? fixedExplainer().explain);
+  const app = await buildApp({
+    config: config({ forecast: { ...config().forecast, ...o.limits }, dataDir: o.dataDir ?? null }),
+    objects: stores.objects, table: stores.table, cookieKey: KEY, now: () => stores.clock.now, cache: stores.cache,
+    ...(o.noExplainer ? {} : { explainer: { explain } }),
+  });
+  const passes = createVisitorPass({ key: KEY, now: () => stores.clock.now });
+  const used = async (): Promise<number> => (await stores.table.getItem<{ n?: number }>(PK_FORECAST_USE, forecastDaySk(TODAY)))?.n ?? 0;
+  return { ...stores, app, explain, used, passOf: (visitor: string) => passes.issue(visitor).pass };
+}
+type App = Awaited<ReturnType<typeof setup>>['app'];
+const get = (app: App, query: string) => app.inject({ method: 'GET', url: `/api/forecast${query}` });
+const ask = (app: App, body: unknown, headers: Record<string, string>) =>
+  app.inject({ method: 'POST', url: '/api/forecast/explain', headers: { 'content-type': 'application/json', ...headers }, payload: typeof body === 'string' ? body : JSON.stringify(body) });
+/** The headers of a request of this app's own page, with the pass of a visitor. */
+const own = (pass?: string): Record<string, string> => ({ 'x-spot-monitor': '1', 'sec-fetch-site': 'same-origin', ...(pass === undefined ? {} : { 'x-visitor-pass': pass }) });
+
+describe('GET /api/forecast', () => {
+  it('answers anyone with the forecast and the use of the day, and lets nobody keep a copy', async () => {
+    const { app } = await setup();
+    const res = await get(app, QUERY);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const body = res.json<ForecastResponse>();
+    expect(body.usage).toEqual({ day: TODAY, used: 0, limit: 300 });
+    expect(body.forecast).toMatchObject({ type: GPU, region: R, generatedAt: G, explanation: null, scoreMissing: null });
+    expect(body.forecast?.price?.azs.map((a) => a.az)).toEqual(['ap-northeast-2a', 'ap-northeast-2c']);
+    expect(body.profile).toEqual({ days: 0, cells: null });
+  });
+  it('refuses a question that is not one type and one of the four Regions, and reads nothing for it', async () => {
+    const { app, table } = await setup();
+    const getItem = vi.spyOn(table, 'getItem');
+    for (const query of [`?type=../x&region=${R}`, `?type=${GPU}&region=zz`, `?type=${GPU}`, `?region=${R}`, `${QUERY}&days=3`, `?type=${'a'.repeat(70)}.large&region=${R}`, '']) {
+      const res = await get(app, query);
+      expect([query, res.statusCode, res.json()]).toEqual([query, 400, { error: 'bad-request' }]);
+    }
+    expect(getItem).not.toHaveBeenCalled();
+  });
+  it('answers a pair without a forecast with null and the use of the day', async () => {
+    const { app } = await setup();
+    for (const type of [NOTHING, 'zz.large']) {
+      const res = await get(app, `?type=${type}&region=${R}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json<ForecastResponse>()).toEqual({ forecast: null, usage: { day: TODAY, used: 0, limit: 300 }, profile: null });
+    }
+    expect((await get(app, `?type=${GPU}&region=us-east-1`)).json<ForecastResponse>().forecast).toBeNull();
+  });
+  it('adds the weekly score profile from 14 days of history on, and the number of days before that', async () => {
+    const full = await setup();
+    const pk = scoreSeriesPk(R, `t:${GPU}`, REGION_SCORE_KEY);
+    await full.table.putDays([{ pk, day: dayKey(G - 14 * DAY), points: [[G - 14 * DAY, 7]] }]);
+    const profile = (await get(full.app, QUERY)).json<ForecastResponse>().profile;
+    expect(profile?.days).toBe(14);
+    expect(profile?.cells).toHaveLength(168);
+    const short = await setup();
+    await short.table.putDays([{ pk, day: dayKey(G - 13 * DAY), points: [[G - 13 * DAY, 7]] }]);
+    expect((await get(short.app, QUERY)).json<ForecastResponse>().profile).toEqual({ days: 13, cells: null });
+    expect((await get(short.app, `?type=${NO_SCORE}&region=${R}`)).json<ForecastResponse>().profile).toBeNull();
+  });
+  it('reads the table once for a pair in 60 seconds', async () => {
+    const { app, table, clock } = await setup();
+    const getItem = vi.spyOn(table, 'getItem');
+    const queryDays = vi.spyOn(table, 'queryDays');
+    const reads = (): number[] => [getItem.mock.calls.length, queryDays.mock.calls.length];
+    await get(app, QUERY);
+    // the explanation of the pair and the use of the day; the score history of the configuration
+    expect(reads()).toEqual([2, 1]);
+    clock.now += 59;
+    await get(app, QUERY);
+    await get(app, QUERY);
+    expect(reads()).toEqual([2, 1]);
+    clock.now += 2;
+    await get(app, QUERY);
+    expect(reads()).toEqual([4, 1]);
+  });
+});
+
+describe('POST /api/forecast/explain', () => {
+  it('writes an explanation once for a valid pass, and gives the stored one to the next request', async () => {
+    const { app, explain, used, passOf } = await setup();
+    const pass = passOf(VISITOR);
+    // a screen asked a moment before: the server holds "no explanation" and "0 used" for a minute
+    expect((await get(app, QUERY)).json<ForecastResponse>()).toMatchObject({ usage: { used: 0 }, forecast: { explanation: null } });
+    const res = await ask(app, PAIR, own(pass));
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const body = res.json<ExplainResponse>();
+    expect(body).toMatchObject({ made: true, refused: null, visitorLeft: 9, usage: { day: TODAY, used: 1, limit: 300 } });
+    expect(body.forecast).toMatchObject({ type: GPU, explanation: { recommendedAz: 'ap-northeast-2c', basedOn: G, madeAt: NOW } });
+    expect(explain).toHaveBeenCalledTimes(1);
+
+    const again = (await ask(app, PAIR, own(pass))).json<ExplainResponse>();
+    expect(again).toMatchObject({ made: false, refused: null, visitorLeft: 9, usage: { used: 1 } });
+    expect(again.forecast?.explanation).toEqual(body.forecast?.explanation);
+    expect(explain).toHaveBeenCalledTimes(1);
+    expect(await used()).toBe(1);
+    // a screen that asks next gets the explanation and the new use of the day at once
+    expect((await get(app, QUERY)).json<ForecastResponse>()).toMatchObject({ usage: { used: 1 }, forecast: { explanation: { recommendedAz: 'ap-northeast-2c' } } });
+  });
+  it('gives the model the forecast with the On-Demand price of the catalog, and the lowest value of the forecast as the lowest AZ now', async () => {
+    const { app, explain, table, passOf } = await setup();
+    await ask(app, PAIR, own(passOf(VISITOR)));
+    const input = explain.mock.calls[0]?.[0] as ExplainInput;
+    expect(input).toMatchObject({ type: GPU, region: R, onDemand: 3, interruption: null, score: { last: 7 } });
+    expect(input.azs.map((a) => [a.az, a.savingsPct, a.stats])).toEqual([['ap-northeast-2a', 60, null], ['ap-northeast-2c', 66.7, null]]);
+    expect((await table.getItem<StoredExplanation>(forecastPk(R, GPU), SK_EXPLAIN))?.lowestNowAz).toBe('ap-northeast-2c');
+  });
+  it('reads the price, the interruption range and the lowest AZ now from the snapshot when it has the type, and the 90 days of each AZ from the table', async () => {
+    const { app, explain, table, objects, cache, passOf } = await setup();
+    const az = (name: string, azId: string, spot: number | null) => ({ az: name, azId, spot, spotAt: NOW - 100, score: null, scoreAt: null });
+    const snapshot = {
+      region: R, builtAt: NOW - 120, pricesAt: NOW - 120, scoresAt: null, advisorAt: null, catalogAt: NOW - 3600, scoreConfigs: {},
+      types: [{ type: GPU, od: 3.2, interruption: 1, scoreConfigId: `t:${GPU}`, azs: [az('ap-northeast-2c', 'apne2-az3', 1), az('ap-northeast-2a', 'apne2-az1', 0.8), az('ap-northeast-2b', 'apne2-az2', null)] }],
+    } as unknown as RegionSnapshot;
+    await writeJsonGz(objects, snapshotKey(R), snapshot);
+    await cache.refresh();
+    await table.putDays([{ pk: priceSeriesPk(R, GPU, 'ap-northeast-2a'), day: dayKey(G - 3 * DAY), points: [[G - 3 * DAY, 1.6], [G - 3 * DAY + 600, 1.2]] }]);
+    await ask(app, PAIR, own(passOf(VISITOR)));
+    const input = explain.mock.calls[0]?.[0] as ExplainInput;
+    expect(input.onDemand).toBe(3.2);
+    expect(input.interruption).toEqual(expect.any(String));
+    expect(input.azs.map((a) => [a.az, a.stats === null ? null : [a.stats.min90, a.stats.max90]])).toEqual([['ap-northeast-2a', [1.2, 1.6]], ['ap-northeast-2c', null]]);
+    expect((await table.getItem<StoredExplanation>(forecastPk(R, GPU), SK_EXPLAIN))?.lowestNowAz).toBe('ap-northeast-2a');
+  });
+  it('refuses a visitor who used up the hour, with the stored explanation and without a call', async () => {
+    const { app, explain, table, used, passOf } = await setup({ limits: { perVisitorHour: 1 } });
+    await writeExplanation(table, R, GENERAL, { ...old, lowestNowAz: 'ap-northeast-2a' });
+    const pass = passOf(VISITOR);
+    expect((await ask(app, PAIR, own(pass))).json<ExplainResponse>()).toMatchObject({ made: true, visitorLeft: 0 });
+    const body = (await ask(app, { type: GENERAL, region: R }, own(pass))).json<ExplainResponse>();
+    expect(body).toMatchObject({ made: false, refused: 'limit-visitor', visitorLeft: 0, usage: { used: 1 } });
+    expect(body.forecast?.explanation).toEqual(old);
+    expect(explain).toHaveBeenCalledTimes(1);
+    expect(await used()).toBe(1);
+    // another visitor is not held back by it
+    expect((await ask(app, { type: GENERAL, region: R }, own(passOf(OTHER)))).json<ExplainResponse>()).toMatchObject({ made: true, visitorLeft: 0, usage: { used: 2 } });
+  });
+  it('refuses everyone once the day is used up, with the stored explanation and without a call', async () => {
+    const { app, explain, table, used, passOf } = await setup({ limits: { perDay: 1 } });
+    await writeExplanation(table, R, GENERAL, { ...old, lowestNowAz: 'ap-northeast-2a' });
+    expect((await ask(app, PAIR, own(passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: true });
+    const body = (await ask(app, { type: GENERAL, region: R }, own(passOf(OTHER)))).json<ExplainResponse>();
+    expect(body).toMatchObject({ made: false, refused: 'limit-day', visitorLeft: 10, usage: { used: 1, limit: 1 } });
+    expect(body.forecast?.explanation).toEqual(old);
+    expect(explain).toHaveBeenCalledTimes(1);
+    expect(await used()).toBe(1);
+  });
+  it('says that a pair without a price forecast has nothing to explain, and counts nothing', async () => {
+    const { app, explain, used, passOf } = await setup();
+    const pass = passOf(VISITOR);
+    for (const type of [NOTHING, 'zz.large']) {
+      const res = await ask(app, { type, region: R }, own(pass));
+      expect(res.statusCode).toBe(200);
+      expect(res.json<ExplainResponse>()).toEqual({ forecast: null, made: false, refused: 'no-forecast', usage: { day: TODAY, used: 0, limit: 300 }, visitorLeft: 10 });
+    }
+    const scoreOnly = await setup({ forecast: regionForecast({ prices: {} }) });
+    const body = (await ask(scoreOnly.app, PAIR, own(scoreOnly.passOf(VISITOR)))).json<ExplainResponse>();
+    expect(body).toMatchObject({ made: false, refused: 'no-forecast', visitorLeft: 10, forecast: { type: GPU, price: null, score: { last: 7 } } });
+    // every AZ of the type was left out of the forecast: the reasons are shown, and there is still nothing to recommend
+    const leftOut = await setup({ forecast: regionForecast({ prices: {}, skipped: { [priceSeriesId(R, GPU, 'ap-northeast-2a')]: 'value' } }) });
+    const none = (await ask(leftOut.app, PAIR, own(leftOut.passOf(VISITOR)))).json<ExplainResponse>();
+    expect(none).toMatchObject({ made: false, refused: 'no-forecast', visitorLeft: 10, forecast: { price: { azs: [], skipped: [{ az: 'ap-northeast-2a', reason: 'value' }] } } });
+    expect(explain).not.toHaveBeenCalled();
+    expect(scoreOnly.explain).not.toHaveBeenCalled();
+    expect(leftOut.explain).not.toHaveBeenCalled();
+    expect([await used(), await scoreOnly.used(), await leftOut.used()]).toEqual([0, 0, 0]);
+  });
+  it('refuses a request without a valid pass, from another site, too large or malformed, before anything is called or counted', async () => {
+    const { app, explain, table, clock, passOf } = await setup();
+    const pass = passOf(VISITOR);
+    const status = async (body: unknown, headers: Record<string, string>): Promise<unknown[]> => {
+      const res = await ask(app, body, headers);
+      return [res.statusCode, res.json()];
+    };
+    expect(await status(PAIR, own())).toEqual([401, { error: 'pass' }]);
+    expect(await status(PAIR, own(`${pass}0`))).toEqual([401, { error: 'pass' }]);
+    expect(await status(PAIR, own(''))).toEqual([401, { error: 'pass' }]);
+    expect(await status(PAIR, { 'x-visitor-pass': pass })).toEqual([403, { error: 'cross-site' }]);
+    expect(await status(PAIR, { ...own(pass), 'sec-fetch-site': 'cross-site' })).toEqual([403, { error: 'cross-site' }]);
+    expect((await status({ ...PAIR, pad: 'x'.repeat(2100) }, own(pass)))[0]).toBe(413);
+    for (const body of [{ type: GPU, region: 'zz' }, { type: '../x', region: R }, { type: GPU }, { ...PAIR, more: 1 }, [PAIR], '{not json']) {
+      expect([body, (await status(body, own(pass)))[0]]).toEqual([body, 400]);
+    }
+    clock.now += 601;
+    expect(await status(PAIR, own(pass))).toEqual([401, { error: 'pass' }]);
+    expect(explain).not.toHaveBeenCalled();
+    expect(await table.queryItems(PK_FORECAST_USE)).toEqual([]);
+  });
+  it('answers a failed call with the explanation it had, says that it failed and stores nothing', async () => {
+    const failed = await setup({ explain: async (): Promise<ExplainResult> => ({ ok: false, reason: 'refusal', billed: true }) });
+    await writeExplanation(failed.table, R, GPU, { ...old, lowestNowAz: 'ap-northeast-2a' });
+    const res = await ask(failed.app, PAIR, own(failed.passOf(VISITOR)));
+    expect(res.statusCode).toBe(200);
+    const body = res.json<ExplainResponse>();
+    // the call used tokens, so it stays counted
+    expect(body).toMatchObject({ made: false, refused: 'failed', visitorLeft: 9, usage: { used: 1 } });
+    expect(body.forecast?.explanation).toEqual(old);
+    expect((await failed.table.getItem<StoredExplanation>(forecastPk(R, GPU), SK_EXPLAIN))?.madeAt).toBe(old.madeAt);
+
+    const unbilled = await setup({ explain: async (): Promise<ExplainResult> => ({ ok: false, reason: 'timeout', billed: false }) });
+    const none = (await ask(unbilled.app, PAIR, own(unbilled.passOf(VISITOR)))).json<ExplainResponse>();
+    expect(none).toMatchObject({ made: false, refused: 'failed', visitorLeft: 10, usage: { used: 0 }, forecast: { explanation: null } });
+  });
+  it('makes one call for requests of one pair that arrive together', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const fixed = fixedExplainer();
+    const { app, explain, used, passOf } = await setup({ explain: async (input) => { await gate; return fixed.explain(input); } });
+    const first = ask(app, PAIR, own(passOf(VISITOR))).then((res) => res.json<ExplainResponse>());
+    const second = ask(app, PAIR, own(passOf(OTHER))).then((res) => res.json<ExplainResponse>());
+    await vi.waitFor(() => expect(explain).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    open();
+    const [a, b] = await Promise.all([first, second]);
+    expect([a.made, b.made, a.forecast?.explanation?.recommendedAz, b.forecast?.explanation?.recommendedAz]).toEqual([true, true, 'ap-northeast-2c', 'ap-northeast-2c']);
+    expect(explain).toHaveBeenCalledTimes(1);
+    expect(await used()).toBe(1);
+  });
+  it('writes the fixed sentences of a local run, without a model, when the server reads its data from a folder', async () => {
+    const { app, passOf } = await setup({ dataDir: '/nonexistent', noExplainer: true });
+    const body = (await ask(app, PAIR, own(passOf(VISITOR)))).json<ExplainResponse>();
+    expect(body).toMatchObject({ made: true, forecast: { explanation: { recommendedAz: 'ap-northeast-2c', confidence: 'medium' } } });
+    expect(body.forecast?.explanation?.rationale.ko).toContain('고정 문장');
+  });
+});
+
+describe('the forecasts in /api/status', () => {
+  it('shows the use of the day and when the forecast of each Region was made, and expects the job every hour', async () => {
+    const { app, table, passOf } = await setup();
+    await table.putItem(PK_COLLECT, `forecast#${R}`, { okAt: NOW - 60, count: 12, errAt: null, err: null });
+    await ask(app, PAIR, own(passOf(VISITOR)));
+    const body = (await app.inject({ method: 'GET', url: '/api/status' })).json<StatusResponse>();
+    expect(body.forecast).toEqual({ day: TODAY, used: 1, limit: 300, generatedAt: { 'us-east-1': null, 'us-west-2': null, 'ap-northeast-1': null, [R]: G } });
+    expect(body.jobs.find((job) => job.job === 'forecast')).toMatchObject({ region: R, okAt: NOW - 60, expectedIntervalSec: 3600 });
+  });
+});
+
+describe('the API and the serving server', () => {
+  it('has no source that names the address of the serving server or builds its client', () => {
+    const dir = fileURLToPath(new URL('..', import.meta.url));
+    const files = readdirSync(dir, { recursive: true }).map(String).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'));
+    expect(files.length).toBeGreaterThan(20);
+    for (const file of files) expect(readFileSync(join(dir, file), 'utf8'), file).not.toMatch(/CHRONOS_URL|makeHttpEngine|ForecastEngine/);
+  });
+});

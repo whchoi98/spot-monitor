@@ -24,7 +24,7 @@ const cell = (n: number): EvalCell => ({ n, ape: n * 4, apePrev: n * 5, apeAvg7:
 describe('buildSummary', () => {
   it('gives the price forecast of every AZ by name, with the AZ ids of the snapshot and the lowest 24-hour median', () => {
     const s = buildSummary(base);
-    expect(s).toMatchObject({ type: T, region: R, model: 'chronos-3-base@test', generatedAt: G, explanation: null, scoreMissing: null });
+    expect(s).toMatchObject({ type: T, region: R, model: 'chronos-3-base@test', explanation: null, scoreMissing: null });
     expect(s.price?.azs.map((a) => [a.az, a.azId, a.last, a.historyDays])).toEqual([
       ['us-east-1a', 'use1-a', 0.5, 30], ['us-east-1b', 'use1-b', 0.4, 30], ['us-east-1c', 'use1-c', 0.3, 30],
     ]);
@@ -36,6 +36,13 @@ describe('buildSummary', () => {
   it('counts the target times of a value carried over from its own forecast time', () => {
     const c = buildSummary(base).price!.azs[2]!;
     expect(c.horizons.map((h) => h.targetAt)).toEqual([G - 7200 + 86_400, G - 7200 + 604_800]);
+  });
+  it('says when the oldest price forecast of the type was made, and when the object was made for a type without one', () => {
+    expect(buildSummary(base).generatedAt).toBe(G - 7200);
+    const carried = forecast({ prices: { [T]: { 'us-east-1a': series(0.5, G - 3600), 'us-east-1b': series(0.4, G - 3600) } } });
+    expect(buildSummary({ ...base, forecast: carried }).generatedAt).toBe(G - 3600);
+    expect(buildSummary({ ...base, forecast: forecast({ prices: { [T]: { 'us-east-1a': series(0.5) } } }) }).generatedAt).toBe(G);
+    expect(buildSummary({ ...base, forecast: forecast({ prices: {} }) }).generatedAt).toBe(G);
   });
   it('lists an AZ that has a price and no forecast with the reason, and leaves out one without a price', () => {
     expect(buildSummary(base).price?.skipped).toEqual([{ az: 'us-east-1d', reason: 'short' }]);

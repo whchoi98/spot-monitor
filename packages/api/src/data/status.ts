@@ -1,10 +1,11 @@
-import { SCORE_BASE_INTERVAL_SEC, scoreConfigIdFor } from '@spot-monitor/shared';
-import type { CollectStatus, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
+import { REGIONS, SCORE_BASE_INTERVAL_SEC, scoreConfigIdFor } from '@spot-monitor/shared';
+import type { CollectStatus, ForecastUsage, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
 import { PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, SK_ROLLOUT_FIRST_SCHEME, scoreConfigSk } from '@spot-monitor/store';
 import type { TableStore } from '@spot-monitor/store';
+import type { ObjectCache } from './objectCache.js';
 
 /** Seconds between two runs of each schedule. The scores schedule follows its rollout item; backfill has none. */
-const EXPECTED_INTERVAL_SEC: Record<string, number> = { prices: 600, advisor: 21600, catalog: 86400, models: 86400 };
+const EXPECTED_INTERVAL_SEC: Record<string, number> = { prices: 600, advisor: 21600, catalog: 86400, models: 86400, forecast: 3600 };
 
 const currentKeys = new WeakMap<InstanceCatalog, Set<string>>();
 
@@ -70,4 +71,11 @@ export async function loadStatus(table: TableStore, catalog: InstanceCatalog | n
       gpuAllActiveAt: rollout?.gpuAllActiveAt ?? null,
     },
   };
+}
+
+/** The explanations made today, and when the forecast of each region was made: null for a region without a forecast object. */
+export async function forecastStatus(cache: ObjectCache, usage: () => Promise<ForecastUsage>): Promise<NonNullable<StatusResponse['forecast']>> {
+  const generatedAt: Record<string, number | null> = {};
+  for (const region of REGIONS) generatedAt[region.code] = cache.forecast(region.code)?.generatedAt ?? null;
+  return { ...(await usage()), generatedAt };
 }

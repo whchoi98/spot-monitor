@@ -1,10 +1,13 @@
 import fastifyCookie from '@fastify/cookie';
+import { createLimits, fixedExplainer, makeBedrockExplainer } from '@spot-monitor/forecast';
+import type { Explainer } from '@spot-monitor/forecast';
 import type { ObjectStore, TableStore } from '@spot-monitor/store';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { createAuth, createIdTokenVerifier } from './auth.js';
 import type { SessionUser } from './auth.js';
 import type { Config } from './config.js';
+import { createForecastData } from './data/forecast.js';
 import { ObjectCache, cacheKeys } from './data/objectCache.js';
 import { createPresence } from './data/presence.js';
 import { createVisitorPass } from './data/visitorPass.js';
@@ -14,6 +17,7 @@ import { registerSession, requireUser } from './plugins/session.js';
 import { registerStatic } from './plugins/static.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCatalog } from './routes/catalog.js';
+import { registerForecast } from './routes/forecast.js';
 import { registerHealth } from './routes/health.js';
 import { registerMe } from './routes/me.js';
 import { registerPresence } from './routes/presence.js';
@@ -34,6 +38,11 @@ export interface AppDeps {
   logger?: boolean | { write(line: string): void };
   /** snapshots and catalog in memory; without one the app creates its own and refreshes it every minute */
   cache?: ObjectCache;
+  /**
+   * What writes the explanation of a forecast. Without one it is the model on Amazon Bedrock, or
+   * the fixed sentences when the server reads its data from a folder (a local run, the screen tests).
+   */
+  explainer?: Explainer;
 }
 
 // The callback address carries the authorization code, so the query of a login path is not logged.
@@ -45,6 +54,12 @@ const loggerOptions = {
     },
   },
 };
+
+/** Builds the explainer at its first call, so a server that is never asked for an explanation builds no client. */
+function lazyExplainer(make: () => Explainer): Explainer {
+  let made: Explainer | null = null;
+  return { explain: (input) => (made ??= make()).explain(input) };
+}
 
 /** The window the requests of one address to /api are counted in. The number comes from the configuration. */
 const API_WINDOW_SEC = 60;
@@ -96,6 +111,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     cache = owned;
   }
   const data = { cache, table: deps.table, now: deps.now };
+  const forecast = createForecastData(data);
+  const explainer =
+    deps.explainer ??
+    (config.dataDir !== null ? fixedExplainer() : lazyExplainer(() => makeBedrockExplainer({ region: config.region, effort: config.forecast.effort })));
 
   registerHealth(app);
   const open = config.access === 'public';
@@ -110,9 +129,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerSnapshot(api, data);
       registerCatalog(api, data);
       registerSeries(api, data);
-      registerStatus(api, { ...data, open });
+      const forecastLimits = createLimits({ table: deps.table, now: deps.now, perDay: config.forecast.perDay, perVisitorHour: config.forecast.perVisitorHour });
+      registerStatus(api, { ...data, open, forecastUsage: () => forecastLimits.usage() });
       const pass = createVisitorPass({ key: deps.cookieKey, now: deps.now });
       registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }), pass });
+      registerForecast(api, { ...data, forecast, limits: forecastLimits, explainer, pass, cacheSec: config.forecast.cacheSec });
     },
     { prefix: '/api' },
   );

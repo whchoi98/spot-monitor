@@ -1,4 +1,6 @@
 import { fileURLToPath } from 'node:url';
+import { effortOf } from '@spot-monitor/forecast';
+import type { Effort } from '@spot-monitor/forecast';
 import { HOME_REGION } from '@spot-monitor/shared';
 
 export interface Config {
@@ -21,6 +23,11 @@ export interface Config {
   apiRequestsPerMinute: number;
   /** 'info' logs every request; 'warn' logs refusals and failures only */
   logLevel: 'info' | 'warn';
+  /**
+   * The explanations of the forecasts: how many may be made a UTC day for everyone and an hour for
+   * one visitor, how long one is returned as it is, and the effort the model is asked with.
+   */
+  forecast: { perDay: number; perVisitorHour: number; cacheSec: number; effort: Effort };
 }
 
 export class ConfigError extends Error {
@@ -89,6 +96,26 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const publicBaseUrl = (open ? (get('PUBLIC_BASE_URL') ?? `http://localhost:${port}`) : required('PUBLIC_BASE_URL', 'the address the browser uses')).replace(/\/+$/, '');
   if (!/^https?:\/\/[^/]+$/.test(publicBaseUrl)) throw new ConfigError('PUBLIC_BASE_URL must be an http or https origin without a path');
 
+  const whole = (name: string, fallback: number, min: number, max: number): number => {
+    const raw = get(name) ?? String(fallback);
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw) || value < min || value > max) throw new ConfigError(`${name} must be a whole number between ${min} and ${max}`);
+    return value;
+  };
+  let effort: Effort;
+  try {
+    effort = effortOf(get('FORECAST_EFFORT') ?? undefined);
+  } catch (err) {
+    throw new ConfigError(err instanceof Error ? err.message : String(err));
+  }
+  // 0 turns the explanations off: every request is refused by the limit and no model is called
+  const forecast = {
+    perDay: whole('FORECAST_PER_DAY', 300, 0, 100_000),
+    perVisitorHour: whole('FORECAST_PER_VISITOR_HOUR', 10, 0, 1000),
+    cacheSec: whole('FORECAST_CACHE_HOURS', 12, 1, 720) * 3600,
+    effort,
+  };
+
   return {
     port,
     region: get('AWS_REGION') ?? HOME_REGION,
@@ -103,5 +130,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     access: accessRaw,
     apiRequestsPerMinute,
     logLevel,
+    forecast,
   };
 }

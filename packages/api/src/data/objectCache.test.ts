@@ -1,8 +1,9 @@
-import type { InstanceCatalog } from '@spot-monitor/shared';
-import { INSTANCE_CATALOG_KEY, MemoryObjectStore, writeJsonGz } from '@spot-monitor/store';
+import { REGIONS } from '@spot-monitor/shared';
+import type { AccuracyFile, InstanceCatalog, RegionForecast, RegionSnapshot } from '@spot-monitor/shared';
+import { FORECAST_ACCURACY_KEY, INSTANCE_CATALOG_KEY, MemoryObjectStore, forecastLatestKey, snapshotKey, writeJsonGz } from '@spot-monitor/store';
 import type { ObjectResult, ObjectStore } from '@spot-monitor/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ObjectCache } from './objectCache.js';
+import { ObjectCache, cacheKeys } from './objectCache.js';
 
 const KEY = 'snapshots/ap-northeast-2.json.gz';
 const catalog: InstanceCatalog = { builtAt: 5, specs: {}, regions: {} };
@@ -127,5 +128,55 @@ describe('ObjectCache', () => {
     release();
     await Promise.all([first, second]);
     expect(gets).toBe(1);
+  });
+});
+
+describe('the forecast objects in the cache', () => {
+  const R = 'ap-northeast-2';
+  const forecast = (generatedAt: number): RegionForecast => ({ region: R, generatedAt, model: 'chronos-3-base@test', prices: {}, scores: {}, skipped: {} });
+  const accuracy: AccuracyFile = { builtAt: 7, price: { own: {}, gpu: {}, general: {} }, score: { own: {}, all: {} }, advice: {} };
+  const snapshot = { region: R, builtAt: 9, types: [] } as unknown as RegionSnapshot;
+  function setupAll() {
+    const store = new MemoryObjectStore();
+    const errors: string[] = [];
+    return { store, errors, cache: new ObjectCache(store, cacheKeys(), () => 1000, (key) => void errors.push(key)) };
+  }
+
+  it('lists the forecast object of every Region and the error sums among the keys it keeps', () => {
+    for (const r of REGIONS) expect(cacheKeys()).toContain(forecastLatestKey(r.code));
+    expect(cacheKeys()).toContain(FORECAST_ACCURACY_KEY);
+  });
+  it('has no forecast, error sums or snapshot before the store has them', async () => {
+    const { cache } = setupAll();
+    await cache.refresh();
+    expect([cache.forecast(R), cache.accuracy(), cache.snapshot(R), cache.forecast('zz')]).toEqual([null, null, null, null]);
+  });
+  it('parses the forecast of a Region, the error sums and a snapshot once per version', async () => {
+    const { cache, store } = setupAll();
+    await writeJsonGz(store, forecastLatestKey(R), forecast(5));
+    await writeJsonGz(store, FORECAST_ACCURACY_KEY, accuracy);
+    await writeJsonGz(store, snapshotKey(R), snapshot);
+    await cache.refresh();
+    const first = cache.forecast(R);
+    expect(first).toEqual(forecast(5));
+    expect(cache.forecast(R)).toBe(first);
+    expect(cache.accuracy()).toEqual(accuracy);
+    expect(cache.accuracy()).toBe(cache.accuracy());
+    expect(cache.snapshot(R)).toEqual(snapshot);
+    expect(cache.snapshot(R)).toBe(cache.snapshot(R));
+    expect(cache.forecast('us-east-1')).toBeNull();
+    await writeJsonGz(store, forecastLatestKey(R), forecast(6));
+    await cache.refresh();
+    expect(cache.forecast(R)).toEqual(forecast(6));
+  });
+  it('keeps the last version it could read when a newer one is not JSON, and reports the key', async () => {
+    const { cache, store, errors } = setupAll();
+    await writeJsonGz(store, forecastLatestKey(R), forecast(5));
+    await cache.refresh();
+    expect(cache.forecast(R)?.generatedAt).toBe(5);
+    await store.put(forecastLatestKey(R), Buffer.from('not gzip'), { contentType: 'application/json' });
+    await cache.refresh();
+    expect(cache.forecast(R)?.generatedAt).toBe(5);
+    expect(errors).toContain(forecastLatestKey(R));
   });
 });

@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { REGIONS } from '@spot-monitor/shared';
-import type { InstanceCatalog } from '@spot-monitor/shared';
-import { INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, snapshotKey } from '@spot-monitor/store';
+import type { AccuracyFile, InstanceCatalog, RegionForecast, RegionSnapshot } from '@spot-monitor/shared';
+import { FORECAST_ACCURACY_KEY, INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, forecastLatestKey, snapshotKey } from '@spot-monitor/store';
 import type { ObjectStore } from '@spot-monitor/store';
 
 export interface CachedObject {
@@ -14,7 +14,11 @@ export interface CachedObject {
 }
 
 /** The objects the API serves: the snapshot of each region and the instance catalog. */
-export const cacheKeys = (): string[] => [...REGIONS.map((r) => snapshotKey(r.code)), INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY];
+export const cacheKeys = (): string[] => [
+  ...REGIONS.map((r) => snapshotKey(r.code)), INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY,
+  // the forecast of each region and the error sums of the forecasts
+  ...REGIONS.map((r) => forecastLatestKey(r.code)), FORECAST_ACCURACY_KEY,
+];
 
 /**
  * Keeps the newest version of a few objects in memory. A refresh asks the store with the ETag it
@@ -27,6 +31,7 @@ export class ObjectCache {
   private running: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private parsedCatalog: { etag: string; value: InstanceCatalog } | null = null;
+  private readonly parsed = new Map<string, { etag: string; value: unknown }>();
 
   constructor(
     private readonly store: ObjectStore,
@@ -93,5 +98,36 @@ export class ObjectCache {
       }
     }
     return this.parsedCatalog?.value ?? null;
+  }
+
+  /** An object as JSON, parsed once per version. A version that cannot be read leaves the last one that could. */
+  private json<T>(key: string): T | null {
+    const cached = this.objects.get(key);
+    if (!cached) return null;
+    const had = this.parsed.get(key);
+    if (had?.etag === cached.etag) return had.value as T;
+    try {
+      const value = JSON.parse(gunzipSync(cached.body).toString('utf8')) as T;
+      this.parsed.set(key, { etag: cached.etag, value });
+      return value;
+    } catch (err) {
+      this.onError?.(key, err);
+      return had ? (had.value as T) : null;
+    }
+  }
+
+  /** The forecast object of a region; null before the first forecast run wrote one. */
+  forecast(region: string): RegionForecast | null {
+    return this.json<RegionForecast>(forecastLatestKey(region));
+  }
+
+  /** The error sums of the forecasts; null before the first evaluation. */
+  accuracy(): AccuracyFile | null {
+    return this.json<AccuracyFile>(FORECAST_ACCURACY_KEY);
+  }
+
+  /** The snapshot of a region, parsed when something asks for it. */
+  snapshot(region: string): RegionSnapshot | null {
+    return this.json<RegionSnapshot>(snapshotKey(region));
   }
 }

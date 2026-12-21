@@ -1,4 +1,5 @@
 // Response bodies of the HTTP API, shared by the API and the web app.
+import type { ForecastSummary } from './forecast.js';
 import type { SeriesPoint } from './types.js';
 
 export interface JobStatus {
@@ -26,6 +27,8 @@ export interface StatusResponse {
   now: number;
   jobs: JobStatus[];
   scores: ScoreRolloutStatus;
+  /** the explanations made today, and when the forecast of each region was made (null without one) */
+  forecast?: ForecastUsage & { generatedAt: Record<string, number | null> };
 }
 
 /** GET and POST /api/presence: how many browsers are on the site now and how many have ever been. */
@@ -52,3 +55,36 @@ export interface SeriesEntry {
 export type SeriesResponse =
   | { kind: 'price'; region: string; type: string; days: number; series: SeriesEntry[] }
   | { kind: 'score'; region: string; config: string; days: number; series: SeriesEntry[] };
+
+/** How many explanations of forecasts were made on a UTC day, and how many may be. */
+export interface ForecastUsage {
+  /** YYYY-MM-DD in UTC */
+  day: string;
+  used: number;
+  limit: number;
+}
+
+/** GET /api/forecast: the forecast of one type in one region. */
+export interface ForecastResponse {
+  /** null for a pair without a price and a score forecast */
+  forecast: ForecastSummary | null;
+  usage: ForecastUsage;
+  /**
+   * The average placement score by weekday and hour in UTC (cell 0 is Monday 00:00 to 01:00) of
+   * the configuration the type belongs to. `cells` is null under 14 days of history; the whole is
+   * null without a forecast or a configuration.
+   */
+  profile: { days: number; cells: Array<number | null> | null } | null;
+}
+
+/** POST /api/forecast/explain: the forecast with the explanation that was made or was already there. */
+export interface ExplainResponse {
+  forecast: ForecastSummary | null;
+  /** a new explanation was written by this request */
+  made: boolean;
+  /** why none was written; null when one was, or when the stored one is young enough */
+  refused: 'limit-day' | 'limit-visitor' | 'failed' | 'no-forecast' | null;
+  usage: ForecastUsage;
+  /** how many more this browser may ask for in this hour */
+  visitorLeft: number;
+}

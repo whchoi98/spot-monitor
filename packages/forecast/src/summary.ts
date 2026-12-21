@@ -1,6 +1,6 @@
 import { ACCURACY_MIN_SAMPLES, FORECAST_HORIZONS, accuracyOf, configKey, lowestAz, pairKey, priceSeriesId, scoreSeriesId, toSeriesForecast } from '@spot-monitor/shared';
 import type {
-  AccuracyFile, AzForecast, EvalCell, ForecastAccuracy, ForecastExplanation, ForecastSummary, Horizon, RegionForecast, ScoreConfigInfo, TypeStatus,
+  AccuracyFile, AzForecast, AzStatus, EvalCell, ForecastAccuracy, ForecastExplanation, ForecastSummary, Horizon, RegionForecast, ScoreConfigInfo,
 } from '@spot-monitor/shared';
 
 type Cells = Partial<Record<Horizon, EvalCell>>;
@@ -21,13 +21,14 @@ function accuracyRows(own: Cells | undefined, group: Cells | undefined): Forecas
  * The forecast of one type in one Region as the screen, the chatbot and the explanation get it,
  * from the forecast object of the Region. `status` is the type in the snapshot of the Region: it
  * gives the AZ ids and the score configuration. A value carried over from an earlier run keeps
- * its own forecast time.
+ * its own forecast time, and `generatedAt` is the oldest forecast time among the prices of the
+ * type: what an explanation is based on and what the screen calls old.
  */
 export function buildSummary(o: {
   type: string;
   region: string;
   forecast: RegionForecast;
-  status: Pick<TypeStatus, 'scoreConfigId' | 'azs'> | null;
+  status: { scoreConfigId: string | null; azs: Array<Pick<AzStatus, 'az' | 'azId'>> } | null;
   scoreConfigs: Record<string, Pick<ScoreConfigInfo, 'kind'>>;
   accuracy: AccuracyFile | null;
   /** which group the price errors of the type belong to */
@@ -62,7 +63,7 @@ export function buildSummary(o: {
     type,
     region,
     model: forecast.model,
-    generatedAt: forecast.generatedAt,
+    generatedAt: Math.min(forecast.generatedAt, ...Object.values(stored).map((s) => s.at ?? forecast.generatedAt)),
     price: azs.length > 0 || skipped.length > 0 ? { azs, lowestAz: lowestAz(azs), skipped } : null,
     score,
     scoreMissing,

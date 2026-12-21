@@ -34,7 +34,7 @@ const snapshot: RegionSnapshot = {
 };
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
-  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: true, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', ...over,
+  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: true, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, ...over,
 });
 
 async function setup(o: { snapshot?: boolean; catalog?: boolean; use?: InstanceCatalog; store?: (inner: MemoryObjectStore) => ObjectStore; config?: Partial<Config>; log?: (line: string) => void } = {}) {

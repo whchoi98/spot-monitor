@@ -12,6 +12,7 @@ const config: Config = {
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: 'x.auth.ap-northeast-2.amazoncognito.com', clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
   cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir: '/nonexistent', devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info',
+  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' },
 };
 
 describe('signCookie and verifyCookie', () => {
