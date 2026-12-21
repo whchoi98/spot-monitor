@@ -169,3 +169,64 @@ describe('/api/presence', () => {
     expect(res.json()).toEqual({ error: 'presence-unavailable' });
   });
 });
+
+describe('POST /api/presence/pass', () => {
+  const PASS = '/api/presence/pass';
+  const ask = (app: FastifyInstance, cookie: string | null, headers: Record<string, string> = OWN) =>
+    app.inject({ method: 'POST', url: PASS, headers, ...(cookie === null ? {} : { cookies: { sm_visitor: cookie } }) });
+
+  it('hands a browser that holds the visitor cookie a pass for ten minutes, and sets no cookie', async () => {
+    const { app } = await setup();
+    const { cookie } = await arrive(app);
+    const res = await ask(app, cookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(res.headers['cache-control']).toBe('no-store');
+    const body = res.json<{ pass: string; exp: number }>();
+    expect(Object.keys(body).sort()).toEqual(['exp', 'pass']);
+    expect(body.exp).toBe(NOW + 600);
+    expect(body.pass).toMatch(/^p1\.\d+\.[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/);
+    // the pass names the hash the table stores, never the id inside the cookie
+    expect(body.pass).not.toContain(cookie.split('.')[2]);
+  });
+  it('names the same visitor as the count does', async () => {
+    const { app, table } = await setup();
+    const { cookie } = await arrive(app);
+    await beat(app, cookie);
+    const seen = await table.queryItems(PK_VISITOR_SEEN);
+    expect((await ask(app, cookie)).json<{ pass: string }>().pass.split('.')[2]).toBe(seen[0]?.sk);
+  });
+  it('refuses a browser without a visitor cookie, or with a forged or cut one', async () => {
+    const { app } = await setup();
+    const { cookie } = await arrive(app);
+    const [version, issued, id, mac] = cookie.split('.');
+    for (const value of [null, `${version}.${issued}.${'0'.repeat(32)}.${mac}`, `${version}.${issued}.${id}`, 'x']) {
+      const res = await ask(app, value);
+      expect(res.statusCode, String(value)).toBe(401);
+      expect(res.json()).toEqual({ error: 'visitor' });
+      expect(res.headers['set-cookie']).toBeUndefined();
+    }
+  });
+  it('refuses a request from another site before it looks at the cookie', async () => {
+    const { app } = await setup();
+    const { cookie } = await arrive(app);
+    expect((await ask(app, cookie, {})).statusCode).toBe(403);
+    expect((await ask(app, cookie, { 'sec-fetch-site': 'same-origin' })).statusCode).toBe(403);
+    expect((await ask(app, cookie, { 'x-spot-monitor': '1', 'sec-fetch-site': 'cross-site' })).statusCode).toBe(403);
+    expect((await ask(app, cookie, { 'x-spot-monitor': '1', 'sec-fetch-site': 'same-site' })).json()).toEqual({ error: 'cross-site' });
+    expect((await ask(app, null, {})).json()).toEqual({ error: 'cross-site' });
+    // a client that sends no Sec-Fetch-Site (an older browser) is told apart by the header alone
+    expect((await ask(app, cookie, { 'x-spot-monitor': '1' })).statusCode).toBe(200);
+  });
+  it('writes nothing to the table', async () => {
+    const { app, table } = await setup();
+    const { cookie } = await arrive(app);
+    const writes = [vi.spyOn(table, 'putItem'), vi.spyOn(table, 'putItemIfAbsent'), vi.spyOn(table, 'addToItem')];
+    expect((await ask(app, cookie)).statusCode).toBe(200);
+    for (const write of writes) expect(write).not.toHaveBeenCalled();
+  });
+  it('has no GET', async () => {
+    const { app } = await setup();
+    expect((await app.inject({ method: 'GET', url: PASS })).statusCode).toBe(404);
+  });
+});

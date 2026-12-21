@@ -7,6 +7,7 @@ import type { SessionUser } from './auth.js';
 import type { Config } from './config.js';
 import { ObjectCache, cacheKeys } from './data/objectCache.js';
 import { createPresence } from './data/presence.js';
+import { createVisitorPass } from './data/visitorPass.js';
 import { registerHeaders } from './plugins/headers.js';
 import { registerRateLimit } from './plugins/rateLimit.js';
 import { registerSession, requireUser } from './plugins/session.js';
@@ -110,7 +111,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerCatalog(api, data);
       registerSeries(api, data);
       registerStatus(api, { ...data, open });
-      registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }) });
+      const pass = createVisitorPass({ key: deps.cookieKey, now: deps.now });
+      registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }), pass });
     },
     { prefix: '/api' },
   );
