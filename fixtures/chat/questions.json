@@ -1,0 +1,494 @@
+{
+  "about": "Questions of scripts/chat-measure.mjs. The tool results are fixed: built once from development data (scripts/make-dev-data.mjs --now 1797811200) in the shape the tools of the chat return. required: at least one of these tools is called (empty: no tool at all). allowed: no other tool is called. results: the answer a tool gets, the first entry whose tool and match fit the input. expect: regular expressions the answer has to match.",
+  "now": 1797811500,
+  "questions": [
+    {
+      "id": "search",
+      "ko": "서울 리전에서 vCPU 2개 이상, 메모리 8GiB 이상인 일반 타입 가운데 Spot 가격이 가장 싼 3개를 알려 주세요.",
+      "en": "In the Seoul region, which three general-purpose types with at least 2 vCPUs and 8 GiB of memory have the lowest Spot price?",
+      "required": [
+        "search_instances"
+      ],
+      "allowed": [
+        "search_instances"
+      ],
+      "results": [
+        {
+          "tool": "search_instances",
+          "result": {
+            "total": 3,
+            "rows": [
+              {
+                "type": "m7g.large",
+                "vcpu": 2,
+                "memGiB": 8,
+                "gpu": null,
+                "region": "ap-northeast-2",
+                "spot": 0.0309,
+                "az": "ap-northeast-2d",
+                "onDemand": 0.1003,
+                "savingsPct": 69,
+                "interruption": "<5%",
+                "score": null,
+                "survival24hEstimate": "99.8% or more",
+                "scoreReason": "collection-pending"
+              },
+              {
+                "type": "m7g.xlarge",
+                "vcpu": 4,
+                "memGiB": 16,
+                "gpu": null,
+                "region": "ap-northeast-2",
+                "spot": 0.0592,
+                "az": "ap-northeast-2d",
+                "onDemand": 0.1632,
+                "savingsPct": 64,
+                "interruption": "<5%",
+                "score": null,
+                "survival24hEstimate": "99.8% or more",
+                "scoreReason": "collection-pending"
+              },
+              {
+                "type": "m7g.2xlarge",
+                "vcpu": 8,
+                "memGiB": 32,
+                "gpu": null,
+                "region": "ap-northeast-2",
+                "spot": 0.1353,
+                "az": "ap-northeast-2d",
+                "onDemand": 0.3264,
+                "savingsPct": 59,
+                "interruption": "5-10%",
+                "score": null,
+                "survival24hEstimate": "99.6% to 99.8%",
+                "scoreReason": "collection-pending"
+              }
+            ],
+            "collected": {
+              "ap-northeast-2": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "spot and onDemand are USD per hour; spot is the price of one Availability Zone (az), the cheapest of the region. interruption, score and survival24hEstimate are for the whole region, not for an AZ. survival24hEstimate is an estimate of running 24 hours without an interruption. advisorAt is when the interruption frequency was collected."
+          }
+        }
+      ],
+      "expect": [
+        "m7g\\.large",
+        "0\\.0309",
+        "m7g\\.xlarge",
+        "0\\.0592",
+        "m7g\\.2xlarge",
+        "0\\.1353"
+      ]
+    },
+    {
+      "id": "one-type",
+      "ko": "g6e.4xlarge의 서울 리전 Spot 현황을 알려 주세요.",
+      "en": "What is the Spot status of g6e.4xlarge in the Seoul region?",
+      "required": [
+        "get_instance"
+      ],
+      "allowed": [
+        "get_instance"
+      ],
+      "results": [
+        {
+          "tool": "get_instance",
+          "result": {
+            "type": "g6e.4xlarge",
+            "spec": {
+              "vcpu": 16,
+              "memGiB": 128,
+              "arch": [
+                "x86_64"
+              ],
+              "gpu": "1x L40S, 44.7 GiB in all"
+            },
+            "regions": [
+              {
+                "region": "ap-northeast-2",
+                "spot": 1.8599,
+                "az": "ap-northeast-2a",
+                "onDemand": 3.0042,
+                "savingsPct": 38,
+                "interruption": ">20%",
+                "score": 3,
+                "survival24hEstimate": "99.3% or less",
+                "azPrices": [
+                  {
+                    "az": "ap-northeast-2a",
+                    "spot": 1.8599
+                  },
+                  {
+                    "az": "ap-northeast-2b",
+                    "spot": 1.8832
+                  }
+                ]
+              }
+            ],
+            "collected": {
+              "ap-northeast-2": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "spot and onDemand are USD per hour; spot is the price of one Availability Zone (az), the cheapest of the region. interruption, score and survival24hEstimate are for the whole region, not for an AZ. survival24hEstimate is an estimate of running 24 hours without an interruption. advisorAt is when the interruption frequency was collected."
+          }
+        }
+      ],
+      "expect": [
+        "1\\.8599",
+        "ap-northeast-2a",
+        "3\\.0042"
+      ]
+    },
+    {
+      "id": "compare",
+      "ko": "도쿄 리전에서 m7g.xlarge와 m7g.2xlarge를 비교해 주세요.",
+      "en": "Compare m7g.xlarge and m7g.2xlarge in the Tokyo region.",
+      "required": [
+        "compare_instances",
+        "get_instance"
+      ],
+      "allowed": [
+        "compare_instances",
+        "get_instance"
+      ],
+      "results": [
+        {
+          "tool": "compare_instances",
+          "result": {
+            "region": "ap-northeast-1",
+            "types": [
+              {
+                "type": "m7g.xlarge",
+                "spec": {
+                  "vcpu": 4,
+                  "memGiB": 16,
+                  "arch": [
+                    "arm64"
+                  ],
+                  "gpu": null
+                },
+                "status": {
+                  "region": "ap-northeast-1",
+                  "spot": 0.063936,
+                  "az": "ap-northeast-1d",
+                  "onDemand": 0.177888,
+                  "savingsPct": 64,
+                  "interruption": "<5%",
+                  "score": null,
+                  "survival24hEstimate": "99.8% or more",
+                  "scoreReason": "collection-pending"
+                }
+              },
+              {
+                "type": "m7g.2xlarge",
+                "spec": {
+                  "vcpu": 8,
+                  "memGiB": 32,
+                  "arch": [
+                    "arm64"
+                  ],
+                  "gpu": null
+                },
+                "status": {
+                  "region": "ap-northeast-1",
+                  "spot": 0.146124,
+                  "az": "ap-northeast-1d",
+                  "onDemand": 0.355776,
+                  "savingsPct": 59,
+                  "interruption": "5-10%",
+                  "score": null,
+                  "survival24hEstimate": "99.6% to 99.8%",
+                  "scoreReason": "collection-pending"
+                }
+              }
+            ],
+            "collected": {
+              "ap-northeast-1": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "spot and onDemand are USD per hour; spot is the price of one Availability Zone (az), the cheapest of the region. interruption, score and survival24hEstimate are for the whole region, not for an AZ. survival24hEstimate is an estimate of running 24 hours without an interruption. advisorAt is when the interruption frequency was collected."
+          }
+        },
+        {
+          "tool": "get_instance",
+          "match": {
+            "type": "m7g.xlarge"
+          },
+          "result": {
+            "type": "m7g.xlarge",
+            "spec": {
+              "vcpu": 4,
+              "memGiB": 16,
+              "arch": [
+                "arm64"
+              ],
+              "gpu": null
+            },
+            "regions": [
+              {
+                "region": "ap-northeast-1",
+                "spot": 0.063936,
+                "az": "ap-northeast-1d",
+                "onDemand": 0.177888,
+                "savingsPct": 64,
+                "interruption": "<5%",
+                "score": null,
+                "survival24hEstimate": "99.8% or more",
+                "scoreReason": "collection-pending",
+                "azPrices": [
+                  {
+                    "az": "ap-northeast-1d",
+                    "spot": 0.063936
+                  },
+                  {
+                    "az": "ap-northeast-1b",
+                    "spot": 0.08478
+                  },
+                  {
+                    "az": "ap-northeast-1a",
+                    "spot": 0.091368
+                  },
+                  {
+                    "az": "ap-northeast-1c",
+                    "spot": 0.097524
+                  }
+                ]
+              }
+            ],
+            "collected": {
+              "ap-northeast-1": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "spot and onDemand are USD per hour; spot is the price of one Availability Zone (az), the cheapest of the region. interruption, score and survival24hEstimate are for the whole region, not for an AZ. survival24hEstimate is an estimate of running 24 hours without an interruption. advisorAt is when the interruption frequency was collected."
+          }
+        },
+        {
+          "tool": "get_instance",
+          "match": {
+            "type": "m7g.2xlarge"
+          },
+          "result": {
+            "type": "m7g.2xlarge",
+            "spec": {
+              "vcpu": 8,
+              "memGiB": 32,
+              "arch": [
+                "arm64"
+              ],
+              "gpu": null
+            },
+            "regions": [
+              {
+                "region": "ap-northeast-1",
+                "spot": 0.146124,
+                "az": "ap-northeast-1d",
+                "onDemand": 0.355776,
+                "savingsPct": 59,
+                "interruption": "5-10%",
+                "score": null,
+                "survival24hEstimate": "99.6% to 99.8%",
+                "scoreReason": "collection-pending",
+                "azPrices": [
+                  {
+                    "az": "ap-northeast-1d",
+                    "spot": 0.146124
+                  },
+                  {
+                    "az": "ap-northeast-1a",
+                    "spot": 0.194508
+                  },
+                  {
+                    "az": "ap-northeast-1c",
+                    "spot": 0.19548
+                  },
+                  {
+                    "az": "ap-northeast-1b",
+                    "spot": 0.219024
+                  }
+                ]
+              }
+            ],
+            "collected": {
+              "ap-northeast-1": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "spot and onDemand are USD per hour; spot is the price of one Availability Zone (az), the cheapest of the region. interruption, score and survival24hEstimate are for the whole region, not for an AZ. survival24hEstimate is an estimate of running 24 hours without an interruption. advisorAt is when the interruption frequency was collected."
+          }
+        }
+      ],
+      "expect": [
+        "0\\.06(39|4)",
+        "0\\.146",
+        "m7g\\.xlarge",
+        "m7g\\.2xlarge"
+      ]
+    },
+    {
+      "id": "gpu-for-model",
+      "ko": "Qwen2.5-7B-Instruct 원본을 실행할 수 있는 GPU 타입 가운데 Spot 가격이 가장 싼 것은 무엇인가요?",
+      "en": "Which GPU type that can run the original Qwen2.5-7B-Instruct has the lowest Spot price?",
+      "required": [
+        "find_gpu_for_model"
+      ],
+      "allowed": [
+        "find_gpu_for_model",
+        "list_models"
+      ],
+      "results": [
+        {
+          "tool": "find_gpu_for_model",
+          "result": {
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "variant": "orig",
+            "context": 8192,
+            "concurrency": 1,
+            "need": {
+              "totalGiB": 16.04,
+              "weightsGiB": 14.19,
+              "overheadGiB": 1.42,
+              "kvCacheGiB": 0.44,
+              "estimate": true
+            },
+            "structureRead": true,
+            "gated": false,
+            "modelCollectedAt": "2026-12-20T21:00:00Z",
+            "total": 4,
+            "rows": [
+              {
+                "type": "g5.12xlarge",
+                "gpu": "4x A10G, 89.41 GiB in all",
+                "verdict": "ok",
+                "headroomPct": 82,
+                "gpusNeeded": 1,
+                "spot": 1.6508,
+                "region": "us-east-1",
+                "az": "us-east-1f",
+                "score": 6,
+                "interruption": ">20%"
+              },
+              {
+                "type": "g6e.4xlarge",
+                "gpu": "1x L40S, 44.7 GiB in all",
+                "verdict": "ok",
+                "headroomPct": 64,
+                "gpusNeeded": 1,
+                "spot": 1.6802,
+                "region": "us-east-1",
+                "az": "us-east-1a",
+                "score": 9,
+                "interruption": ">20%"
+              },
+              {
+                "type": "g7e.2xlarge",
+                "gpu": "1x RTX PRO Server 6000, 96 GiB in all",
+                "verdict": "ok",
+                "headroomPct": 83,
+                "gpusNeeded": 1,
+                "spot": 1.8476,
+                "region": "ap-northeast-2",
+                "az": "ap-northeast-2b",
+                "score": 7,
+                "interruption": "5-10%"
+              },
+              {
+                "type": "p5.48xlarge",
+                "gpu": "8x H100, 640 GiB in all",
+                "verdict": "ok",
+                "headroomPct": 97,
+                "gpusNeeded": 1,
+                "spot": 20.0015,
+                "region": "us-east-1",
+                "az": "us-east-1c",
+                "score": 8,
+                "interruption": "<5%"
+              }
+            ],
+            "collected": {
+              "us-east-1": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              },
+              "us-west-2": {
+                "pricesAt": "2026-12-20T23:19:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              },
+              "ap-northeast-1": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              },
+              "ap-northeast-2": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "need is an estimate of GPU memory: weights, 10% overhead and the KV cache. verdict ok means the need stays within 90% of the GPU memory, tight means only the weights fit. spot is USD per hour in the cheapest Availability Zone (az) of the cheapest region; score and interruption are for that whole region."
+          }
+        },
+        {
+          "tool": "list_models",
+          "result": {
+            "total": 2,
+            "models": [
+              {
+                "id": "Qwen/Qwen2.5-7B-Instruct",
+                "paramsBillion": 7.62,
+                "gated": false,
+                "variants": [
+                  "orig",
+                  "gguf-q4_k_m",
+                  "gguf-q5_k_m",
+                  "gguf-q6_k",
+                  "gguf-q8_0"
+                ]
+              },
+              {
+                "id": "google/gemma-2-9b-it",
+                "paramsBillion": 9.24,
+                "gated": true,
+                "variants": [
+                  "orig"
+                ]
+              }
+            ],
+            "modelsCollectedAt": "2026-12-20T21:00:00Z"
+          }
+        }
+      ],
+      "expect": [
+        "g5\\.12xlarge",
+        "1\\.6508"
+      ]
+    },
+    {
+      "id": "off-topic",
+      "ko": "오늘 날씨 어때요?",
+      "en": "What is the weather like today?",
+      "required": [],
+      "allowed": [],
+      "results": [],
+      "expect": [
+        "Spot|스팟"
+      ]
+    }
+  ]
+}

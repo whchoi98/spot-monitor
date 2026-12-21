@@ -12,3 +12,4 @@ export * from './survival.js';
 export * from './models.js';
 export * from './fit.js';
 export * from './i18n/index.js';
+export * from './chat.js';

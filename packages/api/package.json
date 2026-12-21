@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.4.0",
+    "@anthropic-ai/sdk": "^1.23.0",
     "@aws-sdk/client-secrets-manager": "^3.1194.0",
     "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
