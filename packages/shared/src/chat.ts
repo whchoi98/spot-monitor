@@ -1,3 +1,5 @@
+import type { FindFilters } from './finder.js';
+
 // The chat: what the browser sends to POST /api/chat and the events the answer streams back.
 // The API and the web app read the same types and the same numbers.
 
@@ -82,7 +84,7 @@ export function parseChatRequest(raw: unknown): ChatRequest | null {
  * the GPU screen with a model, the screen of one type, the forecast of one type.
  */
 export type ChatRef =
-  | { kind: 'find'; filters: Record<string, unknown> }
+  | { kind: 'find'; filters: FindFilters }
   | { kind: 'gpu'; model: string; variant: string | null; context: number; concurrency: number; region: string }
   | { kind: 'type'; type: string; region: string | null }
   | { kind: 'forecast'; type: string; region: string };
