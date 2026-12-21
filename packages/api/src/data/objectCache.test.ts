@@ -1,5 +1,6 @@
-import type { InstanceCatalog } from '@spot-monitor/shared';
-import { INSTANCE_CATALOG_KEY, MemoryObjectStore, writeJsonGz } from '@spot-monitor/store';
+import { gzipSync } from 'node:zlib';
+import type { InstanceCatalog, ModelCatalog, RegionSnapshot } from '@spot-monitor/shared';
+import { INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryObjectStore, writeJsonGz } from '@spot-monitor/store';
 import type { ObjectResult, ObjectStore } from '@spot-monitor/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ObjectCache } from './objectCache.js';
@@ -127,5 +128,89 @@ describe('ObjectCache', () => {
     release();
     await Promise.all([first, second]);
     expect(gets).toBe(1);
+  });
+});
+
+describe('ObjectCache parsed snapshots and models', () => {
+  const REGION = 'ap-northeast-2';
+  const snapshot = (builtAt: number): RegionSnapshot => ({ region: REGION, builtAt, pricesAt: builtAt, scoresAt: null, advisorAt: null, catalogAt: builtAt, scoreConfigs: {}, types: [] });
+  const models = (builtAt: number): ModelCatalog => ({ builtAt, models: [], skipped: [] });
+  const META = { contentType: 'application/json', contentEncoding: 'gzip' as const };
+  function parsed() {
+    const inner = new MemoryObjectStore();
+    const errors: string[] = [];
+    const cache = new ObjectCache(inner, [KEY, INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY], () => 1000, (key) => void errors.push(key));
+    return { inner, cache, errors };
+  }
+
+  it('has no snapshot and no models before the store has them', async () => {
+    const { cache } = parsed();
+    await cache.refresh();
+    expect(cache.snapshot(REGION)).toBeNull();
+    expect(cache.snapshot('us-east-1')).toBeNull();
+    expect(cache.models()).toBeNull();
+  });
+  it('parses the snapshot of a region once per version', async () => {
+    const { inner, cache } = parsed();
+    await writeJsonGz(inner, KEY, snapshot(900));
+    await cache.refresh();
+    const first = cache.snapshot(REGION);
+    expect(first).toEqual(snapshot(900));
+    expect(cache.snapshot(REGION)).toBe(first);
+    await cache.refresh();
+    expect(cache.snapshot(REGION)).toBe(first);
+
+    await writeJsonGz(inner, KEY, snapshot(960));
+    await cache.refresh();
+    const second = cache.snapshot(REGION);
+    expect(second).toEqual(snapshot(960));
+    expect(second).not.toBe(first);
+    expect(cache.snapshot(REGION)).toBe(second);
+  });
+  it('is null for a snapshot that is not JSON or not a snapshot, without throwing, and reports it once', async () => {
+    const { inner, cache, errors } = parsed();
+    await inner.put(KEY, gzipSync(Buffer.from('{"region":')), META);
+    await cache.refresh();
+    expect(cache.snapshot(REGION)).toBeNull();
+    expect(cache.snapshot(REGION)).toBeNull();
+    expect(errors).toEqual([KEY]);
+
+    await inner.put(KEY, Buffer.from('not gzip'), META);
+    await cache.refresh();
+    expect(cache.snapshot(REGION)).toBeNull();
+
+    await writeJsonGz(inner, KEY, { region: REGION, builtAt: 5 });
+    await cache.refresh();
+    expect(cache.snapshot(REGION)).toBeNull();
+
+    await writeJsonGz(inner, KEY, snapshot(990));
+    await cache.refresh();
+    expect(cache.snapshot(REGION)).toEqual(snapshot(990));
+  });
+  it('parses the model catalog once per version', async () => {
+    const { inner, cache } = parsed();
+    await writeJsonGz(inner, MODEL_CATALOG_KEY, models(800));
+    await cache.refresh();
+    const first = cache.models();
+    expect(first).toEqual(models(800));
+    expect(cache.models()).toBe(first);
+    await writeJsonGz(inner, MODEL_CATALOG_KEY, models(860));
+    await cache.refresh();
+    expect(cache.models()).toEqual(models(860));
+    expect(cache.models()).not.toBe(first);
+  });
+  it('is null for a model catalog that is not JSON or does not have the shape of one, without throwing', async () => {
+    const { inner, cache, errors } = parsed();
+    await inner.put(MODEL_CATALOG_KEY, gzipSync(Buffer.from('[')), META);
+    await cache.refresh();
+    expect(cache.models()).toBeNull();
+    expect(cache.models()).toBeNull();
+    expect(errors).toEqual([MODEL_CATALOG_KEY]);
+    await writeJsonGz(inner, MODEL_CATALOG_KEY, { builtAt: 1, models: [{ id: 'x' }], skipped: [] });
+    await cache.refresh();
+    expect(cache.models()).toBeNull();
+    await writeJsonGz(inner, MODEL_CATALOG_KEY, models(900));
+    await cache.refresh();
+    expect(cache.models()).toEqual(models(900));
   });
 });

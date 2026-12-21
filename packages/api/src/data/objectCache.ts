@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
-import { REGIONS } from '@spot-monitor/shared';
-import type { InstanceCatalog } from '@spot-monitor/shared';
+import { REGIONS, isModelCatalog } from '@spot-monitor/shared';
+import type { InstanceCatalog, ModelCatalog, RegionSnapshot } from '@spot-monitor/shared';
 import { INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, snapshotKey } from '@spot-monitor/store';
 import type { ObjectStore } from '@spot-monitor/store';
 
@@ -16,6 +16,27 @@ export interface CachedObject {
 /** The objects the API serves: the snapshot of each region and the instance catalog. */
 export const cacheKeys = (): string[] => [...REGIONS.map((r) => snapshotKey(r.code)), INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY];
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether a stored value can be read as the snapshot of a region: the fields the readers go through are there. */
+function isSnapshot(value: unknown): value is RegionSnapshot {
+  return (
+    isObject(value) &&
+    typeof value['region'] === 'string' &&
+    typeof value['builtAt'] === 'number' &&
+    Number.isFinite(value['builtAt']) &&
+    isObject(value['scoreConfigs']) &&
+    Array.isArray(value['types']) &&
+    value['types'].every((t) => isObject(t) && typeof t['type'] === 'string' && Array.isArray(t['azs']))
+  );
+}
+
+/** One parsed version of an object; null when that version could not be read. */
+interface Parsed<T> {
+  etag: string;
+  value: T | null;
+}
+
 /**
  * Keeps the newest version of a few objects in memory. A refresh asks the store with the ETag it
  * has, so an unchanged object is not downloaded again. A failing store changes nothing: the last
@@ -27,6 +48,8 @@ export class ObjectCache {
   private running: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private parsedCatalog: { etag: string; value: InstanceCatalog } | null = null;
+  private readonly parsedSnapshots = new Map<string, Parsed<RegionSnapshot>>();
+  private parsedModels: Parsed<ModelCatalog> | null = null;
 
   constructor(
     private readonly store: ObjectStore,
@@ -93,5 +116,42 @@ export class ObjectCache {
       }
     }
     return this.parsedCatalog?.value ?? null;
+  }
+
+  /**
+   * The parsed snapshot of a region, for the readers inside the API (the tools of the chat); the
+   * routes hand on the stored bytes. Parsed once per version and kept until the next one. Null
+   * before the first version arrives and for a version that is not a snapshot; never throws.
+   */
+  snapshot(code: string): RegionSnapshot | null {
+    const key = snapshotKey(code);
+    const cached = this.objects.get(key);
+    if (!cached) return null;
+    let parsed = this.parsedSnapshots.get(key);
+    if (parsed?.etag !== cached.etag) {
+      parsed = { etag: cached.etag, value: this.parse(key, cached, isSnapshot) };
+      this.parsedSnapshots.set(key, parsed);
+    }
+    return parsed.value;
+  }
+
+  /** The parsed model catalog, under the same rules as `snapshot`. */
+  models(): ModelCatalog | null {
+    const cached = this.objects.get(MODEL_CATALOG_KEY);
+    if (!cached) return null;
+    if (this.parsedModels?.etag !== cached.etag) this.parsedModels = { etag: cached.etag, value: this.parse(MODEL_CATALOG_KEY, cached, isModelCatalog) };
+    return this.parsedModels.value;
+  }
+
+  /** The value of one version, or null with one report when it cannot be unpacked, parsed or does not have the shape. */
+  private parse<T>(key: string, cached: CachedObject, is: (value: unknown) => value is T): T | null {
+    try {
+      const value: unknown = JSON.parse(gunzipSync(cached.body).toString('utf8'));
+      if (is(value)) return value;
+      this.onError?.(key, new Error('the stored object does not have the expected shape'));
+    } catch (err) {
+      this.onError?.(key, err);
+    }
+    return null;
   }
 }
