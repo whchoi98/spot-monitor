@@ -28,4 +28,25 @@ describe('keys', () => {
     expect(k.MODEL_CATALOG_KEY).toBe('catalog/models.json.gz');
     expect(k.advisorHistoryKey('2026-12-19')).toBe('advisor/history/2026-12-19.json.gz');
   });
+  it('builds forecast object keys', () => {
+    expect(k.forecastLatestKey('us-west-2')).toBe('forecast/latest/us-west-2.json.gz');
+    expect(k.forecastHistoryKey('2026-12-21', 'us-west-2')).toBe('forecast/history/2026-12-21/us-west-2.json.gz');
+    expect(k.forecastEvalKey('2026-12-21')).toBe('forecast/eval/2026-12-21.json.gz');
+    expect(k.FORECAST_BACKTEST_KEY).toBe('forecast/eval/backtest.json.gz');
+    expect(k.FORECAST_ACCURACY_KEY).toBe('forecast/accuracy.json.gz');
+  });
+  it('builds forecast explanation and limit keys', () => {
+    expect(k.forecastPk('us-west-2', 'g6.xlarge')).toBe('F#us-west-2#g6.xlarge');
+    expect(k.SK_EXPLAIN).toBe('x');
+    expect(k.explainHistorySk(1_800_000_000)).toBe('x#1800000000');
+    expect(k.PK_FORECAST_USE).toBe('F#use');
+    expect(k.forecastDaySk('2026-12-21')).toBe('day#2026-12-21');
+    expect(k.forecastVisitorSk('abc', 500_000)).toBe('v#abc#500000');
+  });
+  it('orders explanation history keys by time', () => {
+    const times = [1_800_000_000, 1_799_999_999, 1_800_086_400, 1_766_000_000];
+    const keys = times.map(k.explainHistorySk).sort();
+    expect(keys).toEqual([...times].sort((a, b) => a - b).map(k.explainHistorySk));
+    expect(keys.every((key) => key.startsWith(`${k.SK_EXPLAIN}#`))).toBe(true);
+  });
 });

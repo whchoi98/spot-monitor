@@ -11,4 +11,5 @@ export * from './format.js';
 export * from './survival.js';
 export * from './models.js';
 export * from './fit.js';
+export * from './forecast.js';
 export * from './i18n/index.js';
