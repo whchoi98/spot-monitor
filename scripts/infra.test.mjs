@@ -540,3 +540,329 @@ describe('scripts/verify-live.mjs', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------- plan 3: the forecast serving
+const MODEL_VALUES = {
+  CHRONOS_IMAGE: 'registry.example/spot-monitor-chronos:0123456789ab',
+  MODEL_BUCKET: 'model-bucket',
+  MODEL_PREFIX: 'models/chronos-3-base/rev/',
+  MODEL_LABEL: 'chronos-3-base@b65dbfd2',
+  CHRONOS_REPLICAS: '1',
+};
+const CHRONOS_VARIABLES = sorted(Object.keys(MODEL_VALUES));
+const TWELVE_DIGITS = /(^|[^0-9])[0-9]{12}([^0-9]|$)/m;
+
+describe('infra/forecast.yaml', () => {
+  const template = cfn('infra/forecast.yaml');
+  const resources = template.Resources ?? {};
+  const ofType = (type) => Object.entries(resources).filter(([, resource]) => resource.Type === type);
+  const only = (type) => {
+    const found = ofType(type);
+    expect(found, type).toHaveLength(1);
+    return found[0][1].Properties;
+  };
+  const roleFor = (principal) =>
+    ofType('AWS::IAM::Role')
+      .map(([, role]) => role)
+      .find((role) => JSON.stringify(role.Properties.AssumeRolePolicyDocument).includes(principal));
+  const conditionsOf = (role, action) =>
+    list(role?.Properties?.Policies)
+      .flatMap((policy) => list(policy.PolicyDocument?.Statement))
+      .filter((statement) => list(statement.Action).includes(action))
+      .map((statement) => statement.Condition);
+
+  it('takes the cluster name and gives the outputs the deploy script reads', () => {
+    expect(Object.keys(template.Parameters ?? {})).toEqual(['ClusterName']);
+    expect(template.Parameters.ClusterName.Default).toBe('icn-eks-01');
+    expect(sorted(Object.keys(template.Outputs ?? {}))).toEqual(['BuildProjectName', 'ChronosRepositoryUri', 'ModelBucketName']);
+    expect(template.Outputs.ChronosRepositoryUri.Value).toBe('ChronosRepository.RepositoryUri');
+    expect(template.Outputs.ModelBucketName.Value).toBe('ModelBucket');
+    expect(template.Outputs.BuildProjectName.Value).toBe('BuildProject');
+  });
+
+  it('keeps an image tag from being overwritten and empties the repository with the stack', () => {
+    const repository = only('AWS::ECR::Repository');
+    expect(repository.RepositoryName).toBe('spot-monitor-chronos');
+    expect(repository.ImageTagMutability).toBe('IMMUTABLE');
+    expect(repository.EmptyOnDelete).toBe(true);
+  });
+
+  it('keeps the model bucket private, encrypted and reachable over TLS only, without a fixed name', () => {
+    const bucket = only('AWS::S3::Bucket');
+    expect(bucket.BucketName).toBeUndefined();
+    expect(bucket.PublicAccessBlockConfiguration).toEqual({ BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true });
+    expect(JSON.stringify(bucket.BucketEncryption)).toContain('AES256');
+    const rules = bucket.LifecycleConfiguration.Rules;
+    expect(rules.some((rule) => rule.Status === 'Enabled' && rule.AbortIncompleteMultipartUpload?.DaysAfterInitiation >= 1)).toBe(true);
+    const policy = only('AWS::S3::BucketPolicy');
+    expect(policy.Bucket).toBe('ModelBucket');
+    const text = JSON.stringify(policy.PolicyDocument);
+    expect(text).toContain('"aws:SecureTransport":"false"');
+    expect(text).toContain('"Effect":"Deny"');
+  });
+
+  it('builds in a privileged amd64 Linux container outside the VPC, from a source in the bucket', () => {
+    const project = only('AWS::CodeBuild::Project');
+    expect(project.Name).toBe('spot-monitor-chronos-build');
+    expect(project.VpcConfig).toBeUndefined();
+    expect(project.Environment).toMatchObject({ Type: 'LINUX_CONTAINER', ComputeType: 'BUILD_GENERAL1_LARGE', PrivilegedMode: true });
+    expect(project.Environment.Image).toMatch(/^aws\/codebuild\/amazonlinux-x86_64-standard:/);
+    expect(project.Source.Type).toBe('S3');
+    expect(project.Source.Location).toMatch(/^\$\{ModelBucket\}\/build\//);
+    expect(project.Artifacts).toEqual({ Type: 'NO_ARTIFACTS' });
+    expect(project.ServiceRole).toBe('BuildRole.Arn');
+    const variables = Object.fromEntries(project.Environment.EnvironmentVariables.map((v) => [v.Name, v.Value]));
+    expect(variables).toEqual({ REPOSITORY_URI: 'ChronosRepository.RepositoryUri', MODEL_BUCKET: 'ModelBucket' });
+    expect(project.LogsConfig.CloudWatchLogs).toEqual({ Status: 'ENABLED', GroupName: 'BuildLogGroup' });
+    const logs = only('AWS::Logs::LogGroup');
+    expect(logs.RetentionInDays).toBe(14);
+    expect(logs.LogGroupName).toBe('/aws/codebuild/spot-monitor-chronos-build');
+  });
+
+  it('lets the build role write its own log, read build/*, write models/*, list the bucket and push to this repository, and nothing else', () => {
+    const build = roleFor('codebuild.amazonaws.com');
+    expect(build, 'a role CodeBuild assumes').toBeDefined();
+    expect(actionsOf(build, 'logs')).toEqual(['logs:CreateLogStream', 'logs:PutLogEvents']);
+    expect(resourcesOf(build, 'logs')).toEqual(['BuildLogGroup.Arn']);
+    expect(actionsOf(build, 's3')).toEqual(['s3:GetObject', 's3:ListBucket', 's3:PutObject']);
+    const s3 = statements(build).filter((s) => s.actions.some((action) => action.startsWith('s3:')));
+    const on = (action) => s3.filter((s) => s.actions.includes(action)).flatMap((s) => s.resources);
+    expect(on('s3:GetObject')).toEqual(['${ModelBucket.Arn}/build/*']);
+    expect(on('s3:PutObject')).toEqual(['${ModelBucket.Arn}/models/*']);
+    expect(on('s3:ListBucket')).toEqual(['ModelBucket.Arn']);
+    expect(actionsOf(build, 'ecr')).toEqual([
+      'ecr:BatchCheckLayerAvailability',
+      'ecr:CompleteLayerUpload',
+      'ecr:GetAuthorizationToken',
+      'ecr:InitiateLayerUpload',
+      'ecr:PutImage',
+      'ecr:UploadLayerPart',
+    ]);
+    const all = statements(build);
+    expect(sorted(new Set(all.flatMap((s) => s.actions).map((action) => action.split(':')[0])))).toEqual(['ecr', 'logs', 's3']);
+    expect(all.every((s) => s.effect === 'Allow' && s.actions.every((action) => !action.includes('*')))).toBe(true);
+    // the login token has no resource to name; every other action names one
+    expect(all.filter((s) => s.resources.includes('*')).flatMap((s) => s.actions)).toEqual(['ecr:GetAuthorizationToken']);
+    const push = all.filter((s) => s.actions.includes('ecr:PutImage')).flatMap((s) => s.resources);
+    expect(push).toEqual(['ChronosRepository.Arn']);
+  });
+
+  it('lets the serving role read models/* and list that prefix only, with the trust policy of the core roles', () => {
+    const serving = roleFor('"aws:RequestTag/kubernetes-service-account":"spot-monitor-chronos"');
+    expect(serving, 'a role for the service account spot-monitor-chronos').toBeDefined();
+    const all = statements(serving);
+    expect(sorted(all.flatMap((s) => s.actions))).toEqual(['s3:GetObject', 's3:ListBucket']);
+    expect(all.filter((s) => s.actions.includes('s3:GetObject')).flatMap((s) => s.resources)).toEqual(['${ModelBucket.Arn}/models/*']);
+    expect(all.filter((s) => s.actions.includes('s3:ListBucket')).flatMap((s) => s.resources)).toEqual(['ModelBucket.Arn']);
+    expect(conditionsOf(serving, 's3:ListBucket')).toEqual([{ StringLike: { 's3:prefix': ['models/*'] } }]);
+    expect(all.every((s) => s.effect === 'Allow')).toBe(true);
+    const coreTrust = JSON.stringify(cfn('infra/core.yaml').Resources.ApiRole.Properties.AssumeRolePolicyDocument);
+    expect(JSON.stringify(serving.Properties.AssumeRolePolicyDocument)).toBe(coreTrust.replace('spot-monitor-api', 'spot-monitor-chronos'));
+  });
+
+  it('ties the serving role to the service account spot-monitor-chronos of the spot-monitor namespace', () => {
+    const association = only('AWS::EKS::PodIdentityAssociation');
+    expect(association).toMatchObject({ ClusterName: 'ClusterName', Namespace: 'spot-monitor', ServiceAccount: 'spot-monitor-chronos' });
+    const [name] = String(association.RoleArn).split('.');
+    expect(JSON.stringify(resources[name].Properties.AssumeRolePolicyDocument)).toContain('"aws:RequestTag/kubernetes-service-account":"spot-monitor-chronos"');
+  });
+
+  it('tags every resource that takes tags with Project=spot-monitor', () => {
+    const untagged = Object.entries(resources)
+      .filter(([, resource]) => resource.Type !== 'AWS::S3::BucketPolicy')
+      .filter(([, resource]) => !list(resource.Properties.Tags).some((tag) => tag.Key === 'Project' && tag.Value === 'spot-monitor'))
+      .map(([name]) => name);
+    expect(untagged).toEqual([]);
+    expect(Object.keys(resources).length).toBe(8);
+  });
+
+  it('holds no 12-digit number, and leaves the core template as it was', () => {
+    expect(read('infra/forecast.yaml')).not.toMatch(TWELVE_DIGITS);
+    expect(read('infra/forecast.yaml').length).toBeGreaterThan(0);
+    expect(Object.keys(cfn('infra/core.yaml').Resources)).not.toContain('ChronosRepository');
+  });
+});
+
+describe('infra/k8s/chronos.yaml', () => {
+  const objects = manifest('chronos', MODEL_VALUES);
+  const byKind = Object.fromEntries(objects.map((object) => [object.kind, object]));
+  const deployment = byKind.Deployment;
+  const spec = deployment?.spec.template.spec;
+  const container = spec?.containers[0];
+  const NAME = 'spot-monitor-chronos';
+
+  it('holds four objects named spot-monitor-chronos in the spot-monitor namespace', () => {
+    expect(objects.map((object) => `${object.kind}/${object.metadata.name}`)).toEqual([
+      `ServiceAccount/${NAME}`,
+      `Deployment/${NAME}`,
+      `Service/${NAME}`,
+      `NetworkPolicy/${NAME}`,
+    ]);
+    for (const object of objects) expect(object.metadata.namespace, object.kind).toBe('spot-monitor');
+    expect(read('infra/k8s/chronos.yaml')).not.toContain('PodDisruptionBudget');
+    expect(read('infra/k8s/chronos.yaml')).not.toContain('karpenter.sh/do-not-disrupt');
+  });
+
+  it('uses exactly its five substitution variables, and the files of the app do not use them', () => {
+    const used = new Set([...read('infra/k8s/chronos.yaml').matchAll(/\$\{([A-Z_]+)\}/g)].map((match) => match[1]));
+    expect(sorted(used)).toEqual(CHRONOS_VARIABLES);
+    expect(VARIABLES.filter((name) => CHRONOS_VARIABLES.includes(name))).toEqual([]);
+    expect(FILES).not.toContain('chronos');
+  });
+
+  it('runs one Pod, replaced and never doubled, on an On-Demand node of the gpu node pool', () => {
+    expect(deployment.spec.replicas).toBe(1);
+    expect(manifest('chronos', { ...MODEL_VALUES, CHRONOS_REPLICAS: '0' })[1].spec.replicas).toBe(0);
+    expect(deployment.spec.strategy).toEqual({ type: 'Recreate' });
+    expect(deployment.metadata.annotations['spot-monitor/model']).toBe(MODEL_VALUES.MODEL_LABEL);
+    expect(spec.serviceAccountName).toBe(NAME);
+    expect(spec.nodeSelector).toEqual({ 'node-pool': 'gpu', 'karpenter.sh/capacity-type': 'on-demand' });
+    expect(spec.tolerations).toEqual([{ key: 'nvidia.com/gpu', operator: 'Equal', value: 'true', effect: 'NoSchedule' }]);
+    const terms = spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms;
+    expect(terms).toHaveLength(1);
+    expect(terms[0].matchExpressions).toEqual([
+      { key: 'karpenter.k8s.aws/instance-family', operator: 'In', values: ['g6', 'g5'] },
+      { key: 'karpenter.k8s.aws/instance-size', operator: 'In', values: ['xlarge', '2xlarge'] },
+    ]);
+  });
+
+  it('asks for one GPU, 1 CPU and 6Gi, with a memory limit of 12Gi', () => {
+    expect(container.resources).toEqual({ requests: { cpu: '1', memory: '6Gi' }, limits: { memory: '12Gi', 'nvidia.com/gpu': 1 } });
+  });
+
+  it('carries the injection opt-outs, a non-root user, a read-only root and the two scratch folders', () => {
+    const annotations = deployment.spec.template.metadata.annotations;
+    for (const language of ['python', 'java', 'nodejs', 'dotnet']) expect(annotations[`instrumentation.opentelemetry.io/inject-${language}`], language).toBe('false');
+    expect(annotations['sidecar.istio.io/inject']).toBe('false');
+    expect(Object.keys(annotations)).toHaveLength(5);
+    expect(spec.securityContext).toMatchObject({ runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: 'RuntimeDefault' } });
+    expect(container.securityContext).toEqual({ allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } });
+    const mounts = Object.fromEntries(container.volumeMounts.map((mount) => [mount.mountPath, mount.name]));
+    expect(sorted(Object.keys(mounts))).toEqual(['/models', '/tmp']);
+    const volume = (path) => spec.volumes.find((v) => v.name === mounts[path]);
+    expect(volume('/tmp').emptyDir).toBeDefined();
+    expect(volume('/models').emptyDir).toEqual({ sizeLimit: '8Gi' });
+    expect(spec.hostNetwork).toBeUndefined();
+  });
+
+  it('reads the model from the bucket and never asks Hugging Face', () => {
+    expect(container.image).toBe(MODEL_VALUES.CHRONOS_IMAGE);
+    expect(Object.fromEntries(container.env.map((entry) => [entry.name, entry.value]))).toEqual({
+      MODEL_BUCKET: MODEL_VALUES.MODEL_BUCKET,
+      MODEL_PREFIX: MODEL_VALUES.MODEL_PREFIX,
+      MODEL_LABEL: MODEL_VALUES.MODEL_LABEL,
+      HF_HUB_OFFLINE: '1',
+      TRANSFORMERS_OFFLINE: '1',
+      HOME: '/tmp',
+    });
+    expect(read('infra/k8s/chronos.yaml')).not.toContain('HF_TOKEN');
+  });
+
+  it('waits up to 15 minutes for the model, then asks /readyz for readiness and /healthz for liveness', () => {
+    expect(container.ports).toEqual([{ name: 'http', containerPort: 8080 }]);
+    expect(container.startupProbe).toMatchObject({ httpGet: { path: '/readyz', port: 'http' }, periodSeconds: 10, failureThreshold: 90 });
+    expect(container.readinessProbe.httpGet).toEqual({ path: '/readyz', port: 'http' });
+    expect(container.livenessProbe.httpGet).toEqual({ path: '/healthz', port: 'http' });
+  });
+
+  it('is reached inside the cluster on port 8080, and only by the Pods of the forecast job', () => {
+    const service = byKind.Service;
+    expect(service.spec).toMatchObject({ type: 'ClusterIP', selector: deployment.spec.selector.matchLabels, ports: [{ name: 'http', port: 8080, targetPort: 'http' }] });
+    const policy = byKind.NetworkPolicy;
+    expect(policy.spec.podSelector).toEqual({ matchLabels: deployment.spec.selector.matchLabels });
+    expect(policy.spec.policyTypes).toEqual(['Ingress']);
+    expect(policy.spec.ingress).toEqual([
+      { from: [{ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'spot-monitor-forecast' } } }], ports: [{ protocol: 'TCP', port: 8080 }] },
+    ]);
+    expect(deployment.spec.selector.matchLabels).toEqual({ 'app.kubernetes.io/name': NAME });
+    expect(deployment.spec.template.metadata.labels['app.kubernetes.io/name']).toBe(NAME);
+  });
+});
+
+describe('serving/chronos image and build', () => {
+  const dockerfile = read('serving/chronos/Dockerfile');
+  const requirements = read('serving/chronos/requirements.txt');
+  const buildspec = read('serving/chronos/buildspec.yml');
+
+  it('builds from a Python 3.12 base pinned by its digest, and runs as user 65532 on port 8080', () => {
+    expect(dockerfile).toMatch(/^ARG PYTHON=public\.ecr\.aws\/docker\/library\/python:3\.12-slim@sha256:[0-9a-f]{64}$/m);
+    const lines = dockerfile.split('\n');
+    expect(lines.filter((line) => line.startsWith('FROM '))).toEqual(['FROM ${PYTHON}']);
+    expect(lines.filter((line) => line.startsWith('USER '))).toEqual(['USER 65532:65532']);
+    expect(lines).toContain('EXPOSE 8080');
+    expect(lines).toContain('CMD ["python", "server.py"]');
+    // the tests run inside the image, so it carries them and the contract files
+    for (const part of ['server.py', 'validate.py', 'pipeline.py', 'model_store.py', 'contract', 'tests']) expect(dockerfile, part).toContain(part);
+    expect(dockerfile).not.toContain('chronos-check');
+  });
+
+  it('pins torch, chronos-forecasting 3.0.0 and boto3 to exact versions', () => {
+    const pins = Object.fromEntries(
+      requirements
+        .split('\n')
+        .filter((line) => line && !line.startsWith('#'))
+        .map((line) => line.split('==')),
+    );
+    expect(sorted(Object.keys(pins))).toEqual(['boto3', 'chronos-forecasting', 'torch']);
+    expect(pins['chronos-forecasting']).toBe('3.0.0');
+    for (const version of Object.values(pins)) expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('builds the image, runs the serving tests inside it and pushes the tag it was given', () => {
+    const spec = parse(buildspec);
+    expect(spec.version).toBe(0.2);
+    expect(buildspec).toContain('$BUILD_MODE');
+    expect(buildspec).toContain('"$REPOSITORY_URI:$IMAGE_TAG"');
+    const test = buildspec.indexOf('-m unittest discover -s tests -t .');
+    const push = buildspec.indexOf('docker push');
+    expect(test).toBeGreaterThan(0);
+    expect(push).toBeGreaterThan(test);
+  });
+
+  it('copies two model files from Hugging Face without a token and writes _COMPLETE last', () => {
+    expect(buildspec).not.toContain('HF_TOKEN');
+    expect(buildspec).not.toMatch(/Authorization/i);
+    expect(buildspec).toContain('https://huggingface.co/$MODEL_REPO/resolve/$MODEL_REVISION');
+    expect(/for file in ([a-z. ]+); do/.exec(buildspec)?.[1].split(' ')).toEqual(['config.json', 'model.safetensors']);
+    expect(buildspec).toContain('models/$MODEL_NAME/$MODEL_REVISION');
+    const marker = buildspec.lastIndexOf('_COMPLETE');
+    expect(marker).toBeGreaterThan(buildspec.indexOf('done'));
+    expect(buildspec.slice(marker)).not.toContain('model.safetensors');
+  });
+
+  it('holds no 12-digit number in the three files', () => {
+    for (const text of [dockerfile, requirements, buildspec]) {
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toMatch(TWELVE_DIGITS);
+    }
+  });
+});
+
+describe('scripts/deploy.sh forecast', () => {
+  const text = read('scripts/deploy.sh');
+  const shell = (name) => new RegExp(`^${name}="([^"]+)"`, 'm').exec(text)?.[1];
+
+  it('names the stack and the Deployment as the template and the manifest do', () => {
+    expect(shell('FORECAST_STACK')).toBe('spot-monitor-forecast');
+    expect(shell('CHRONOS_NAME')).toBe('spot-monitor-chronos');
+    expect(cfn('infra/forecast.yaml').Resources.ChronosRepository.Properties.RepositoryName).toBe(shell('CHRONOS_NAME'));
+  });
+
+  it('fills exactly the variables chronos.yaml takes, and keeps that file out of the manifests step', () => {
+    const filled = /^CHRONOS_VARS='([^']+)'$/m.exec(text)?.[1] ?? '';
+    expect(sorted(filled.split(' '))).toEqual(CHRONOS_VARIABLES.map((name) => `\${${name}}`));
+    expect(/^MANIFEST_FILES="([^"]+)"$/m.exec(text)?.[1]).not.toContain('chronos');
+  });
+
+  it('reads only outputs the forecast template has and passes only a parameter it takes', () => {
+    const outputs = sorted(new Set([...text.matchAll(/json_output "\$forecast" ([A-Za-z]+)/g)].map((match) => match[1])));
+    expect(outputs).toEqual(['BuildProjectName', 'ChronosRepositoryUri', 'ModelBucketName']);
+    expect(sorted(Object.keys(cfn('infra/forecast.yaml').Outputs))).toEqual(outputs);
+    expect(text).toMatch(/deploy_stack "\$FORECAST_STACK" "\$SM_ROOT\/infra\/forecast\.yaml" "ClusterName=\$CLUSTER_NAME"/);
+  });
+
+  it('reads the model sizes from serving/chronos/models.json', () => {
+    expect(text).toContain('serving/chronos/models.json');
+    expect(sorted(Object.keys(JSON.parse(read('serving/chronos/models.json'))))).toEqual(['base', 'large']);
+  });
+});

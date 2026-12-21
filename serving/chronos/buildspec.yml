@@ -1,0 +1,42 @@
+# Run by the CodeBuild project spot-monitor-chronos-build (infra/forecast.yaml), started by
+# scripts/deploy.sh forecast. REPOSITORY_URI and MODEL_BUCKET come from the project; the rest
+# from the build that is started:
+#   BUILD_MODE=image  IMAGE_TAG                                builds, tests and pushes the serving image
+#   BUILD_MODE=model  MODEL_NAME MODEL_REPO MODEL_REVISION     copies a model into the model bucket
+# The models are public: no token is set or sent.
+version: 0.2
+
+phases:
+  build:
+    commands:
+      - |
+        set -eu
+        case "$BUILD_MODE" in
+          image)
+            image="$REPOSITORY_URI:$IMAGE_TAG"
+            aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "${REPOSITORY_URI%%/*}"
+            docker build --platform linux/amd64 -t "$image" .
+            # the serving tests, inside the image that will run
+            docker run --rm "$image" python -m unittest discover -s tests -t .
+            # what pip resolved, for the record of the build
+            docker run --rm "$image" python -c "from importlib.metadata import version; print(' '.join(p + '==' + version(p) for p in ('torch', 'chronos-forecasting', 'transformers', 'pandas', 'numpy', 'accelerate', 'boto3')))"
+            docker image inspect "$image" --format 'image bytes on disk: {{.Size}}'
+            docker push "$REPOSITORY_URI:$IMAGE_TAG"
+            ;;
+          model)
+            source="https://huggingface.co/$MODEL_REPO/resolve/$MODEL_REVISION"
+            target="s3://$MODEL_BUCKET/models/$MODEL_NAME/$MODEL_REVISION"
+            for file in config.json model.safetensors; do
+              curl --fail --silent --show-error --location --retry 3 --user-agent curl --output "/tmp/$file" "$source/$file"
+              ls -l "/tmp/$file"
+              aws s3 cp --only-show-errors "/tmp/$file" "$target/$file"
+            done
+            # Written last: a copy without it is never loaded.
+            : > /tmp/_COMPLETE
+            aws s3 cp --only-show-errors /tmp/_COMPLETE "$target/_COMPLETE"
+            ;;
+          *)
+            echo "BUILD_MODE must be image or model"
+            exit 1
+            ;;
+        esac

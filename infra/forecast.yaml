@@ -1,0 +1,206 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Spot Monitor forecast: the image repository of the Chronos-3 serving server, the model bucket,
+  the CodeBuild project that builds the image and copies the model, and the role of the serving Pod.
+
+# Deployed by scripts/deploy.sh forecast. The serving image is amd64 with a GPU build of torch, so
+# it is built by CodeBuild and not on the machine that deploys. The model is copied once from
+# Hugging Face into the bucket; the serving Pod reads it from there and never asks Hugging Face.
+
+Parameters:
+  ClusterName:
+    Type: String
+    Default: icn-eks-01
+
+Resources:
+  # ---------------------------------------------------------------- image
+  ChronosRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: spot-monitor-chronos
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      # every image can be built again from the source
+      EmptyOnDelete: true
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  # ---------------------------------------------------------------- model
+  # models/<name>/<revision>/ holds one copy of a model (config.json, model.safetensors and an
+  # empty _COMPLETE written last); build/<tag>.zip is the source of a build.
+  ModelBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  ModelBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ModelBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt ModelBucket.Arn
+              - !Sub "${ModelBucket.Arn}/*"
+            Condition:
+              Bool: { aws:SecureTransport: "false" }
+
+  # ---------------------------------------------------------------- build
+  BuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/codebuild/spot-monitor-chronos-build
+      RetentionInDays: 14
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  BuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: spot-monitor-chronos-build-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codebuild.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: spot-monitor-chronos-build
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteItsOwnLog
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt BuildLogGroup.Arn
+              - Sid: ReadTheSourceOfABuild
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${ModelBucket.Arn}/build/*"
+              - Sid: WriteModelCopies
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${ModelBucket.Arn}/models/*"
+              - Sid: ListTheBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt ModelBucket.Arn
+              # The login token of the registry has no resource to name.
+              - Sid: LogInToTheRegistry
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: PushToThisRepository
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                Resource: !GetAtt ChronosRepository.Arn
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  # Outside the VPC: the build downloads Python packages and the model from the internet, which
+  # would otherwise go through the NAT gateways of the cluster's VPC.
+  BuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: spot-monitor-chronos-build
+      Description: Builds the Chronos-3 serving image (BUILD_MODE=image) or copies a model into the model bucket (BUILD_MODE=model)
+      ServiceRole: !GetAtt BuildRole.Arn
+      Artifacts: { Type: NO_ARTIFACTS }
+      # Each build names its own source: build/<tag>.zip, with buildspec.yml at its top.
+      Source:
+        Type: S3
+        Location: !Sub "${ModelBucket}/build/source.zip"
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_LARGE
+        Image: aws/codebuild/amazonlinux-x86_64-standard:6.0
+        # docker build runs inside the build container
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - { Name: REPOSITORY_URI, Value: !GetAtt ChronosRepository.RepositoryUri }
+          - { Name: MODEL_BUCKET, Value: !Ref ModelBucket }
+      LogsConfig:
+        CloudWatchLogs: { Status: ENABLED, GroupName: !Ref BuildLogGroup }
+      TimeoutInMinutes: 60
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  # ---------------------------------------------------------------- serving Pod role
+  # The serving Pod reads the model copy and nothing else: no table, no data bucket, no Bedrock.
+  ServingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: spot-monitor-chronos-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: pods.eks.amazonaws.com }
+            Action: [sts:AssumeRole, sts:TagSession]
+            Condition:
+              StringEquals:
+                aws:RequestTag/eks-cluster-arn: !Sub "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/${ClusterName}"
+                aws:RequestTag/kubernetes-namespace: spot-monitor
+                aws:RequestTag/kubernetes-service-account: spot-monitor-chronos
+      Policies:
+        - PolicyName: spot-monitor-chronos
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListModelCopies
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt ModelBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: ["models/*"]
+              - Sid: ReadModelCopies
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${ModelBucket.Arn}/models/*"
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  ServingIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties:
+      ClusterName: !Ref ClusterName
+      Namespace: spot-monitor
+      ServiceAccount: spot-monitor-chronos
+      RoleArn: !GetAtt ServingRole.Arn
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+Outputs:
+  ChronosRepositoryUri:
+    Value: !GetAtt ChronosRepository.RepositoryUri
+  ModelBucketName:
+    Value: !Ref ModelBucket
+  BuildProjectName:
+    Value: !Ref BuildProject

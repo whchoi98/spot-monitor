@@ -36,6 +36,8 @@ cat > "$tmp/bin/aws" <<'FAKE'
 #   user-<name>, password-<name>, refuse-password      the user pool
 #   igw-<subnet>             the subnet's route table has a route to an internet gateway
 #   broken                   a pattern: a matching call fails the way an unreachable service does
+#   builds, build-<n>        how many builds were started, and the call that started build n
+#   build-fails              a build ends as FAILED and leaves nothing
 all="$*"
 echo "aws $all" >> "$CALLS"
 if [ -f "$STATE/broken" ] && echo "$all" | grep -qE "$(cat "$STATE/broken")"; then
@@ -112,6 +114,30 @@ case "$all" in
     echo '{}' ;;
   *"s3api list-objects-v2"*) echo 7 ;;
   *"s3 rm"*) : ;;
+  *"s3 cp"*)
+    dest=""; for a in "$@"; do case "$a" in s3://*) dest=$a ;; esac; done
+    key=${dest#s3://}; key=${key#*/}
+    : > "$STATE/object-${key//\//_}" ;;
+  *"codebuild start-build"*)
+    n=$(( $(cat "$STATE/builds" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$STATE/builds"
+    echo "$all" > "$STATE/build-$n"
+    echo "spot-monitor-chronos-build:test-$n" ;;
+  *"codebuild batch-get-builds"*)
+    id=$(arg --ids "$@"); n=${id##*-}
+    if [ "$output" = json ]; then
+      echo '{"builds":[{"phases":[{"phaseType":"BUILD","phaseStatus":"FAILED","contexts":[{"message":"exit status 1"}]}]}]}'
+      exit 0
+    fi
+    if [ -f "$STATE/build-fails" ]; then echo FAILED; exit 0; fi
+    # a build that succeeds leaves what it was started for: the image tag or the marker of the model copy
+    call=$(cat "$STATE/build-$n")
+    value() { echo "$call" | grep -oE "name=$1,value=[^,]+" | head -1 | sed 's/.*value=//'; }
+    case "$call" in
+      *"name=BUILD_MODE,value=image"*) : > "$STATE/image-$(value IMAGE_TAG)" ;;
+      *"name=BUILD_MODE,value=model"*) : > "$STATE/object-models_$(value MODEL_NAME)_$(value MODEL_REVISION)__COMPLETE" ;;
+    esac
+    echo SUCCEEDED ;;
   *"elbv2 describe-load-balancers"*)
     [ -f "$STATE/alb" ] || { echo "An error occurred (LoadBalancerNotFound) when calling the DescribeLoadBalancers operation" >&2; exit 254; }
     if [ "$output" = json ]; then echo '{"LoadBalancers":[{"LoadBalancerArn":"arn:test:alb","DNSName":"internal-test.elb.test"}]}'; else echo "arn:test:alb"; fi ;;
@@ -169,6 +195,7 @@ cat > "$tmp/bin/kubectl" <<'FAKE'
 #   job-polls, job-outcome   how many more polls show it running, then complete or failed
 #   apply-fails              the server refuses the manifests
 #   applied.yaml             the last manifests the server took
+#   chronos, chronos-replicas    the serving Deployment exists (holds its model annotation), and its replicas
 all="$*"
 echo "kubectl $all" >> "$CALLS"
 case "$all" in
@@ -198,6 +225,10 @@ case "$all" in
     done
     value=$(echo "$manifest" | grep -oE '^  suspend: (true|false)' | awk '{print $2}')
     [ -n "$value" ] && echo "$value" > "$STATE/cronjob-spot-monitor-prices"
+    if echo "$manifest" | grep -q '^  name: spot-monitor-chronos'; then
+      echo "$manifest" | grep -oE 'spot-monitor/model: "[^"]+"' | cut -d'"' -f2 > "$STATE/chronos"
+      echo "$manifest" | grep -oE '^  replicas: [0-9]+' | awk '{print $2}' > "$STATE/chronos-replicas"
+    fi
     exit 0 ;;
   *"create namespace"*) : ;;
   *"get namespace"*jsonpath*) cat "$STATE/namespace" 2>/dev/null ;;
@@ -225,6 +256,18 @@ case "$all" in
   *"logs"*) echo "last line of the job log" ;;
   *"rollout status"*) echo "deployment \"spot-monitor-api\" successfully rolled out" ;;
   *"get ingress"*) echo "internal-test-1234.region.elb.test" ;;
+  *"get deployment spot-monitor-chronos"*)
+    [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
+    case "$all" in
+      *"-o name"*) echo "deployment.apps/spot-monitor-chronos" ;;
+      *) jq -n --arg m "$(cat "$STATE/chronos")" --argjson r "$(cat "$STATE/chronos-replicas" 2>/dev/null || echo 1)" \
+           '{metadata: {name: "spot-monitor-chronos", annotations: {"spot-monitor/model": $m}}, spec: {replicas: $r}, status: {readyReplicas: $r}}' ;;
+    esac ;;
+  *"scale deployment/spot-monitor-chronos"*)
+    [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
+    echo "$all" | grep -oE 'replicas=[0-9]+' | cut -d= -f2 > "$STATE/chronos-replicas" ;;
+  *"get pods"*"spot-monitor-chronos"*) echo "node-test" ;;
+  *"get node "*) echo "g6.xlarge" ;;
   *"get pods"*) printf 'pod/a\npod/b\n' ;;
   *"get deployments"*) printf 'deployment/a\nservice/b\ningress/c\n' ;;
   *"delete ingress"*) rm -f "$STATE/alb" ;;   # the controller removes the ALB with the Ingress
@@ -253,6 +296,11 @@ CORE_OUTPUTS='[["RepositoryUri","registry.test/spot-monitor"],["TableName","spot
   ["CognitoDomain","login.auth.test"],["UserPoolClientId","client-test"],["UserPoolId","pool-test"],["CookieKeySecretArn","arn:test:cookie"],
   ["AlbSecurityGroupId","sg-alb"],["OriginVerifySecretArn","arn:test:origin"]]'
 
+# The repository address of a real stack starts with the account number; this one starts with
+# the example number of the documentation, so a test can look for it in the output.
+FORECAST_OUTPUTS='[["ChronosRepositoryUri","111122223333.registry.test/spot-monitor-chronos"],
+  ["ModelBucketName","spot-monitor-forecast-modelbucket-test"],["BuildProjectName","spot-monitor-chronos-build"]]'
+
 # fresh: the core stack is deployed, nothing else is. No namespace, no image, no price state.
 fresh() {
   root="$tmp/root-$((pass + fail))"
@@ -266,6 +314,8 @@ fresh() {
   echo "// test" > "$root/scripts/check-web-dist.mjs"
   echo "// test" > "$root/scripts/bedrock-check.mjs"
   cp "$here/../infra/core.yaml" "$here/../infra/edge.yaml" "$root/infra/"
+  [ -f "$here/../infra/forecast.yaml" ] && cp "$here/../infra/forecast.yaml" "$root/infra/"
+  [ -d "$here/../serving" ] && cp -r "$here/../serving" "$root/"
   cp "$here/../infra/k8s/"*.yaml "$root/infra/k8s/"
   cp "$here/../packages/shared/src/config/regions.json" "$root/packages/shared/src/config/"
   cp "$here/../Dockerfile" "$root/"
@@ -290,6 +340,7 @@ ENV
     Tags: [{Key: "Project", Value: "spot-monitor"}],
     Parameters: [{ParameterKey: "VpcId", ParameterValue: "vpc-test"}, {ParameterKey: "PublicBaseUrl", ParameterValue: "https://pending.invalid"}]}' \
     > "$root/state/stack-spot-monitor-core.json"
+  jq -n --argjson o "$FORECAST_OUTPUTS" '$o | map({OutputKey: .[0], OutputValue: .[1]})' > "$root/state/outputs-spot-monitor-forecast.json"
   echo '{"v1":["AWSCURRENT"]}' > "$root/state/secret-versions"
   printf '%s' "$SECRET_VALUE" > "$root/state/secret-value-v1"
   : > "$root/calls"
@@ -326,6 +377,14 @@ with_cluster() {
   for job in prices scores advisor catalog models; do echo false > "$root/state/cronjob-spot-monitor-$job"; done
 }
 with_price_state() { : > "$root/state/object-state_prices_$HOME_REGION.json.gz"; }
+# the forecast stack is deployed
+with_forecast() {
+  jq -n --slurpfile o "$root/state/outputs-spot-monitor-forecast.json" '{StackStatus: "CREATE_COMPLETE", Outputs: $o[0],
+    Tags: [{Key: "Project", Value: "spot-monitor"}], Parameters: [{ParameterKey: "ClusterName", ParameterValue: "icn-eks-01"}]}' \
+    > "$root/state/stack-spot-monitor-forecast.json"
+}
+# the serving Deployment runs one Pod with the model of the label
+with_chronos() { echo "${1:-chronos-3-base@b65dbfd2}" > "$root/state/chronos"; echo 1 > "$root/state/chronos-replicas"; }
 
 # ---------------------------------------------------------------- deploy.sh core
 name="core --dry-run on a new stack makes a CREATE change set, never executes it and leaves no stack behind"
@@ -528,6 +587,115 @@ name="an unknown step prints the usage with the seven steps and exits 2"
 fresh; run deploy.sh web
 if [ "$code" = 2 ] && echo "$out" | grep -q "core|image|manifests|edge|callback|backfill|status" && [ -z "$calls" ]; then ok "$name"; else no "$name" "$(report)"; fi
 
+# ---------------------------------------------------------------- deploy.sh forecast
+MODEL_BUCKET_TEST="spot-monitor-forecast-modelbucket-test"
+BASE_REVISION=$(jq -r .base.revision "$here/../serving/chronos/models.json" 2>/dev/null)
+LARGE_REVISION=$(jq -r .large.revision "$here/../serving/chronos/models.json" 2>/dev/null)
+chronos_tag_of() { echo "$out" | grep -oE 'serving image tag: [0-9a-f]+' | awk '{print $4}'; }
+variable() { echo "name=$1,value=$2,type=PLAINTEXT"; }
+
+name="forecast before the manifests says to run manifests first and creates nothing"
+fresh; run deploy.sh forecast
+if [ "$code" != 0 ] && echo "$out" | grep -q "deploy.sh manifests first" \
+    && [ "$(called 'create-change-set|codebuild|s3 cp|kubectl .*apply')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="the first forecast deploys the stack with the cluster name, builds the image, copies the model and waits for one Pod"
+fresh; with_cluster; run deploy.sh forecast; tag=$(chronos_tag_of)
+params=$(state changeset-spot-monitor-forecast.json | jq -r 'map("\(.ParameterKey)=\(.ParameterValue)") | join(" ")')
+applied=$(state applied.yaml)
+steps=$(echo "$calls" | grep -oE 'execute-change-set|s3 cp|start-build .*BUILD_MODE,value=(image|model)|apply -f -|rollout status deployment/spot-monitor-chronos' \
+  | sed -E 's/start-build .*value=(image|model)/build-\1/' | tr '\n' ' ')
+if [ "$code" = 0 ] && [[ "$tag" =~ ^[0-9a-f]{12}$ ]] && [ "$params" = "ClusterName=icn-eks-01" ] \
+    && [ "$steps" = "execute-change-set s3 cp build-image build-model apply -f - rollout status deployment/spot-monitor-chronos " ] \
+    && [ "$(called "s3 cp .* s3://$MODEL_BUCKET_TEST/build/$tag.zip ")" = 1 ] \
+    && [ "$(called "start-build .*--project-name spot-monitor-chronos-build .*--source-type-override S3 --source-location-override $MODEL_BUCKET_TEST/build/$tag.zip .*$(variable BUILD_MODE image) $(variable IMAGE_TAG "$tag")")" = 1 ] \
+    && [ "$(called "start-build .*$(variable BUILD_MODE model) $(variable MODEL_NAME chronos-3-base) $(variable MODEL_REPO amazon/chronos-3-base) $(variable MODEL_REVISION "$BASE_REVISION")")" = 1 ] \
+    && [ "$(echo "$applied" | grep -c '^kind: ')" = 4 ] && ! echo "$applied" | grep -v '^ *#' | grep -q '\${' \
+    && echo "$applied" | grep -q "^  replicas: 1$" \
+    && echo "$applied" | grep -q "image: 111122223333.registry.test/spot-monitor-chronos:$tag$" \
+    && echo "$applied" | grep -q "{ name: MODEL_BUCKET, value: \"$MODEL_BUCKET_TEST\" }" \
+    && echo "$applied" | grep -q "{ name: MODEL_PREFIX, value: \"models/chronos-3-base/$BASE_REVISION/\" }" \
+    && echo "$applied" | grep -q "spot-monitor/model: \"chronos-3-base@${BASE_REVISION:0:8}\"" \
+    && [ "$(called '^kubectl ')" = "$(called "^kubectl --context $CONTEXT ")" ] \
+    && ! echo "$out" | grep -q "111122223333" && ! echo "$out" | sed "s/$tag//g" | grep -qE '(^|[^0-9])[0-9]{12}([^0-9]|$)'; then ok "$name"; else no "$name" "steps: $steps"$'\n'"$(report)"; fi
+
+name="the build source holds the files of serving/chronos with buildspec.yml at its top"
+fresh; with_cluster
+cat > "$tmp/bin/zip" <<'FAKE'
+#!/usr/bin/env bash
+echo "zip $* (in ${PWD##*/})" >> "$CALLS"
+exec /usr/bin/zip "$@"
+FAKE
+chmod +x "$tmp/bin/zip"
+run deploy.sh forecast
+rm -f "$tmp/bin/zip"
+if [ "$code" = 0 ] && [ "$(called '^zip .* \(in chronos\)$')" = 1 ] && [ -f "$root/serving/chronos/buildspec.yml" ] \
+    && [ -z "$(find "$root" -name 'source.zip')" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast with the image and the model copy in place starts no build"
+: > "$root/calls"; run deploy.sh forecast
+if [ "$code" = 0 ] && [[ "$(chronos_tag_of)" =~ ^[0-9a-f]{12}$ ]] && [ "$(called 'codebuild|s3 cp')" = 0 ] \
+    && [ "$(called 'apply -f -')" = 1 ] && [ "$(called 'rollout status')" = 1 ] \
+    && echo "$out" | grep -q "not building again" && echo "$out" | grep -q "not copying again"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a changed file of serving/chronos changes the serving tag, and a file of the app does not"
+first=$(chronos_tag_of)
+echo "# changed" >> "$root/serving/chronos/server.py"; run deploy.sh forecast --dry-run; second=$(chronos_tag_of)
+echo "// changed" >> "$root/packages/api/src/a.ts"; run deploy.sh forecast --dry-run
+if [[ "$second" =~ ^[0-9a-f]{12}$ ]] && [ "$second" != "$first" ] && [ "$(chronos_tag_of)" = "$second" ]; then ok "$name"; else no "$name" "$first $second $(report)"; fi
+
+name="a build that fails stops forecast: nothing is applied"
+fresh; with_cluster; : > "$root/state/build-fails"; run deploy.sh forecast
+if [ "$code" != 0 ] && [ "$(called 'start-build')" = 1 ] && [ "$(called 'kubectl .*apply')" = 0 ] \
+    && echo "$out" | grep -q "FAILED" && echo "$out" | grep -q "exit status 1"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a repository ECR does not answer about starts no build and applies nothing"
+fresh; with_cluster; with_forecast; echo "ecr describe-images" > "$root/state/broken"; run deploy.sh forecast
+if [ "$code" != 0 ] && [ "$(called 'start-build|kubectl .*apply')" = 0 ] && echo "$out" | grep -q "could not be asked"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast --model large names the prefix, the label and the repository of the large model"
+fresh; with_cluster; run deploy.sh forecast --model large
+applied=$(state applied.yaml)
+if [ "$code" = 0 ] && echo "$applied" | grep -q "{ name: MODEL_PREFIX, value: \"models/chronos-3-large/$LARGE_REVISION/\" }" \
+    && echo "$applied" | grep -q "{ name: MODEL_LABEL, value: \"chronos-3-large@${LARGE_REVISION:0:8}\" }" \
+    && [ "$(called "start-build .*$(variable MODEL_NAME chronos-3-large) $(variable MODEL_REPO amazon/chronos-3-large) $(variable MODEL_REVISION "$LARGE_REVISION")")" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast without --model keeps the size the Deployment serves, and --model base goes back"
+: > "$root/calls"; rm "$root/state/applied.yaml"; run deploy.sh forecast; kept_code=$code; kept=$(grep -c "chronos-3-large@${LARGE_REVISION:0:8}" "$root/state/applied.yaml" 2>/dev/null)
+kept_builds=$(called 'codebuild')
+run deploy.sh forecast --model base
+if [ "$code" = 0 ] && [ "$kept_code" = 0 ] && [ "$kept" = 2 ] && [ "$kept_builds" = 0 ] \
+    && [ "$(state chronos)" = "chronos-3-base@${BASE_REVISION:0:8}" ]; then ok "$name"; else no "$name" "kept: $kept_code $kept $kept_builds $(report)"; fi
+
+name="forecast --off is one kubectl scale to 0 and no aws call"
+fresh; with_cluster; with_forecast; with_chronos; run deploy.sh forecast --off
+if [ "$code" = 0 ] && [ "$(echo "$calls" | wc -l)" = 1 ] \
+    && [ "$calls" = "kubectl --context $CONTEXT -n spot-monitor scale deployment/spot-monitor-chronos --replicas=0" ] \
+    && [ "$(state chronos-replicas)" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast during a pause applies 0 Pods and waits for none"
+fresh; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast
+if [ "$code" = 0 ] && grep -q "^  replicas: 0$" "$root/state/applied.yaml" && [ "$(called 'rollout status')" = 0 ] \
+    && echo "$out" | grep -q "pause"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast --dry-run deletes the change set, starts no build and asks the server to try the objects"
+fresh; with_cluster; run deploy.sh forecast --dry-run
+if [ "$code" = 0 ] && [ "$(called delete-change-set)" = 1 ] && [ "$(called 'execute-change-set|codebuild|s3 cp')" = 0 ] \
+    && [ "$(called 'kubectl .*apply --dry-run=server')" = 1 ] && [ "$(called 'kubectl .*apply')" = 1 ] \
+    && [ -z "$(state applied.yaml)" ] && [ ! -f "$root/state/stack-spot-monitor-forecast.json" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="--model with another value, and --off or --model on another step, exit 2 without a call"
+fresh; with_cluster
+run deploy.sh forecast --model huge; a=$code; run deploy.sh forecast --model; b=$code
+run deploy.sh manifests --off; c=$code; run deploy.sh status --model base; d=$code
+if [ "$a$b$c$d" = 2222 ] && [ -z "$calls" ] && echo "$out" | grep -q "forecast \[--off\] \[--model base|large\] \[--dry-run\]"; then ok "$name"; else no "$name" "$a$b$c$d $(report)"; fi
+
+name="status prints the forecast stack and the serving Deployment with its model and node type"
+fresh; with_cluster; with_forecast; with_chronos; run deploy.sh status
+if [ "$code" = 0 ] && echo "$out" | grep -q "spot-monitor-forecast .*CREATE_COMPLETE" \
+    && echo "$out" | grep -qE "spot-monitor-chronos[[:space:]]+ready: 1/1[[:space:]]+model: chronos-3-base@b65dbfd2[[:space:]]+node: g6.xlarge" \
+    && [ "$(called 'create-change-set|apply|patch|delete|scale')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
 # ---------------------------------------------------------------- create-user.sh
 typed="Made-Up-Test-Value-1"
 name="create-user refuses a password given as an argument: exit 2 with the usage and no call"
@@ -594,6 +762,24 @@ name="a cluster that does not answer stops cleanup before core is deleted"
 deployed; rm "$root/state/stack-spot-monitor-edge.json"; echo "get namespace" > "$root/state/broken"; run cleanup.sh all --yes
 if [ "$code" != 0 ] && [ "$(called 'delete-stack|s3 rm|delete namespace')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
 
+name="cleanup all --yes empties the model bucket and deletes the forecast stack after the namespace and before core"
+deployed; with_forecast; run cleanup.sh all --yes
+steps=$(echo "$calls" | grep -oE 'delete-stack .*--stack-name [a-z-]+|delete ingress|delete namespace|s3 rm s3://[a-z-]+' | sed -E 's/.*--stack-name //; s#s3 rm s3://#empty #' | tr '\n' ' ')
+if [ "$code" = 0 ] && [ "$steps" = "spot-monitor-edge delete ingress delete namespace empty $MODEL_BUCKET_TEST spot-monitor-forecast empty spot-monitor-data-test spot-monitor-core " ] \
+    && [ "$(called "s3 rm s3://$MODEL_BUCKET_TEST --recursive")" = 1 ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
+
+name="cleanup refuses a model bucket whose name does not start with spot-monitor, before the first delete"
+deployed; with_forecast
+jq '(.Outputs[] | select(.OutputKey == "ModelBucketName") | .OutputValue) = "other-bucket"' "$root/state/stack-spot-monitor-forecast.json" > "$root/keep" \
+  && mv "$root/keep" "$root/state/stack-spot-monitor-forecast.json"
+run cleanup.sh all --yes
+if [ "$code" != 0 ] && [ "$(called 'delete-stack|delete ingress|delete namespace|s3 rm')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="cleanup refuses a forecast stack that does not carry the tag Project=spot-monitor"
+deployed; with_forecast; jq '.Tags = []' "$root/state/stack-spot-monitor-forecast.json" > "$root/keep" && mv "$root/keep" "$root/state/stack-spot-monitor-forecast.json"
+run cleanup.sh all --yes
+if [ "$code" != 0 ] && [ "$(called 'delete-stack|delete ingress|delete namespace|s3 rm')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
+
 # ---------------------------------------------------------------- pause.sh
 name="pause on patches every CronJob with suspend true"
 fresh; with_cluster; run pause.sh on
@@ -607,6 +793,27 @@ if [ "$code" = 0 ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ]; th
 name="pause without on or off exits 2, and with no CronJob it fails"
 fresh; run pause.sh; first=$code; run pause.sh on
 if [ "$first" = 2 ] && [ "$code" != 0 ] && [ "$(called 'patch')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+# the order of the pause calls that matter, one word each
+pause_order() { echo "$calls" | grep -oE 'patch cronjob[^ ]* .*"suspend":(true|false)|scale deployment/spot-monitor-chronos --replicas=[0-9]+' \
+  | sed -E 's/.*"suspend":true/suspend/; s/.*"suspend":false/resume/; s/.*--replicas=/pods-/' | uniq | tr '\n' ' '; }
+
+name="pause on suspends the CronJobs and then scales the serving Deployment to 0"
+fresh; with_cluster; with_chronos; run pause.sh on
+if [ "$code" = 0 ] && [ "$(pause_order)" = "suspend pods-0 " ] && [ "$(state chronos-replicas)" = 0 ] \
+    && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ]; then ok "$name"; else no "$name" "$(pause_order)"$'\n'"$(report)"; fi
+
+name="pause off scales the serving Deployment to 1 and then resumes the CronJobs"
+: > "$root/calls"; run pause.sh off
+if [ "$code" = 0 ] && [ "$(pause_order)" = "pods-1 resume " ] && [ "$(state chronos-replicas)" = 1 ]; then ok "$name"; else no "$name" "$(pause_order)"$'\n'"$(report)"; fi
+
+name="pause without a serving Deployment scales nothing"
+fresh; with_cluster; run pause.sh on
+if [ "$code" = 0 ] && [ "$(called 'scale')" = 0 ] && [ "$(called 'patch cronjob.* .*"suspend":true')" = 5 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a cluster that does not answer about the serving Deployment stops pause before any change"
+fresh; with_cluster; with_chronos; echo "get deployment" > "$root/state/broken"; run pause.sh on
+if [ "$code" != 0 ] && [ "$(called 'patch|scale')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 # ---------------------------------------------------------------- preflight.sh
 name="preflight --emit-env writes the environment file and prints no ID in full"

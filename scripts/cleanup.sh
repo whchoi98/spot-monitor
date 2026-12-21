@@ -13,6 +13,10 @@
 #   3. core        empties the bucket, then stack spot-monitor-core (the stack empties the
 #                  image repository itself)
 #
+# Between 2 and 3, when the forecast step was deployed: empties the model bucket, then stack
+# spot-monitor-forecast (the stack empties the serving image repository itself). The serving
+# Deployment is gone with the namespace by then, so its Pod Identity association has no Pod.
+#
 # It handles only what carries the mark of the app: a stack and an ALB the tag
 # Project=spot-monitor, the namespace the label app.kubernetes.io/part-of=spot-monitor, a
 # bucket a name that starts with spot-monitor. Every mark is checked before the first
@@ -84,6 +88,16 @@ if [ "$has_core" = 1 ]; then
     *) refuse "the data bucket's name does not start with $PROJECT"; exit 1 ;;
   esac
 fi
+stack_mark "$FORECAST_STACK" || exit 1
+has_forecast=0; [ -n "$STACK_JSON" ] && has_forecast=1
+model_bucket=""
+if [ "$has_forecast" = 1 ]; then
+  model_bucket=$(json_output "$STACK_JSON" ModelBucketName)
+  case "$model_bucket" in
+    ""|"$PROJECT"*) ;;
+    *) refuse "the model bucket's name does not start with $PROJECT"; exit 1 ;;
+  esac
+fi
 has_namespace=0
 case "$(namespace_state)" in
   unknown) refuse "the cluster could not be asked about namespace $NAMESPACE"; exit 1 ;;
@@ -134,6 +148,17 @@ else
     kube delete namespace "$NAMESPACE" --wait=true --timeout=600s || stop manifests
   fi
   gone "namespace $NAMESPACE and the internal ALB $ALB_NAME"
+fi
+
+# ---------------------------------------------------------------- forecast (between 2 and 3)
+if [ "$has_forecast" = 1 ]; then
+  if [ -n "$model_bucket" ]; then
+    aws s3 rm "s3://$model_bucket" --recursive --only-show-errors --region "$AWS_REGION" || stop forecast
+    gone "the objects of the model bucket"
+  fi
+  delete_stack "$FORECAST_STACK" || stop forecast
+else
+  echo "$FORECAST_STACK: not there"
 fi
 
 # ---------------------------------------------------------------- 3. core

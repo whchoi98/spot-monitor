@@ -1,0 +1,160 @@
+# The Chronos-3 serving server of the forecasts: one Pod with one GPU, the Service the forecast
+# job calls, and the policy that lets only that job in.
+#
+# Applied by scripts/deploy.sh forecast, not by the manifests step: its image and bucket come from
+# the stack spot-monitor-forecast. The Pod runs on an On-Demand node of the shared node pool gpu
+# (amd64, private subnets). Nothing here holds the node in place: when Karpenter replaces the
+# node, the Pod starts again on a new one and the forecast job waits for it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spot-monitor-chronos
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spot-monitor-chronos
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-chronos
+    app.kubernetes.io/part-of: spot-monitor
+  annotations:
+    # what scripts/deploy.sh forecast reads to keep the model size of the last deployment
+    spot-monitor/model: "${MODEL_LABEL}"
+spec:
+  replicas: ${CHRONOS_REPLICAS}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spot-monitor-chronos
+  # One GPU: the old Pod leaves before the new one starts.
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spot-monitor-chronos
+        app.kubernetes.io/part-of: spot-monitor
+      annotations:
+        # The cluster's instrumentation and mesh add nothing to this Pod.
+        instrumentation.opentelemetry.io/inject-python: "false"
+        instrumentation.opentelemetry.io/inject-java: "false"
+        instrumentation.opentelemetry.io/inject-nodejs: "false"
+        instrumentation.opentelemetry.io/inject-dotnet: "false"
+        sidecar.istio.io/inject: "false"
+    spec:
+      serviceAccountName: spot-monitor-chronos
+      terminationGracePeriodSeconds: 30
+      nodeSelector:
+        node-pool: gpu
+        karpenter.sh/capacity-type: on-demand
+      tolerations:
+        - { key: nvidia.com/gpu, operator: Equal, value: "true", effect: NoSchedule }
+      # One 24 GB GPU is enough; the larger sizes of these families cost more for the same GPU.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: karpenter.k8s.aws/instance-family, operator: In, values: [g6, g5] }
+                  - { key: karpenter.k8s.aws/instance-size, operator: In, values: [xlarge, 2xlarge] }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: chronos
+          image: ${CHRONOS_IMAGE}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - { name: MODEL_BUCKET, value: "${MODEL_BUCKET}" }
+            - { name: MODEL_PREFIX, value: "${MODEL_PREFIX}" }
+            - { name: MODEL_LABEL, value: "${MODEL_LABEL}" }
+            # The model comes from the bucket. A lookup at Hugging Face fails instead of downloading.
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: TRANSFORMERS_OFFLINE, value: "1" }
+            # caches of the libraries go to the scratch folder
+            - { name: HOME, value: /tmp }
+          resources:
+            requests:
+              cpu: "1"
+              memory: 6Gi
+            limits:
+              memory: 12Gi
+              nvidia.com/gpu: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: models, mountPath: /models }
+          # /readyz answers 200 once the model is copied from the bucket and loaded on the GPU:
+          # up to 15 minutes on a new node.
+          startupProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # A long prediction does not stop /healthz from answering.
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: models
+          emptyDir:
+            sizeLimit: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spot-monitor-chronos
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: spot-monitor-chronos
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Only the Pods of the forecast job reach the server. The API Pods do not: a visitor's request
+# never starts a prediction.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: spot-monitor-chronos
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: spot-monitor-chronos
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: spot-monitor-forecast
+      ports:
+        - { protocol: TCP, port: 8080 }

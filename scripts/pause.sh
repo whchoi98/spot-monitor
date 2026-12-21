@@ -8,6 +8,11 @@
 #   off   every CronJob runs on its schedule again.
 #
 # While a pause is on, scripts/deploy.sh manifests and backfill leave the prices job suspended.
+#
+# The forecast serving Deployment (scripts/deploy.sh forecast) follows the pause when it exists:
+# on scales it to 0 Pods after the CronJobs are suspended, so its GPU node goes away; off scales
+# it to 1 Pod before the CronJobs resume. scripts/deploy.sh forecast applies 0 Pods while a
+# pause is on.
 set -u
 # shellcheck disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/deploy.sh"
@@ -28,7 +33,25 @@ if [ -z "$jobs" ]; then
   exit 1
 fi
 
+# serving: 1 when the forecast serving Deployment exists
+serving=0
+if found=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o name 2>&1); then
+  serving=1
+elif ! echo "$found" | grep -q "NotFound"; then
+  echo "the cluster could not be asked about the Deployment $CHRONOS_NAME; nothing was changed" >&2
+  exit 1
+fi
+scale_serving() {
+  if kube -n "$NAMESPACE" scale "deployment/$CHRONOS_NAME" --replicas="$1" >/dev/null; then
+    echo "$CHRONOS_NAME: Pods: $1"
+  else
+    echo "$CHRONOS_NAME: could not be scaled" >&2
+    failed=1
+  fi
+}
+
 failed=0
+if [ "$serving" = 1 ] && [ "$value" = false ]; then scale_serving 1; fi
 for job in $jobs; do
   if kube -n "$NAMESPACE" patch "$job" --type merge -p "{\"spec\":{\"suspend\":$value}}" >/dev/null; then
     echo "${job##*/}: suspended: $value"
@@ -37,4 +60,5 @@ for job in $jobs; do
     failed=1
   fi
 done
+if [ "$serving" = 1 ] && [ "$value" = true ]; then scale_serving 0; fi
 exit "$failed"

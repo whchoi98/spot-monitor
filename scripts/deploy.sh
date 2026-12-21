@@ -11,6 +11,16 @@
 #   backfill   the first load of the price history; the prices job is suspended meanwhile
 #   status     the two stacks, the address and the CronJobs
 #
+#   scripts/deploy.sh forecast [--off] [--model base|large] [--dry-run]
+#
+#   forecast   the stack spot-monitor-forecast (image repository, model bucket, build project,
+#              role of the serving Pod), the serving image and the model copy when they are
+#              missing (both made by CodeBuild), then the Chronos-3 serving Deployment with
+#              one Pod on a GPU node. Run it after manifests: it needs the namespace.
+#              --model   the model size; without it the size the Deployment serves now, or base
+#              --off     only scales the Deployment to 0 Pods (the GPU node goes away after 10
+#                        minutes; the stack, the image and the model copy stay)
+#
 # --dry-run makes a change set, prints what would change and deletes it; for manifests and
 # backfill the cluster tries the objects without storing them.
 # Real values come from infra/env.local.sh (written by scripts/preflight.sh --emit-env).
@@ -26,11 +36,15 @@ ALB_NAME="spot-monitor-icn-private"
 API_NAME="spot-monitor-api"
 PRICES_CRONJOB="spot-monitor-prices"
 BACKFILL_JOB="spot-monitor-backfill"
+FORECAST_STACK="spot-monitor-forecast"
+CHRONOS_NAME="spot-monitor-chronos"
 export AWS_PAGER=""
 
 # The variables the manifests take. envsubst replaces these and nothing else.
 MANIFEST_VARS='${IMAGE} ${TABLE_NAME} ${BUCKET_NAME} ${COGNITO_DOMAIN} ${COGNITO_CLIENT_ID} ${COGNITO_USER_POOL_ID} ${COOKIE_KEY_SECRET_ID} ${PUBLIC_BASE_URL} ${ALB_SUBNET_IDS} ${ALB_SG_ID} ${ALB_BACKEND_SG_ID} ${ORIGIN_VERIFY_VALUES} ${PRICES_SUSPEND}'
 MANIFEST_FILES="namespace.yaml api.yaml ingress.yaml cronjobs.yaml"
+# The variables of infra/k8s/chronos.yaml, which only the forecast step applies.
+CHRONOS_VARS='${CHRONOS_IMAGE} ${MODEL_BUCKET} ${MODEL_PREFIX} ${MODEL_LABEL} ${CHRONOS_REPLICAS}'
 
 # Reads infra/env.local.sh. The Region of every call is the home Region of regions.json,
 # the one file that holds region codes; an environment file for another Region is refused.
@@ -579,12 +593,210 @@ cmd_backfill() {
   return "$result"
 }
 
+# ---------------------------------------------------------------- forecast (plan 3)
+# chronos_tag: the first 12 hex characters of a SHA-256 over the files of serving/chronos, the
+# folder the serving image is built from.
+chronos_tag() {
+  local tag
+  if [ ! -f "$SM_ROOT/serving/chronos/Dockerfile" ]; then echo "serving/chronos/Dockerfile is missing: no image tag" >&2; return 1; fi
+  tag=$(
+    cd "$SM_ROOT/serving/chronos" || exit 1
+    find . \( -type d -name __pycache__ -prune \) -o \( -type f ! -name '*.pyc' -print0 \) \
+      | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12
+  )
+  if ! [[ "$tag" =~ ^[0-9a-f]{12}$ ]]; then echo "the serving image tag could not be computed" >&2; return 1; fi
+  printf '%s' "$tag"
+}
+
+# chronos_model: base or large, the size the Deployment serves now. Prints nothing when there
+# is no Deployment or its annotation names no model of models.json; fails when the cluster
+# could not be asked.
+chronos_model() {
+  local out label
+  if out=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o json 2>&1); then
+    label=$(printf '%s' "$out" | jq -r '.metadata.annotations["spot-monitor/model"] // empty')
+    jq -r --arg l "$label" 'to_entries[] | (.value.name + "@") as $start | select($l | startswith($start)) | .key' "$SM_ROOT/serving/chronos/models.json"
+  elif echo "$out" | grep -q "NotFound"; then
+    return 0
+  else
+    echo "the cluster could not be asked about the Deployment $CHRONOS_NAME. Nothing was changed." >&2
+    return 1
+  fi
+}
+
+# model_copy_state <bucket> <prefix>: present or missing, for the _COMPLETE marker of a model
+# copy. Fails when S3 could not be asked.
+model_copy_state() {
+  local err status=0
+  err=$(aws s3api head-object --region "$AWS_REGION" --bucket "$1" --key "$2_COMPLETE" 2>&1 >/dev/null) || status=$?
+  if [ "$status" = 0 ]; then echo present; return 0; fi
+  if echo "$err" | grep -qE '\(404\)|Not Found'; then echo missing; return 0; fi
+  echo "the model bucket could not be asked about the model copy. Nothing was applied." >&2
+  return 1
+}
+
+# run_build <project> <bucket> <tag> <NAME=value ...>: starts a build of the source
+# build/<tag>.zip with the variables and waits for its end. A build stops itself after an hour.
+run_build() {
+  local project=$1 bucket=$2 tag=$3 pair id status="" i started=$SECONDS
+  shift 3
+  local overrides=()
+  for pair in "$@"; do overrides+=("name=${pair%%=*},value=${pair#*=},type=PLAINTEXT"); done
+  id=$(aws codebuild start-build --region "$AWS_REGION" --project-name "$project" \
+    --source-type-override S3 --source-location-override "$bucket/build/$tag.zip" \
+    --environment-variables-override "${overrides[@]}" --query build.id --output text) || return 1
+  if [ -z "$id" ] || [ "$id" = None ]; then echo "the build could not be started" >&2; return 1; fi
+  echo "build ${id##*:} started ($1)"
+  for i in $(seq 1 260); do
+    status=$(aws codebuild batch-get-builds --region "$AWS_REGION" --ids "$id" --query 'builds[0].buildStatus' --output text 2>/dev/null) || status=""
+    case "$status" in
+      SUCCEEDED)
+        echo "build ${id##*:}: succeeded after $(( (SECONDS - started + 30) / 60 )) min"
+        return 0 ;;
+      FAILED|FAULT|STOPPED|TIMED_OUT)
+        echo "build ${id##*:}: $status after $(( (SECONDS - started + 30) / 60 )) min. Its failed phases:" >&2
+        aws codebuild batch-get-builds --region "$AWS_REGION" --ids "$id" --output json 2>/dev/null \
+          | jq -r '.builds[0].phases[]? | select(.phaseStatus != null and .phaseStatus != "SUCCEEDED") | "  \(.phaseType): \([.contexts[]?.message] | join(" ") | .[0:300])"' >&2
+        echo "  the log is in the group /aws/codebuild/$project" >&2
+        return 1 ;;
+    esac
+    if [ $((i % 8)) = 0 ]; then echo "build ${id##*:}: running, $(( (SECONDS - started) / 60 )) min so far"; fi
+    sleep 15
+  done
+  echo "build ${id##*:} still runs after 65 minutes" >&2
+  return 1
+}
+
+# upload_build_source <bucket> <tag>: serving/chronos as build/<tag>.zip, buildspec.yml at its top
+upload_build_source() {
+  local scratch result=0
+  scratch=$(mktemp -d) || return 1
+  if (cd "$SM_ROOT/serving/chronos" && zip -q -r "$scratch/source.zip" . -x '*__pycache__*' -x '*.pyc'); then
+    aws s3 cp "$scratch/source.zip" "s3://$1/build/$2.zip" --only-show-errors --region "$AWS_REGION" || result=1
+  else
+    echo "serving/chronos could not be packed" >&2
+    result=1
+  fi
+  rm -rf "$scratch"
+  return "$result"
+}
+
+# render_chronos <image> <bucket> <prefix> <label> <replicas>: infra/k8s/chronos.yaml with its variables filled
+render_chronos() {
+  CHRONOS_IMAGE=$1 MODEL_BUCKET=$2 MODEL_PREFIX=$3 MODEL_LABEL=$4 CHRONOS_REPLICAS=$5 \
+    envsubst "$CHRONOS_VARS" < "$SM_ROOT/infra/k8s/chronos.yaml"
+}
+
+# The forecast serving: the stack, the image and the model copy when missing, then the
+# Deployment. The repository address and the bucket name are read from the stack and go to the
+# cluster only; the terminal sees the tag and the model.
+cmd_forecast() {
+  local model=${FORECAST_MODEL:-} name repo revision prefix label tag forecast repository bucket project
+  local sourced=0 replicas=1 rc=0
+
+  if [ "${FORECAST_OFF:-0}" = 1 ]; then
+    kube -n "$NAMESPACE" scale "deployment/$CHRONOS_NAME" --replicas=0 || return 1
+    echo "$CHRONOS_NAME: 0 Pods. Its GPU node is removed about 10 minutes after the Pod left."
+    return 0
+  fi
+
+  if ! kube get namespace "$NAMESPACE" >/dev/null 2>&1; then
+    echo "namespace $NAMESPACE does not exist (or the cluster did not answer). Run scripts/deploy.sh manifests first; nothing was created." >&2
+    return 1
+  fi
+  if [ -z "$model" ]; then
+    model=$(chronos_model) || return 1
+    [ -n "$model" ] || model=base
+  fi
+  name=$(jq -r --arg m "$model" '.[$m].name // empty' "$SM_ROOT/serving/chronos/models.json")
+  repo=$(jq -r --arg m "$model" '.[$m].repo // empty' "$SM_ROOT/serving/chronos/models.json")
+  revision=$(jq -r --arg m "$model" '.[$m].revision // empty' "$SM_ROOT/serving/chronos/models.json")
+  if [ -z "$name" ] || [ -z "$repo" ] || ! [[ "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "serving/chronos/models.json has no usable entry for the model $model" >&2
+    return 1
+  fi
+  prefix="models/$name/$revision/"
+  label="$name@${revision:0:8}"
+  tag=$(chronos_tag) || return 1
+  echo "serving image tag: $tag, model: $label"
+
+  deploy_stack "$FORECAST_STACK" "$SM_ROOT/infra/forecast.yaml" "ClusterName=$CLUSTER_NAME" || return 1
+  forecast=$(stack_json "$FORECAST_STACK") || return 1
+  repository=""; bucket=""; project=""
+  if [ -n "$forecast" ]; then
+    repository=$(json_output "$forecast" ChronosRepositoryUri)
+    bucket=$(json_output "$forecast" ModelBucketName)
+    project=$(json_output "$forecast" BuildProjectName)
+  fi
+
+  if [ "${DRY_RUN:-0}" = 1 ]; then
+    echo "dry run: no build is started and nothing is applied"
+    # a stack that does not exist yet has no repository or bucket to name: the server tries the objects with stand-ins
+    render_chronos "${repository:-registry.invalid/$CHRONOS_NAME}:$tag" "${bucket:-pending}" "$prefix" "$label" 1 \
+      | kube apply --dry-run=server -f - || return 1
+    return 0
+  fi
+  if [ -z "$repository" ] || [ -z "$bucket" ] || [ -z "$project" ]; then
+    echo "the stack $FORECAST_STACK has no outputs: look at it before deploying again" >&2
+    return 1
+  fi
+
+  case "$(image_state "$repository" "$tag")" in
+    present) echo "the repository already holds the serving image $tag; not building again" ;;
+    missing)
+      upload_build_source "$bucket" "$tag" || return 1
+      sourced=1
+      run_build "$project" "$bucket" "$tag" "BUILD_MODE=image" "IMAGE_TAG=$tag" || return 1 ;;
+    *) echo "ECR could not be asked about the serving image $tag. Nothing was applied." >&2; return 1 ;;
+  esac
+  case "$(model_copy_state "$bucket" "$prefix")" in
+    present) echo "the model bucket already holds $label; not copying again" ;;
+    missing)
+      if [ "$sourced" = 0 ]; then upload_build_source "$bucket" "$tag" || return 1; fi
+      run_build "$project" "$bucket" "$tag" "BUILD_MODE=model" "MODEL_NAME=$name" "MODEL_REPO=$repo" "MODEL_REVISION=$revision" || return 1 ;;
+    *) return 1 ;;
+  esac
+
+  paused || rc=$?
+  case "$rc" in
+    0) replicas=0 ;;
+    1) replicas=1 ;;
+    *) echo "the cluster could not be asked about its CronJobs. Nothing was applied." >&2; return 1 ;;
+  esac
+  if ! render_chronos "$repository:$tag" "$bucket" "$prefix" "$label" "$replicas" | kube apply -f -; then
+    echo "the serving manifests were not applied: the cluster keeps what it had" >&2
+    return 1
+  fi
+  if [ "$replicas" = 0 ]; then
+    echo "$CHRONOS_NAME: applied with 0 Pods (a pause is on). scripts/pause.sh off starts it."
+    return 0
+  fi
+  # a new GPU node, the image pull, the model copy and the load: the startup probe allows 15 minutes
+  kube -n "$NAMESPACE" rollout status "deployment/$CHRONOS_NAME" --timeout=1200s || return 1
+  echo "$CHRONOS_NAME: ready, model $label"
+}
+
+# chronos_line: the serving Deployment in one line; nothing when it is not there
+chronos_line() {
+  local json node type="-"
+  json=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o json 2>/dev/null) || return 0
+  [ -n "$json" ] || return 0
+  node=$(kube -n "$NAMESPACE" get pods -l "app.kubernetes.io/name=$CHRONOS_NAME" -o jsonpath='{.items[0].spec.nodeName}' 2>/dev/null) || node=""
+  if [ -n "$node" ]; then
+    type=$(kube get node "$node" -o jsonpath='{.metadata.labels.node\.kubernetes\.io/instance-type}' 2>/dev/null) || type="-"
+  fi
+  printf '%s' "$json" | jq -r --arg t "${type:--}" \
+    '"\(.metadata.name)\tready: \(.status.readyReplicas // 0)/\(.spec.replicas // 0)\tmodel: \(.metadata.annotations["spot-monitor/model"] // "-")\tnode: \($t)"'
+}
+
 cmd_status() {
   local address
   printf '%-20s %-16s %s\n' "$CORE_STACK" "$AWS_REGION" "$(stack_status "$CORE_STACK")"
   printf '%-20s %-16s %s\n' "$EDGE_STACK" "$AWS_REGION" "$(stack_status "$EDGE_STACK")"
   address=$(stack_output "$EDGE_STACK" DistributionDomainName 2>/dev/null) || address=""
   if [ -n "$address" ]; then echo "address: https://$address"; fi
+  printf '%-20s %-16s %s\n' "$FORECAST_STACK" "$AWS_REGION" "$(stack_status "$FORECAST_STACK")"
+  chronos_line
   kube -n "$NAMESPACE" get cronjobs -o json 2>/dev/null \
     | jq -r '.items[]? | "\(.metadata.name)\tsuspended: \(.spec.suspend // false)\tlast success: \(.status.lastSuccessfulTime // "-")"' || true
 }
@@ -594,20 +806,36 @@ cmd_status() {
 main() {
   set -uo pipefail
   local usage="usage: $0 <core|image|manifests|edge|callback|backfill|status> [--dry-run]"
+  usage="$usage"$'\n'"       $0 forecast [--off] [--model base|large] [--dry-run]"
   local command=${1:-}
   [ "$#" -gt 0 ] && shift
   case "$command" in
     core|image|manifests|edge|callback|backfill|status) ;;
+    forecast) ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
   DRY_RUN=0
-  local arg
+  FORECAST_OFF=0
+  FORECAST_MODEL=""
+  local arg model_next=0 forecast_options=0
   for arg in "$@"; do
+    if [ "$model_next" = 1 ]; then
+      case "$arg" in
+        base|large) FORECAST_MODEL=$arg; model_next=0; continue ;;
+        *) echo "--model takes base or large" >&2; echo "$usage" >&2; exit 2 ;;
+      esac
+    fi
     case "$arg" in
       --dry-run) DRY_RUN=1 ;;
+      --off) FORECAST_OFF=1; forecast_options=1 ;;
+      --model) model_next=1; forecast_options=1 ;;
       *) echo "unknown option: $arg" >&2; echo "$usage" >&2; exit 2 ;;
     esac
   done
+  if [ "$model_next" = 1 ]; then echo "--model takes base or large" >&2; echo "$usage" >&2; exit 2; fi
+  if [ "$forecast_options" = 1 ] && [ "$command" != forecast ]; then
+    echo "--off and --model belong to the forecast step" >&2; echo "$usage" >&2; exit 2
+  fi
   export DRY_RUN
   load_env || exit 1
   "cmd_$command"

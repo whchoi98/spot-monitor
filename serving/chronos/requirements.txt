@@ -1,0 +1,5 @@
+# The three packages the server names. pip resolves the rest (transformers, pandas, numpy, ...)
+# inside the ranges chronos-forecasting gives; the build log lists what it installed.
+torch==2.16.0
+chronos-forecasting==3.0.0
+boto3==1.45.5
