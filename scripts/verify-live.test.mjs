@@ -135,6 +135,8 @@ describe('scripts/verify-live.mjs', () => {
     expect(out).toContain('[FAIL] the visitor count answers with numbers, hands out its cookie and refuses a signal of another site');
     expect(out).toContain('[FAIL] the status table shows rows without a sign-in');
     expect(out).toContain('[FAIL] the finder lists candidates');
+    expect(out).toContain('[FAIL] the GPU screen gives a verdict for GPU types');
+    expect(out).toContain('[FAIL] the model catalog answers with models collected in the last two days');
     expect(out).toContain('[FAIL] the page counts this browser as a visitor');
     expect(out).toContain(`[FAIL] the snapshot of ${HOME_REGION} answers without a login`);
     expect(out).toContain('[PASS] the ALB is internal and lets in only the CloudFront VPC origins on port 80: internal, 1 inbound rule over 2 security group(s): tcp 80 from the VPC origin group; 2 private subnets');

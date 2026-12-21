@@ -1,7 +1,8 @@
 import { gunzipSync } from 'node:zlib';
-import type { InstanceCatalog, InstanceSpec, RegionSnapshot, Rollout, ScoreConfigState, SeriesPoint, SeriesResponse, StatusResponse } from '@spot-monitor/shared';
+import { REGION_SCORE_KEY } from '@spot-monitor/shared';
+import type { InstanceCatalog, InstanceSpec, ModelCatalog, RegionSnapshot, Rollout, ScoreConfigState, SeriesPoint, SeriesResponse, StatusResponse } from '@spot-monitor/shared';
 import {
-  INSTANCE_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, priceSeriesPk, scoreSeriesPk, snapshotKey, writeJsonGz,
+  INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, priceSeriesPk, scoreSeriesPk, snapshotKey, writeJsonGz,
 } from '@spot-monitor/store';
 import type { ObjectStore } from '@spot-monitor/store';
 import { describe, expect, it, vi } from 'vitest';
@@ -158,6 +159,50 @@ describe('GET /api/catalog/instances', () => {
   });
 });
 
+describe('GET /api/catalog/models', () => {
+  const models: ModelCatalog = {
+    builtAt: NOW - 7200,
+    models: [{
+      id: 'a/b', name: 'B', params: 7_000_000_000, arch: null, gated: false, fetchedAt: NOW - 7200,
+      variants: [{ id: 'orig', label: 'BF16', format: 'safetensors', repo: 'a/b', bytes: 14_000_000_000, bitsPerParam: 16 }],
+    }],
+    skipped: [],
+  };
+  const withModels = async (o: Parameters<typeof setup>[0] = {}) => {
+    const s = await setup(o);
+    const { etag } = await writeJsonGz(s.inner, MODEL_CATALOG_KEY, models, { 'built-at': String(models.builtAt) });
+    await s.cache.refresh();
+    return { ...s, modelsEtag: etag };
+  };
+
+  it('answers 503 until the model catalog exists', async () => {
+    const res = await get((await setup()).app, '/api/catalog/models');
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: 'models-not-ready' });
+  });
+  it('sends the model catalog with its version and its age', async () => {
+    const { app, modelsEtag } = await withModels();
+    const res = await get(app, '/api/catalog/models');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['etag']).toBe(`"${modelsEtag.replaceAll('"', '')}"`);
+    expect(res.headers['x-data-age']).toBe('7200');
+    expect(res.headers['content-encoding']).toBe('gzip');
+    expect(JSON.parse(gunzipSync(res.rawPayload).toString('utf8'))).toEqual(models);
+  });
+  it('answers 304 to a browser that has this version', async () => {
+    const { app, modelsEtag } = await withModels();
+    const res = await get(app, '/api/catalog/models', { 'if-none-match': modelsEtag });
+    expect(res.statusCode).toBe(304);
+    expect(res.rawPayload.length).toBe(0);
+  });
+  it('answers anyone on the public site', async () => {
+    const { app } = await withModels({ config: { access: 'public', devAuth: false } });
+    const res = await get(app, '/api/catalog/models');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+});
+
 describe('GET /api/series', () => {
   const pricePk = (az: string) => priceSeriesPk(R, 'g6e.4xlarge', az);
 
@@ -197,26 +242,28 @@ describe('GET /api/series', () => {
     expect(body.days).toBe(14);
     expect(body.series[0]!.points).toEqual([[DAY19 + 600, 1.1], [DAY19 + 900, 1.3]]);
   });
-  it('reads the score series of a GPU type from its offered AZs', async () => {
+  it('reads the score series of a GPU type as one series for the region, leaving out the AZ series of the first scheme', async () => {
     const { app, table } = await setup();
     await table.putDays([
-      { pk: scoreSeriesPk(R, 't:g6e.4xlarge', 'apne2-az1'), day: '2026-12-19', points: [[DAY19 + 300, 9], [DAY19 + 2100, 7]] },
-      { pk: scoreSeriesPk(R, 't:g6e.4xlarge', 'apne2-az2'), day: '2026-12-19', points: [[DAY19 + 300, 1]] },
+      { pk: scoreSeriesPk(R, 't:g6e.4xlarge', REGION_SCORE_KEY), day: '2026-12-19', points: [[DAY19 + 300, 9], [DAY19 + 2100, 7]] },
+      { pk: scoreSeriesPk(R, 't:g6e.4xlarge', 'apne2-az1'), day: '2026-12-19', points: [[DAY19 + 300, 1]] },
     ]);
     const res = await get(app, `/api/series?kind=score&region=${R}&config=${encodeURIComponent('t:g6e.4xlarge')}`);
     expect(res.json()).toEqual({
       kind: 'score', region: R, config: 't:g6e.4xlarge', days: 14,
-      series: [
-        { az: 'ap-northeast-2a', azId: 'apne2-az1', points: [[DAY19 + 300, 9], [DAY19 + 2100, 7]] },
-        { az: 'ap-northeast-2c', azId: 'apne2-az3', points: [] },
-      ],
+      series: [{ az: R, azId: REGION_SCORE_KEY, points: [[DAY19 + 300, 9], [DAY19 + 2100, 7]] }],
     });
   });
-  it('reads the score series of a family from the AZs that offer one of its types', async () => {
+  it('reads the score series of a family', async () => {
     const { app, table } = await setup();
-    await table.putDays([{ pk: scoreSeriesPk(R, 'f:m7g', 'apne2-az2'), day: '2026-12-19', points: [[DAY19 + 300, 8]] }]);
+    await table.putDays([{ pk: scoreSeriesPk(R, 'f:m7g', REGION_SCORE_KEY), day: '2026-12-19', points: [[DAY19 + 300, 8]] }]);
     const body = (await get(app, `/api/series?kind=score&region=${R}&config=f:m7g`)).json<SeriesResponse>();
-    expect(body.series.map((s) => [s.azId, s.points.length])).toEqual([['apne2-az1', 0], ['apne2-az2', 1], ['apne2-az3', 0]]);
+    expect(body.series).toEqual([{ az: R, azId: REGION_SCORE_KEY, points: [[DAY19 + 300, 8]] }]);
+  });
+  it('answers with one empty score series when nothing is stored for the configuration yet', async () => {
+    const { app } = await setup();
+    const body = (await get(app, `/api/series?kind=score&region=${R}&config=f:m7g`)).json<SeriesResponse>();
+    expect(body.series).toEqual([{ az: R, azId: REGION_SCORE_KEY, points: [] }]);
   });
   it('refuses values outside the allowed ranges and formats', async () => {
     const { app } = await setup();
@@ -288,6 +335,21 @@ describe('GET /api/status', () => {
     ]);
     expect(body.scores).toMatchObject({ intervalSec: 3600, lastLimitErrAt: NOW - 5000, gpuAllActiveAt: null });
   });
+  it('expects the models job once a day', async () => {
+    const { app, table } = await setup();
+    await table.putItem(PK_COLLECT, 'models#all', { okAt: NOW - 500, count: 30, errAt: null, err: null });
+    const body = (await get(app, '/api/status')).json<StatusResponse>();
+    expect(body.jobs).toEqual([{ job: 'models', region: 'all', okAt: NOW - 500, count: 30, errAt: null, err: null, expectedIntervalSec: 86400 }]);
+  });
+  it('does not list the rollout item of the first score scheme as a job', async () => {
+    const { app, table } = await setup();
+    await table.putItem(PK_COLLECT, 'scores#rollout', { intervalSec: 1800, lastRunAt: NOW - 9000, lastLimitErrAt: NOW - 90000, newDay: '2026-12-19', newCount: 40, gpuAllActiveAt: null, maxActive: null });
+    await table.putItem(PK_COLLECT, 'scores#all', { okAt: NOW - 100, count: 40, errAt: null, err: null });
+    const body = (await get(app, '/api/status')).json<StatusResponse>();
+    expect(body.jobs.map((j) => `${j.job}#${j.region}`)).toEqual(['scores#all']);
+    // the pace shown is that of the scheme in use, which has no item yet
+    expect(body.scores).toMatchObject({ intervalSec: 1800, lastLimitErrAt: null });
+  });
   it('counts the score configurations by state, leaving out one whose type left the catalog', async () => {
     const { app, table } = await setup();
     await table.putItem(PK_SCORE_CONFIG, `${R}#t:g6e.4xlarge`, state('active', ['g6e.4xlarge']));
@@ -308,7 +370,7 @@ describe('GET /api/status', () => {
 describe('session', () => {
   it('refuses every data route without a session', async () => {
     const { app } = await setup({ config: { devAuth: false, cognito: { domain: 'x.auth.ap-northeast-2.amazoncognito.com', clientId: 'c', userPoolId: 'ap-northeast-2_AbCdEfGhI' } } });
-    for (const url of [`/api/snapshot/${R}`, '/api/catalog/instances', `/api/series?kind=price&region=${R}&type=g6e.4xlarge`, '/api/status', '/api/me']) {
+    for (const url of [`/api/snapshot/${R}`, '/api/catalog/instances', '/api/catalog/models', `/api/series?kind=price&region=${R}&type=g6e.4xlarge`, '/api/status', '/api/me']) {
       const res = await get(app, url);
       expect(res.statusCode, url).toBe(401);
       expect(res.json()).toEqual({ error: 'unauthorized' });

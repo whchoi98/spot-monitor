@@ -87,7 +87,8 @@ const FAMILY = /^[a-z0-9-]{1,20}$/;
 const TYPE = /^[a-z0-9-]+\.[a-z0-9-]+$/;
 const RANGE = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/;
 
-function parseRegion(text: string | null): string {
+/** The value of `region` an address gives: a short code or 'all'; anything else is the first region. */
+export function parseRegion(text: string | null): string {
   return text === ALL_REGIONS || (text != null && regionByShort(text)) ? text : DEFAULT_FILTERS.region;
 }
 

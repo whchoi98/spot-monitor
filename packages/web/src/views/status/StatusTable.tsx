@@ -22,7 +22,7 @@ import util from '../../styles/util.module.css';
 import { COMPARE_COLUMNS, filtersToQuery, firstDir, type Filters, type RegionColumn } from './filters.js';
 import { changeOf, type ChangePeriod } from './market.js';
 import { RegionAge } from './RegionAge.js';
-import { basisRange, finite } from './score.js';
+import { basisRange, finite, skipReasonText } from './score.js';
 import { loadState, waitingFor, WAIT_MESSAGE } from './regionState.js';
 import type { Row } from './rows.js';
 import { Spark } from './Spark.js';
@@ -92,7 +92,7 @@ export function scoreCell(s: RegionSummary, t: Prefs['t'], bare: boolean): { tit
     ),
   });
   if (s.scoreState === 'skipped') {
-    const reason = t(s.scoreReason === 'fewer-than-3-sizes' ? 'status.scoreReason.fewerThan3' : 'status.scoreReason.limit');
+    const reason = skipReasonText(s.scoreReason, t);
     if (bare) return unsaid(`${t('status.scoreNotCollected')}: ${reason}`);
     return {
       title: reason,

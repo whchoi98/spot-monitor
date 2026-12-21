@@ -39,7 +39,7 @@ export interface InstanceCatalog {
 }
 
 export type ScoreState = 'active' | 'pending' | 'skipped';
-export type ScoreSkipReason = 'fewer-than-3-sizes' | 'limit';
+export type ScoreSkipReason = 'fewer-than-3-sizes' | 'limit' | 'old-generation';
 
 export interface ScoreConfigInfo {
   kind: 'type' | 'family';
@@ -54,8 +54,8 @@ export interface AzStatus {
   spot: number | null;
   /** when this price took effect */
   spotAt: number | null;
+  /** always null: scores are collected per region (TypeStatus.score). A snapshot of the first scheme held AZ scores here. */
   score: number | null;
-  /** when this score was last collected */
   scoreAt: number | null;
   /**
    * The price in effect 24 hours and 7 days before the prices were collected. Null when this AZ had
@@ -70,6 +70,10 @@ export interface TypeStatus {
   od: number | null;
   interruption: Interruption | null;
   scoreConfigId: string | null;
+  /** Placement score of the region, 1 to 10. Null when none is collected; absent in a snapshot of the first scheme. */
+  score?: number | null;
+  /** when the region score was last collected */
+  scoreAt?: number | null;
   azs: AzStatus[];
   /**
    * The lowest price over the AZs at TREND_POINTS times, TREND_STEP_SEC apart, the last at the time

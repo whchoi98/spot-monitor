@@ -12,6 +12,7 @@ import { GroupBars } from './market/GroupBars.js';
 import { MarketPulse } from './market/MarketPulse.js';
 import { Movers } from './market/Movers.js';
 import { RegionCompare } from './market/RegionCompare.js';
+import { ScoreGrid } from './market/ScoreGrid.js';
 import { CATALOG_PATH, CATALOG_REFRESH_MS, loadState, waitingFor, WAIT_MESSAGE } from './regionState.js';
 import { buildRows, hasScores, sortRows } from './rows.js';
 import { StatusTable } from './StatusTable.js';
@@ -149,6 +150,7 @@ export function StatusView() {
           <Movers quotes={quotes} period={filters.chg} pending={pending} />
         </div>
       )}
+      {single === undefined && filters.mode === 'gpu' ? <ScoreGrid snapshots={loaded} catalog={catalog.data} codes={shown} waiting={!listed} /> : null}
       <FilterBar filters={filters} families={families} count={listed ? rows.length : null} compact={compact} scoreless={scoreless} />
       {/* the room of the table: it scrolls inside, and is only as tall as its rows */}
       <div className={styles.tableRoom}>

@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ObjectCache } from '../data/objectCache.js';
 import { Reuse } from '../data/reuse.js';
-import { RETENTION_DAYS, readSeries, seriesAzIds, seriesSubject, windowSeries } from '../data/series.js';
+import { RETENTION_DAYS, readSeries, seriesIds, seriesSubject, windowSeries } from '../data/series.js';
 import type { RawSeries } from '../data/series.js';
 import { RateWindow, clientAddress } from '../plugins/rateLimit.js';
 
@@ -24,7 +24,7 @@ const REUSE = { ttlSec: 300, maxEntries: 300 };
  */
 const RAW = { ttlSec: 20, maxEntries: 8 };
 /**
- * Reads of the table by this Pod in one minute. One read covers 90 days of every AZ of a type, so
+ * Reads of the table by this Pod in one minute. One read covers 90 days of every AZ of a type (or the score series of a region), so
  * this is what bounds the cost of a public page that anyone can ask for any type.
  */
 const READS = { limit: 30, windowSec: 60 };
@@ -53,7 +53,7 @@ export function registerSeries(api: FastifyInstance, o: { cache: ObjectCache; ta
     if (kept !== undefined) return kept;
     // nothing to read for a name the catalog does not have: it costs no read and is not kept,
     // because the names a client can make up have no end
-    if (seriesAzIds(catalog, q).length === 0) return windowSeries([], q, o.now());
+    if (seriesIds(catalog, q).length === 0) return windowSeries([], q, o.now());
 
     let read = raw.peek(subject) ?? raw.pending(subject);
     if (read === undefined) {

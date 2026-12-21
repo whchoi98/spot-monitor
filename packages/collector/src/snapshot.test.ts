@@ -1,3 +1,4 @@
+import { REGION_SCORE_KEY } from '@spot-monitor/shared';
 import type { InstanceCatalog, InstanceSpec, RegionSnapshot, ScoreConfigInfo } from '@spot-monitor/shared';
 import {
   ADVISOR_LAYER_KEY, INSTANCE_CATALOG_KEY, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, pricesLayerKey, readJsonGz, scoresLayerKey, snapshotKey, writeJsonGz,
@@ -49,7 +50,8 @@ const prices: PricesLayer = {
 };
 const scores: ScoresLayer = {
   region: R, updatedAt: 300,
-  latest: { 't:g6e.xlarge': { 'apne2-az1': [290, 9], 'apne2-az3': [291, 3] }, 'f:m7g': { 'apne2-az1': [292, 8] }, 'f:c6g': { 'apne2-az2': [250, 7] } },
+  // the AZ entry is what the first scheme wrote: the snapshot does not read it
+  latest: { 't:g6e.xlarge': { [REGION_SCORE_KEY]: [290, 9], 'apne2-az3': [291, 3] }, 'f:m7g': { [REGION_SCORE_KEY]: [292, 8] }, 'f:c6g': { [REGION_SCORE_KEY]: [250, 7] } },
 };
 const advisor: AdvisorLayer = { fetchedAt: 400, regions: { [R]: { 'm7g.large': { r: 1, s: 70 } } } };
 const configs: Record<string, ScoreConfigInfo> = {
@@ -131,9 +133,19 @@ describe('buildSnapshot', () => {
   });
   it('gives an offered AZ without a price a null price', () => {
     expect(typeOf(buildSnapshot(R, full, NOW), 'm7g.large').azs).toEqual([
-      { az: 'ap-northeast-2a', azId: 'apne2-az1', spot: 0.03, spotAt: 150, score: 8, scoreAt: 292, spot1d: null, spot7d: null },
+      { az: 'ap-northeast-2a', azId: 'apne2-az1', spot: 0.03, spotAt: 150, score: null, scoreAt: null, spot1d: null, spot7d: null },
       { az: 'ap-northeast-2b', azId: 'apne2-az2', spot: null, spotAt: null, score: null, scoreAt: null, spot1d: null, spot7d: null },
     ]);
+  });
+  it('gives a type the score of the region and the time it was collected, and no AZ a score', () => {
+    const snap = buildSnapshot(R, full, NOW);
+    expect(typeOf(snap, 'g6e.xlarge')).toMatchObject({ score: 9, scoreAt: 290 });
+    expect(typeOf(snap, 'm7g.large')).toMatchObject({ score: 8, scoreAt: 292 });
+    expect(snap.types.flatMap((t) => t.azs).every((a) => a.score === null && a.scoreAt === null)).toBe(true);
+  });
+  it('has a null score for an active configuration whose layer entry holds no region score', () => {
+    const azOnly: ScoresLayer = { region: R, updatedAt: 300, latest: { 't:g6e.xlarge': { 'apne2-az1': [290, 9] } } };
+    expect(typeOf(buildSnapshot(R, { ...full, scores: azOnly }, NOW), 'g6e.xlarge')).toMatchObject({ score: null, scoreAt: null });
   });
   it('leaves out a price for a type or an AZ that the catalog does not have', () => {
     const snap = buildSnapshot(R, full, NOW);
@@ -153,9 +165,9 @@ describe('buildSnapshot', () => {
   });
   it('has no score without a scores layer or for a skipped configuration', () => {
     const none = buildSnapshot(R, { ...full, scores: null }, NOW);
-    expect(none.types.flatMap((t) => t.azs).every((a) => a.score === null && a.scoreAt === null)).toBe(true);
+    expect(none.types.every((t) => t.score === null && t.scoreAt === null)).toBe(true);
     const snap = buildSnapshot(R, full, NOW);
-    expect(typeOf(snap, 'c6g.large').azs).toEqual([{ az: 'ap-northeast-2b', azId: 'apne2-az2', spot: null, spotAt: null, score: null, scoreAt: null, spot1d: null, spot7d: null }]);
+    expect(typeOf(snap, 'c6g.large')).toMatchObject({ score: null, scoreAt: null });
     expect(snap.scoreConfigs['f:c6g']).toEqual({ kind: 'family', types: ['c6g.large'], state: 'skipped', reason: 'fewer-than-3-sizes' });
   });
   it('leaves out a configuration that no offered type uses any more', () => {
@@ -171,8 +183,8 @@ describe('buildSnapshot', () => {
   });
   it('gives each AZ its name and its ID, ordered by name', () => {
     expect(typeOf(buildSnapshot(R, full, NOW), 'g6e.xlarge').azs).toEqual([
-      { az: 'ap-northeast-2a', azId: 'apne2-az1', spot: 0.7, spotAt: 160, score: 9, scoreAt: 290, spot1d: null, spot7d: null },
-      { az: 'ap-northeast-2c', azId: 'apne2-az3', spot: 0.8, spotAt: 161, score: 3, scoreAt: 291, spot1d: null, spot7d: null },
+      { az: 'ap-northeast-2a', azId: 'apne2-az1', spot: 0.7, spotAt: 160, score: null, scoreAt: null, spot1d: null, spot7d: null },
+      { az: 'ap-northeast-2c', azId: 'apne2-az3', spot: 0.8, spotAt: 161, score: null, scoreAt: null, spot1d: null, spot7d: null },
     ]);
   });
 });
@@ -214,7 +226,7 @@ const SEOUL_AZ_IDS = ['apne2-az1', 'apne2-az2', 'apne2-az3', 'apne2-az4'];
 const jobDeps = () =>
   fakeDeps({
     now: NOW,
-    ec2: { placementScores: async () => SEOUL_AZ_IDS.map((azId) => ({ azId, score: 7 })) },
+    ec2: { regionScores: async (regions) => regions.map((region) => ({ region, score: 7 })) },
     fetchJson: async () => fixture('advisor/spot-advisor.json'),
   });
 function failSnapshotWrites(deps: FakeDeps): void {
@@ -254,8 +266,9 @@ describe('jobs and the snapshot', () => {
     expect(snap.scoresAt).toBe(NOW + 180);
     const gpu = typeOf(snap, 'g6e.4xlarge');
     expect(gpu.scoreConfigId).toBe('t:g6e.4xlarge');
+    expect(gpu).toMatchObject({ score: 7, scoreAt: NOW + 180 });
     expect(gpu.azs.length).toBeGreaterThan(0);
-    expect(gpu.azs.every((a) => a.score === 7 && a.scoreAt === NOW + 180)).toBe(true);
+    expect(gpu.azs.every((a) => a.score === null && a.scoreAt === null)).toBe(true);
     expect(snap.scoreConfigs['t:g6e.4xlarge']).toMatchObject({ kind: 'type', state: 'active' });
   });
 

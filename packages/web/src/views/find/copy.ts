@@ -87,7 +87,8 @@ export function asgOverrides(types: string[]): string {
 
 /**
  * The AWS CLI command that asks for the placement score of these types for the capacity needed,
- * one score per AZ. It runs in the account of whoever copies it, which is where the answer counts.
+ * one score per region as the collected score is. It runs in the account of whoever copies it,
+ * which is where the answer counts.
  */
 export function scoreCommand(o: { types: string[]; regions: string[]; cap: number }): string {
   return [
@@ -96,7 +97,6 @@ export function scoreCommand(o: { types: string[]; regions: string[]; cap: numbe
     `  --instance-types ${o.types.join(' ')} \\`,
     `  --target-capacity ${o.cap} \\`,
     '  --target-capacity-unit-type units \\',
-    '  --single-availability-zone \\',
     `  --region-names ${o.regions.join(' ')}`,
   ].join('\n');
 }

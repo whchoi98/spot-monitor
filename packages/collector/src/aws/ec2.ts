@@ -7,7 +7,7 @@ import {
   GetSpotPlacementScoresCommand,
 } from '@aws-sdk/client-ec2';
 import type { InstanceTypeInfo, _InstanceType } from '@aws-sdk/client-ec2';
-import { HOME_REGION, parseType } from '@spot-monitor/shared';
+import { parseType } from '@spot-monitor/shared';
 import type { GpuSpec, InstanceSpec } from '@spot-monitor/shared';
 import type { Ec2Api, SpotPriceRecord } from '../deps.js';
 
@@ -78,23 +78,25 @@ export function makeEc2Api(): Ec2Api {
       } while (token);
     },
 
-    // A response holds at most the top 10 AZs, so each request names one region.
-    async placementScores(region, instanceTypes) {
-      const out: Array<{ azId: string; score: number }> = [];
+    // One request names every region and gets a score per region; a response holds up to 10
+    // regions. `via` is the regional endpoint that is asked: the service counts new request
+    // configurations per endpoint, whatever regions the request names.
+    async regionScores(regions, instanceTypes, via) {
+      const out: Array<{ region: string; score: number }> = [];
       let token: string | undefined;
       do {
-        const res = await client(HOME_REGION).send(
+        const res = await client(via).send(
           new GetSpotPlacementScoresCommand({
             InstanceTypes: instanceTypes,
             TargetCapacity: 1,
             TargetCapacityUnitType: 'units',
-            SingleAvailabilityZone: true,
-            RegionNames: [region],
+            SingleAvailabilityZone: false,
+            RegionNames: regions,
             NextToken: token,
           }),
         );
         for (const s of res.SpotPlacementScores ?? []) {
-          if (s.AvailabilityZoneId && typeof s.Score === 'number') out.push({ azId: s.AvailabilityZoneId, score: s.Score });
+          if (s.Region && typeof s.Score === 'number') out.push({ region: s.Region, score: s.Score });
         }
         token = res.NextToken || undefined;
       } while (token);

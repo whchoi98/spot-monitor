@@ -14,7 +14,11 @@ export function basisRange(types: string[]): { first: string; last: string } | n
 const SKIP_REASON: Record<NonNullable<RegionSummary['scoreReason']>, MessageKey> = {
   'fewer-than-3-sizes': 'status.scoreReason.fewerThan3',
   limit: 'status.scoreReason.limit',
+  'old-generation': 'status.scoreReason.oldGeneration',
 };
+
+/** Why a score is not collected, in words. A skipped state without a reason reads as the limit. */
+export const skipReasonText = (reason: RegionSummary['scoreReason'], t: Prefs['t']): string => t(SKIP_REASON[reason ?? 'limit']);
 
 /**
  * Why a type has no score in a region, as the state and its reason in words. Null when the score
@@ -22,7 +26,7 @@ const SKIP_REASON: Record<NonNullable<RegionSummary['scoreReason']>, MessageKey>
  */
 export function scoreGap(s: Pick<RegionSummary, 'scoreState' | 'scoreReason'>, t: Prefs['t']): { state: string; reason: string } | null {
   if (s.scoreState === 'active') return null;
-  if (s.scoreState === 'skipped') return { state: t('status.scoreNotCollected'), reason: t(SKIP_REASON[s.scoreReason ?? 'limit']) };
+  if (s.scoreState === 'skipped') return { state: t('status.scoreNotCollected'), reason: skipReasonText(s.scoreReason, t) };
   if (s.scoreState === 'pending') return { state: t('status.scorePending'), reason: t('status.scorePendingNote') };
   return { state: t('status.scoreNotCollected'), reason: t('status.scorePendingNote') };
 }

@@ -12,6 +12,7 @@ import { UpdatePrompt } from './pwa/UpdatePrompt.js';
 import util from './styles/util.module.css';
 import { CollectView } from './views/collect/CollectView.js';
 import { FindView } from './views/find/FindView.js';
+import { GpuView } from './views/gpu/GpuView.js';
 import { StatusView } from './views/status/StatusView.js';
 
 export function App() {
@@ -49,6 +50,7 @@ export function App() {
             <h1 className={screen ? util.visuallyHidden : styles.title}>{title}</h1>
             {path === '/' ? <StatusView /> : null}
             {path === '/find' ? <FindView /> : null}
+            {path === '/gpu' ? <GpuView /> : null}
             {path === '/collect' ? <CollectView /> : null}
             {screen ? null : (
               <p className={styles.lead}>

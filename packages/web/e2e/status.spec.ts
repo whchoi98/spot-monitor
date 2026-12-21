@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { FIRST_REGION, GENERAL_TYPES, GPU_TYPES, expectTypes, msg, option, radio, rows, rowTypes, storePref } from './helpers.js';
+import { FIRST_REGION, GENERAL_TYPES, GPU_TYPES, expectTypes, msg, option, radio, rows, rowTypes, storePref, watchProblems } from './helpers.js';
 
 const spotColumn = `${FIRST_REGION}.spot`;
 
@@ -244,6 +244,73 @@ test('opening g6e.4xlarge shows its screen with the quote, the AZ table and a pr
   await expect(view).toHaveCount(0);
   await expect(page).not.toHaveURL(/open=/);
   await expect(row).toBeFocused();
+});
+
+test('the type screen draws the price history as daily candles and as lines again, and sets Spot beside On-Demand by region', async ({ page }) => {
+  const problems = await watchProblems(page);
+  await page.goto('/?open=g6e.4xlarge');
+  const view = page.locator('[data-view="type"]');
+  await expect(view.locator('[data-chart="price"] svg path').first()).toBeVisible();
+
+  await view.locator('label:has(input[value="candle"])').click();
+  await expect(view.locator('[data-chart="candle"] svg').first()).toBeVisible();
+  await expect(view.locator('[data-chart="price"]')).toHaveCount(0);
+  await view.locator('label:has(input[value="line"])').click();
+  await expect(view.locator('[data-chart="price"] svg path').first()).toBeVisible();
+  await expect(view.locator('[data-chart="candle"]')).toHaveCount(0);
+
+  const gaps = view.locator('[data-panel="type-gaps"]');
+  await expect(gaps.getByRole('heading', { name: msg('ko', 'chart.gap.title') })).toBeVisible();
+  await expect(gaps.locator('[data-chart="gap"] svg').first()).toBeVisible();
+  // the chart keeps a table for screen readers: a row for every region that has both prices
+  await expect(gaps.locator('[data-chart="gap"] table tbody tr')).toHaveCount(4);
+  expect(problems).toEqual([]);
+});
+
+for (const lang of ['ko', 'en'] as const) {
+  test(`no dot of the regional price chart lies on a name or a figure, ${lang}`, async ({ page }) => {
+    await storePref(page, 'sm.lang', lang);
+    await page.goto('/?open=g6e.4xlarge');
+    const chart = page.locator('[data-chart="gap"] svg').first();
+    await expect(chart).toBeVisible();
+    // the chart places its legend by the widths of a text face: in another face a dot lands on the name before it
+    const covered = await chart.evaluate((svg) => {
+      const dots = [...svg.querySelectorAll('circle')].map((dot) => dot.getBoundingClientRect());
+      return [...svg.querySelectorAll('text')].flatMap((text) => {
+        const box = text.getBoundingClientRect();
+        const hit = dots.some((dot) => Math.min(box.right, dot.right) - Math.max(box.left, dot.left) > 0.5 && Math.min(box.bottom, dot.bottom) - Math.max(box.top, dot.top) > 0.5);
+        return hit && text.textContent ? [text.textContent] : [];
+      });
+    });
+    expect(covered).toEqual([]);
+    // and a gap is left between the first name of the legend and the dot of the second
+    const gap = await chart.evaluate((svg) => {
+      const legend = [...svg.querySelectorAll(':scope > g[aria-hidden="true"] > text')].map((text) => text.getBoundingClientRect());
+      const dots = [...svg.querySelectorAll(':scope > g[aria-hidden="true"] > circle')].map((dot) => dot.getBoundingClientRect());
+      return legend[0] && dots[1] ? dots[1].left - legend[0].right : null;
+    });
+    expect(gap).not.toBeNull();
+    expect(gap ?? 0).toBeGreaterThanOrEqual(2);
+  });
+}
+
+test('the GPU view of all regions charts the best placement score of every GPU model by region; other views have no such chart', async ({ page }) => {
+  const problems = await watchProblems(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?region=all&mode=gpu');
+  const scores = page.locator('[data-panel="scores"]');
+  await expect(scores.getByRole('heading', { name: msg('ko', 'chart.scores.title') })).toBeVisible();
+  await expect(scores.locator('[data-chart="scores"] svg').first()).toBeVisible();
+  // a row of the chart's table for every cell that has a score
+  expect(await scores.locator('[data-chart="scores"] table tbody tr').count()).toBeGreaterThan(1);
+
+  await page.goto('/?region=all');
+  await expect(rows(page).first()).toBeVisible();
+  await expect(page.locator('[data-panel="scores"]')).toHaveCount(0);
+  await page.goto('/?mode=gpu');
+  await expect(rows(page).first()).toBeVisible();
+  await expect(page.locator('[data-panel="scores"]')).toHaveCount(0);
+  expect(problems).toEqual([]);
 });
 
 test('Ctrl+K, a part of a name and Enter open that type', async ({ page }) => {

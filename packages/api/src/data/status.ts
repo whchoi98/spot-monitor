@@ -1,10 +1,10 @@
 import { SCORE_BASE_INTERVAL_SEC, scoreConfigIdFor } from '@spot-monitor/shared';
 import type { CollectStatus, InstanceCatalog, JobStatus, Rollout, ScoreConfigState, StatusResponse } from '@spot-monitor/shared';
-import { PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, scoreConfigSk } from '@spot-monitor/store';
+import { PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, SK_ROLLOUT_FIRST_SCHEME, scoreConfigSk } from '@spot-monitor/store';
 import type { TableStore } from '@spot-monitor/store';
 
 /** Seconds between two runs of each schedule. The scores schedule follows its rollout item; backfill has none. */
-const EXPECTED_INTERVAL_SEC: Record<string, number> = { prices: 600, advisor: 21600, catalog: 86400 };
+const EXPECTED_INTERVAL_SEC: Record<string, number> = { prices: 600, advisor: 21600, catalog: 86400, models: 86400 };
 
 const currentKeys = new WeakMap<InstanceCatalog, Set<string>>();
 
@@ -37,7 +37,8 @@ export async function loadStatus(table: TableStore, catalog: InstanceCatalog | n
   const jobs: JobStatus[] = [];
   for (const item of items) {
     const sep = item.sk.indexOf('#');
-    if (item.sk === SK_ROLLOUT || sep <= 0) continue;
+    // the two rollout items are not the status of a job
+    if (item.sk === SK_ROLLOUT || item.sk === SK_ROLLOUT_FIRST_SCHEME || sep <= 0) continue;
     const job = item.sk.slice(0, sep);
     jobs.push({
       job,

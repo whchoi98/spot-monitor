@@ -1,4 +1,4 @@
-import { DAY_SEC, WEEK_SEC, scoreConfigIdFor, trendTimes, valueAt } from '@spot-monitor/shared';
+import { DAY_SEC, REGION_SCORE_KEY, WEEK_SEC, scoreConfigIdFor, trendTimes, valueAt } from '@spot-monitor/shared';
 import type { AzStatus, InstanceCatalog, RegionSnapshot, ScoreConfigInfo, TypeStatus } from '@spot-monitor/shared';
 import {
   ADVISOR_LAYER_KEY, INSTANCE_CATALOG_KEY, PK_SCORE_CONFIG, pricesLayerKey, readJsonGz, scoresLayerKey, snapshotKey, writeJsonGz,
@@ -20,7 +20,7 @@ export interface SnapshotInput {
 /**
  * Joins the catalog with the newest values of each layer. The catalog decides which types and
  * AZs appear: a value for anything else is left out, and an offered AZ without a value gets null.
- * A score is shown only while its configuration is active.
+ * A type gets the score of the region, and only while its configuration is active.
  * The earlier prices and the trend are measured back from the time the prices were collected, not
  * from the time the snapshot is built: they mean the same while the prices job is stopped.
  */
@@ -39,7 +39,7 @@ export function buildSnapshot(region: string, input: SnapshotInput, now: number)
       const configId = spec ? scoreConfigIdFor(spec) : null;
       const config = configId === null ? undefined : configs[configId];
       if (configId !== null && config) used[configId] = config;
-      const typeScores = configId !== null && config?.state === 'active' ? scores?.latest[configId] : undefined;
+      const regionScore = configId !== null && config?.state === 'active' ? scores?.latest[configId]?.[REGION_SCORE_KEY] : undefined;
       const typePrices = prices?.latest[type];
       const typeWindow = prices?.window?.[type];
       const azs: AzStatus[] = [];
@@ -47,10 +47,9 @@ export function buildSnapshot(region: string, input: SnapshotInput, now: number)
         const az = offered.azs[azId];
         if (az === undefined) continue;
         const price = typePrices?.[az];
-        const score = typeScores?.[azId];
         const past = typeWindow?.[az];
         azs.push({
-          az, azId, spot: price?.[1] ?? null, spotAt: price?.[0] ?? null, score: score?.[1] ?? null, scoreAt: score?.[0] ?? null,
+          az, azId, spot: price?.[1] ?? null, spotAt: price?.[0] ?? null, score: null, scoreAt: null,
           spot1d: past && prices ? valueAt(past, prices.updatedAt - DAY_SEC) : null,
           spot7d: past && prices ? valueAt(past, prices.updatedAt - WEEK_SEC) : null,
         });
@@ -74,6 +73,8 @@ export function buildSnapshot(region: string, input: SnapshotInput, now: number)
         od: offered.onDemand[type] ?? null,
         interruption: interruptions?.[type]?.r ?? null,
         scoreConfigId: config ? configId : null,
+        score: regionScore?.[1] ?? null,
+        scoreAt: regionScore?.[0] ?? null,
         azs,
         trend,
       };

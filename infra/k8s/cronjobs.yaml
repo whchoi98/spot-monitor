@@ -268,3 +268,69 @@ spec:
           volumes:
             - name: tmp
               emptyDir: {}
+---
+# open-weight model sizes and structure values from the Hugging Face API, once a day (UTC), after the instance catalog
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spot-monitor-models
+  namespace: spot-monitor
+  labels:
+    app.kubernetes.io/name: spot-monitor-models
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  schedule: "50 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: spot-monitor-models
+            app.kubernetes.io/part-of: spot-monitor
+          annotations:
+            instrumentation.opentelemetry.io/inject-python: "false"
+            instrumentation.opentelemetry.io/inject-java: "false"
+            instrumentation.opentelemetry.io/inject-nodejs: "false"
+            instrumentation.opentelemetry.io/inject-dotnet: "false"
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: spot-monitor-collector
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: arm64
+            karpenter.sh/nodepool: general
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: collector
+              image: ${IMAGE}
+              command: ["node", "packages/collector/dist/cli.js", "models"]
+              env:
+                - { name: TABLE_NAME, value: "${TABLE_NAME}" }
+                - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: {}

@@ -418,3 +418,11 @@
   font-size: var(--fs-12);
   line-height: 16px;
 }
+
+/*
+ * The chart of the regional prices keeps the text face of the chart theme: the library places the
+ * dots of its legend by the width of that face, and in the face of the figures a dot lies on a name.
+ */
+.gapChart {
+  min-width: 0;
+}

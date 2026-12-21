@@ -24,12 +24,20 @@ describe('savingsPct', () => {
 });
 
 describe('summarize', () => {
-  it('takes the cheapest AZ and the highest AZ score', () => {
-    const s = summarize(base, { 't:g6e.4xlarge': active });
+  it('takes the cheapest AZ and the score of the region', () => {
+    const s = summarize({ ...base, score: 6, scoreAt: 2500 }, { 't:g6e.4xlarge': active });
     expect(s).toMatchObject({
       minSpot: 1.2, minAz: 'r-b', minAzId: 'id-b', minSpotAt: 1000, savingsPct: 60,
-      score: 9, scoreAt: 2000, scoreKind: 'type', scoreState: 'active', scoreReason: null, interruption: 2,
+      score: 6, scoreAt: 2500, scoreKind: 'type', scoreState: 'active', scoreReason: null, interruption: 2,
     });
+  });
+  it('has no score when the region score is missing, whatever the AZs hold', () => {
+    const s = summarize({ ...base, score: null, scoreAt: null }, { 't:g6e.4xlarge': active });
+    expect(s).toMatchObject({ score: null, scoreAt: null, scoreState: 'active' });
+  });
+  it('takes the highest AZ score from a snapshot written before the region score existed', () => {
+    const s = summarize(base, { 't:g6e.4xlarge': active });
+    expect(s).toMatchObject({ score: 9, scoreAt: 2000, scoreKind: 'type', scoreState: 'active' });
   });
   it('returns nulls, never zero or NaN, when no AZ has a price', () => {
     const s = summarize({ ...base, azs: [az('a', null, 4), az('b', null, null)] }, { 't:g6e.4xlarge': active });
@@ -53,6 +61,7 @@ describe('summarize', () => {
     const skipped: ScoreConfigInfo = { kind: 'type', types: ['g6e.4xlarge'], state: 'skipped', reason: 'limit' };
     const s = summarize(base, { 't:g6e.4xlarge': skipped });
     expect(s).toMatchObject({ score: null, scoreState: 'skipped', scoreReason: 'limit' });
+    expect(summarize({ ...base, score: 6, scoreAt: 2500 }, { 't:g6e.4xlarge': skipped }).score).toBeNull();
   });
   it('lists the sizes a family score is based on', () => {
     const family: ScoreConfigInfo = { kind: 'family', types: ['m7g.large', 'm7g.xlarge', 'm7g.2xlarge'], state: 'active', reason: null };

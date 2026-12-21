@@ -5,6 +5,8 @@ import { FileObjectStore, MemoryTableStore, awsStores } from '@spot-monitor/stor
 import type { ObjectStore, TableStore } from '@spot-monitor/store';
 import { makeEc2Api } from './aws/ec2.js';
 import { makePricingApi } from './aws/pricing.js';
+import { makeHfApi } from './hf.js';
+import type { HfApi } from './hf.js';
 
 export interface SpotPriceRecord {
   type: string;
@@ -17,8 +19,12 @@ export interface SpotPriceRecord {
 export interface Ec2Api {
   /** One array per response page, Linux/UNIX only. */
   spotPriceHistory(region: string, args: { startTime: Date; endTime?: Date; instanceTypes?: string[] }): AsyncIterable<SpotPriceRecord[]>;
-  /** AZ scores of one region for one request configuration (target capacity 1 instance). */
-  placementScores(region: string, instanceTypes: string[]): Promise<Array<{ azId: string; score: number }>>;
+  /**
+   * Placement scores of the named regions for one request configuration (target capacity 1
+   * instance), one score per region. A region the service leaves out of its answer is missing here.
+   * `via` is the regional endpoint that is asked.
+   */
+  regionScores(regions: string[], instanceTypes: string[], via: string): Promise<Array<{ region: string; score: number }>>;
   /** Types that support Spot. */
   instanceTypes(region: string): Promise<InstanceSpec[]>;
   offerings(region: string): Promise<Array<{ type: string; azId: string }>>;
@@ -33,6 +39,8 @@ export interface PricingApi {
 export interface Deps {
   ec2: Ec2Api;
   pricing: PricingApi;
+  /** Hugging Face reads of the models job */
+  hf: HfApi;
   objects: ObjectStore;
   table: TableStore;
   fetchJson(url: string): Promise<unknown>;
@@ -48,10 +56,11 @@ async function fetchJson(url: string): Promise<unknown> {
   return res.json();
 }
 
-function common(): Pick<Deps, 'ec2' | 'pricing' | 'fetchJson' | 'now' | 'log' | 'regions'> {
+function common(): Pick<Deps, 'ec2' | 'pricing' | 'hf' | 'fetchJson' | 'now' | 'log' | 'regions'> {
   return {
     ec2: makeEc2Api(),
     pricing: makePricingApi(),
+    hf: makeHfApi(),
     fetchJson,
     now: () => Math.floor(Date.now() / 1000),
     log: (line) => console.log(JSON.stringify(line)),

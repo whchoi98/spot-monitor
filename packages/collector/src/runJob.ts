@@ -2,7 +2,7 @@ import type { CollectStatus } from '@spot-monitor/shared';
 import { PK_COLLECT, collectSk } from '@spot-monitor/store';
 import type { Deps } from './deps.js';
 
-export type JobName = 'catalog' | 'prices' | 'backfill' | 'advisor' | 'scores';
+export type JobName = 'catalog' | 'prices' | 'backfill' | 'advisor' | 'scores' | 'models';
 
 export interface JobResult {
   count: number;

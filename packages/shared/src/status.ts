@@ -21,7 +21,7 @@ export interface RegionSummary {
   /** see TypeStatus.trend; empty when the snapshot has none */
   trend: Array<number | null>;
   savingsPct: number | null;
-  /** highest score over the AZs of this region */
+  /** placement score of the region; for a snapshot of the first scheme, the highest score over its AZs */
   score: number | null;
   scoreAt: number | null;
   scoreKind: 'type' | 'family' | null;
@@ -43,7 +43,7 @@ function lowest(azs: TypeStatus['azs'], field: 'spot1d' | 'spot7d'): number | nu
   return min;
 }
 
-/** One row cell group: the cheapest AZ and the best score of a type in one region. */
+/** One row cell group: the cheapest AZ and the score of a type in one region. */
 export function summarize(t: TypeStatus, scoreConfigs: RegionSnapshot['scoreConfigs']): RegionSummary {
   let cheapest: TypeStatus['azs'][number] | null = null;
   for (const az of t.azs) {
@@ -52,11 +52,23 @@ export function summarize(t: TypeStatus, scoreConfigs: RegionSnapshot['scoreConf
   }
 
   const config = t.scoreConfigId == null ? undefined : scoreConfigs[t.scoreConfigId];
-  let best: TypeStatus['azs'][number] | null = null;
+  let score: number | null = null;
+  let scoreAt: number | null = null;
   if (config?.state === 'active') {
-    for (const az of t.azs) {
-      if (az.score == null || !Number.isFinite(az.score)) continue;
-      if (best === null || az.score > (best.score as number)) best = az;
+    if (t.score !== undefined) {
+      if (t.score !== null && Number.isFinite(t.score)) {
+        score = t.score;
+        scoreAt = t.scoreAt ?? null;
+      }
+    } else {
+      // a snapshot written before region scores: the best of the AZ scores it holds
+      for (const az of t.azs) {
+        if (az.score == null || !Number.isFinite(az.score)) continue;
+        if (score === null || az.score > score) {
+          score = az.score;
+          scoreAt = az.scoreAt;
+        }
+      }
     }
   }
 
@@ -75,8 +87,8 @@ export function summarize(t: TypeStatus, scoreConfigs: RegionSnapshot['scoreConf
     change7dPct: changePct(minSpot, minSpot7d),
     trend: t.trend ?? [],
     savingsPct: savingsPct(t.od, cheapest?.spot ?? null),
-    score: best?.score ?? null,
-    scoreAt: best?.scoreAt ?? null,
+    score,
+    scoreAt,
     scoreKind: config?.kind ?? null,
     scoreState: config?.state ?? null,
     scoreReason: config?.reason ?? null,

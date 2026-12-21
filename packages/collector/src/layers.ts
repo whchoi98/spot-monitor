@@ -22,7 +22,7 @@ export interface PricesLayer {
 export interface ScoresLayer {
   region: string;
   updatedAt: number;
-  /** configId -> azId -> [time collected, score] */
+  /** configId -> REGION_SCORE_KEY -> [time collected, score of the region]. A layer of the first scheme has AZ ids as keys. */
   latest: Record<string, Record<string, SeriesPoint>>;
 }
 

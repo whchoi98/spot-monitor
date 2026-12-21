@@ -9,4 +9,6 @@ export * from './status.js';
 export * from './series.js';
 export * from './format.js';
 export * from './survival.js';
+export * from './models.js';
+export * from './fit.js';
 export * from './i18n/index.js';

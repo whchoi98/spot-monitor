@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REGIONS, dayKey } from '@spot-monitor/shared';
 import {
-  FileObjectStore, INSTANCE_CATALOG_KEY, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, collectSk, priceSeriesPk, readJsonGz, scoreConfigSk,
+  FileObjectStore, INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, collectSk, priceSeriesPk, readJsonGz, scoreConfigSk,
   snapshotKey,
 } from '@spot-monitor/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -59,7 +59,8 @@ describe('makeDevData', () => {
     const byType = Object.fromEntries(snapshot.types.map((t) => [t.type, t]));
     expect(byType['m7g.large'].od).toBeGreaterThan(0);
     expect(byType['g7e.2xlarge'].od).toBeNull();
-    expect(byType['g6e.4xlarge'].azs.some((az) => az.spot != null && az.score != null)).toBe(true);
+    expect(byType['g6e.4xlarge'].azs.some((az) => az.spot != null)).toBe(true);
+    expect(byType['g6e.4xlarge'].score).not.toBeNull();
   });
 
   it('gives a price series two weeks of history that ends before now', async () => {
@@ -108,23 +109,63 @@ describe('makeDevData', () => {
     expect(scores.count).toBeGreaterThan(0);
   });
 
-  it('scores: every GPU type is collected, one family waits after a limit error, two families are left out', async () => {
+  it('scores: every GPU type is collected, the family waits in every region after a limit error, a small family and an old generation are left out', async () => {
     const states = await table.queryItems(PK_SCORE_CONFIG);
     const gpu = states.filter((s) => s.kind === 'type');
     expect(gpu).toHaveLength(4 * codes.length);
     expect(gpu.every((s) => s.state === 'active')).toBe(true);
+    // one request names every region
+    expect(gpu.every((s) => s.req.endsWith(`@${[...codes].sort().join(',')}`))).toBe(true);
 
     const families = states.filter((s) => s.kind === 'family');
-    expect(families.filter((s) => s.state === 'active')).toHaveLength(codes.length - 1);
-    expect(families.filter((s) => s.state === 'skipped' && s.reason === 'fewer-than-3-sizes')).toHaveLength(2 * codes.length);
+    expect(families.filter((s) => s.state === 'active')).toHaveLength(0);
+    expect(families.filter((s) => s.state === 'skipped' && s.reason === 'fewer-than-3-sizes').map((s) => s.sk).sort()).toEqual(codes.map((code) => scoreConfigSk(code, 'f:c6g')).sort());
+    expect(families.filter((s) => s.state === 'skipped' && s.reason === 'old-generation').map((s) => s.sk).sort()).toEqual(codes.map((code) => scoreConfigSk(code, 'f:t4g')).sort());
     const waiting = families.filter((s) => s.state === 'pending');
-    expect(waiting.map((s) => s.sk)).toEqual([scoreConfigSk(pricesFail, 'f:m7g')]);
-    expect(waiting[0].lastErrKind).toBe('limit');
+    expect(waiting.map((s) => s.sk).sort()).toEqual(codes.map((code) => scoreConfigSk(code, 'f:m7g')).sort());
+    expect(waiting.every((s) => s.lastErrKind === 'limit')).toBe(true);
 
     const rollout = await table.getItem(PK_COLLECT, SK_ROLLOUT);
     expect(rollout.lastLimitErrAt).not.toBeNull();
     expect(rollout.gpuAllActiveAt).not.toBeNull();
     expect(rollout.lastRunAt).toBeLessThanOrEqual(NOW);
+  });
+
+  it('scores: a type has the score of its region, except one type in the region the answer leaves out', async () => {
+    for (const code of codes) {
+      const snapshot = await readJsonGz(objects, snapshotKey(code));
+      const byType = Object.fromEntries(snapshot.types.map((t) => [t.type, t]));
+      expect(byType['g6e.4xlarge'].score, code).toBeGreaterThanOrEqual(1);
+      expect(byType['g6e.4xlarge'].score, code).toBeLessThanOrEqual(10);
+      expect(NOW - byType['g6e.4xlarge'].scoreAt, code).toBeLessThanOrEqual(30 * MINUTE);
+      expect(byType['g6e.4xlarge'].azs.every((az) => az.score === null), code).toBe(true);
+      expect(snapshot.scoreConfigs['t:p5.48xlarge'].state, code).toBe('active');
+      if (code === pricesFail) expect(byType['p5.48xlarge'].score).toBeNull();
+      else expect(byType['p5.48xlarge'].score, code).toBeGreaterThanOrEqual(1);
+      expect(byType['m7g.large'].score, code).toBeNull();
+    }
+  });
+
+  it('models: the recorded models, one with its structure and GGUF versions and one behind a gate, and a repository that was left out', async () => {
+    const catalog = await readJsonGz(objects, MODEL_CATALOG_KEY);
+    expect(catalog.builtAt).toBe(NOW - 3 * HOUR);
+    expect(catalog.models.map((m) => m.id)).toEqual(['Qwen/Qwen2.5-7B-Instruct', 'google/gemma-2-9b-it']);
+    const [qwen, gemma] = catalog.models;
+    expect(qwen.name).toBe('Qwen2.5 7B Instruct');
+    expect(qwen.arch).toEqual({ layers: 28, kvHeads: 4, headDim: 128, maxContext: 32768 });
+    expect(qwen.gated).toBe(false);
+    expect(qwen.variants.map((v) => v.id)).toEqual(['orig', 'gguf-q4_k_m', 'gguf-q5_k_m', 'gguf-q6_k', 'gguf-q8_0']);
+    expect(qwen.variants.find((v) => v.id === 'gguf-q4_k_m')).toMatchObject({ format: 'gguf', label: 'Q4_K_M', bytes: 4683074240 });
+    expect(gemma.gated).toBe(true);
+    expect(gemma.arch).toBeNull();
+    expect(gemma.variants.map((v) => v.id)).toEqual(['orig']);
+    // a quantized repository without a recording: Hugging Face refuses one that is not there
+    expect(catalog.skipped).toEqual([{ repo: 'Qwen/Qwen2.5-7B-Instruct-AWQ', reason: 'not-found' }]);
+
+    const status = await collect('models', 'all');
+    expect(NOW - status.okAt).toBe(3 * HOUR);
+    expect(status.count).toBe(2);
+    expect(status.errAt).toBeNull();
   });
 
   it('gives the same data for the same time', async () => {
@@ -134,6 +175,7 @@ describe('makeDevData', () => {
     for (const code of codes) {
       expect(await readJsonGz(new FileObjectStore(again), snapshotKey(code))).toEqual(await readJsonGz(objects, snapshotKey(code)));
     }
+    expect(await readJsonGz(new FileObjectStore(again), MODEL_CATALOG_KEY)).toEqual(await readJsonGz(objects, MODEL_CATALOG_KEY));
   });
 
   it('replaces a folder it made and refuses a folder it did not make', async () => {

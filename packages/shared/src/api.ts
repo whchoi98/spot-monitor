@@ -41,6 +41,7 @@ export interface PresenceResponse {
   windowSec: number;
 }
 
+/** One line of a chart: an AZ for prices; for scores the region, with its code as `az` and REGION_SCORE_KEY as `azId`. */
 export interface SeriesEntry {
   az: string;
   azId: string;

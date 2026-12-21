@@ -184,6 +184,14 @@ describe('StatusTable rows', () => {
     expect(limit.textContent).toContain('요청 구성 한도 때문에 수집하지 않습니다');
   });
 
+  it('says that an older generation is left out of score collection', async () => {
+    const old = summaryOf({ score: null, scoreAt: null, scoreKind: 'type', scoreState: 'skipped', scoreReason: 'old-generation' });
+    const { container } = await mount({ rows: [row('g4dn.xlarge', { [A.code]: old })] });
+    const score = cell(container, 'g4dn.xlarge', `${A.short}.score`);
+    expect(score.textContent).toContain('점수 수집 안 함');
+    expect(score.textContent).toContain('점수 수집에서 제외한 이전 세대 계열입니다(GPU G4 이하, 일반 5세대 이하)');
+  });
+
   it('says that a type is waiting for its first score', async () => {
     const pending = summaryOf({ score: null, scoreAt: null, scoreState: 'pending' });
     const { container } = await mount({ rows: [row('m7g.large', { [A.code]: pending })] });
@@ -521,13 +529,13 @@ describe('StatusTable columns', () => {
     expect(sortButton(day.container, `${A.short}.change`).textContent).toBe('24시간');
     expect(head(day.container, `${A.short}.change`).title).toBe('24시간 변동: 24시간 전 또는 7일 전 최저가와 비교한 변동률');
     expect(sortButton(day.container, `${B.short}.score`).textContent).toBe('점수');
-    expect(head(day.container, `${B.short}.score`).title).toBe('계열 점수: placement score 1~10, AZ 점수 가운데 가장 높은 값');
+    expect(head(day.container, `${B.short}.score`).title).toBe('계열 점수: placement score 1~10, 리전 전체에 1대를 요청한 점수');
     cleanup();
     const week = await mount({ rows: [row('g6e.xlarge', { [A.code]: summaryOf(), [B.code]: summaryOf() }, true)], regions: [A.code, B.code], url: '/?region=all&chg=7d&mode=gpu' });
     expect(sortButton(week.container, `${A.short}.change`).textContent).toBe('7일');
     expect(head(week.container, `${A.short}.change`).title).toBe('7일 변동: 24시간 전 또는 7일 전 최저가와 비교한 변동률');
     // in GPU mode the score is the type's own: the short name is the whole name
-    expect(head(week.container, `${A.short}.score`).title).toBe('placement score 1~10, AZ 점수 가운데 가장 높은 값');
+    expect(head(week.container, `${A.short}.score`).title).toBe('placement score 1~10, 리전 전체에 1대를 요청한 점수');
   });
 
   it('puts the one region right after the type on a narrow screen', async () => {

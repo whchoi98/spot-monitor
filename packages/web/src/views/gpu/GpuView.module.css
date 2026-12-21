@@ -1,0 +1,186 @@
+/* Korean breaks between words, not inside one */
+.view {
+  word-break: keep-all;
+}
+
+/* what the screen says about the model catalog and the chosen model: short lines above the estimate */
+.lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+  list-style: none;
+}
+
+.lines [data-models-state='stale'],
+.lines [data-models-state='failed'],
+.lines [data-model-note='overContext'] {
+  color: var(--warn);
+}
+
+/* the label of a group of options sits before it, as the label of a field does */
+.group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  min-width: 0;
+}
+
+/* a model can have eight versions: they take a second line on a narrow screen, none is cut */
+.group > [role='radiogroup'] {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.model {
+  max-width: 100%;
+}
+
+/* context: up to seven digits; the others are short */
+.context {
+  width: 88px;
+}
+
+.short {
+  width: 64px;
+}
+
+/* the estimate: the one number the screen is about */
+.need {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-8) var(--sp-24);
+  padding: var(--sp-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  margin: 0;
+}
+
+.needLabel {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.needValue {
+  font-family: var(--font-mono);
+  font-size: var(--fs-20);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+}
+
+.estimate {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0;
+  font-size: var(--fs-13);
+}
+
+.part {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+}
+
+.part dt {
+  color: var(--text-muted);
+}
+
+.part dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a relative time is a phrase, not a figure to line up */
+.part dd time {
+  font-family: var(--font-sans);
+}
+
+.formula {
+  flex-basis: 100%;
+  min-width: 0;
+  font-size: var(--fs-13);
+}
+
+.formula > summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.formula[open] > summary {
+  margin-bottom: var(--sp-8);
+}
+
+.needHint {
+  margin: 0;
+  padding: var(--sp-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+/* The verdict is said in words; the color repeats it. */
+.verdict {
+  text-align: left;
+}
+
+.verdict[data-verdict='ok'] {
+  color: var(--ok);
+}
+
+.verdict[data-verdict='tight'] {
+  color: var(--warn);
+}
+
+.verdict[data-verdict='no'] {
+  color: var(--danger);
+}
+
+.pct {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a type the model does not fit on, or one without a verdict, steps back; its verdict keeps its color */
+.row[data-fit='no'] > :not(.verdict),
+.row[data-fit='unknown'] > * {
+  color: var(--text-muted);
+}
+
+.cpu {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.cpu a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}

@@ -12,15 +12,20 @@
 //   - a region without a recording gets a copy of the nearest recorded region with its zone
 //     names rewritten and its prices scaled;
 //   - placement scores are made up from a hash, and On-Demand prices the pricing fixture does
-//     not hold are approximate.
+//     not hold are approximate;
+//   - the model catalog holds the two models whose Hugging Face answers are recorded in
+//     fixtures/hf, not the list of the deployed job.
 // It also holds one of each state the screens have to show: a region whose prices job fails, a
-// job that runs late, an old error that has recovered, a score configuration that waits after a
-// limit error, families left out of the scores, and a type without an On-Demand price.
+// job that runs late, an old error that has recovered, a family whose score waits in every region
+// after a limit error, a type without a score in one region, a small family and an old generation
+// left out of the scores, a type without an On-Demand price, a model whose structure was read, a
+// model behind a gate, and a quantized repository the models job could not find.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  DEFAULT_SCORE_OPTS, parseOnDemandPrice, runAdvisor, runBackfill, runCatalog, runOnce, runPerRegion, runPrices, runScores, toInstanceSpec,
+  DEFAULT_SCORE_OPTS, HfError, parseHfModel, parseModelConfig, parseOnDemandPrice, runAdvisor, runBackfill, runCatalog, runModels, runOnce, runPerRegion, runPrices,
+  runScores, toInstanceSpec,
 } from '@spot-monitor/collector';
 import { REGIONS } from '@spot-monitor/shared';
 import { FileObjectStore, MemoryTableStore } from '@spot-monitor/store';
@@ -36,7 +41,7 @@ const HOUR = 3600;
 const DAY = 86400;
 const HISTORY_DAYS = 14;
 const SCORE_SLOT_SEC = DEFAULT_SCORE_OPTS.baseIntervalSec;
-/** how far back the score runs start: long enough for every GPU type, a day of quiet, and the families */
+/** how far back the score runs start: long enough for every GPU type and for the family request to hit the limit twice, a day apart */
 const SCORE_HOURS = 40;
 /** price level of each repeated block of recorded days, so the copies are not identical */
 const WOBBLE = [0, 0.02, -0.01, 0.03, -0.02];
@@ -52,7 +57,37 @@ const ON_DEMAND_APPROX = {
   'p5.48xlarge': 55.04,
 };
 
+/**
+ * The models of the local data: the repositories fixtures/hf holds an answer for. The AWQ
+ * repository has no recording, so the job leaves it out as it does one that is not there.
+ */
+const DEV_MODELS = parseModelConfig({
+  ggufQuants: ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0'],
+  models: [
+    {
+      repo: 'Qwen/Qwen2.5-7B-Instruct',
+      name: 'Qwen2.5 7B Instruct',
+      quantized: [{ id: 'awq', label: 'AWQ 4bit', repo: 'Qwen/Qwen2.5-7B-Instruct-AWQ' }],
+      gguf: { repo: 'bartowski/Qwen2.5-7B-Instruct-GGUF' },
+    },
+    { repo: 'google/gemma-2-9b-it', name: 'Gemma 2 9B IT' },
+  ],
+});
+
 const fixture = (rel) => JSON.parse(readFileSync(join(FIXTURES, rel), 'utf8'));
+
+/** Hugging Face as recorded: a repository without a recording is refused with 401, and a config.json that was not recorded is withheld. */
+const hf = {
+  async model(repo) {
+    const rel = `hf/${repo.replace('/', '__')}.model.json`;
+    if (!existsSync(join(FIXTURES, rel))) throw new HfError(401);
+    return parseHfModel(fixture(rel));
+  },
+  async config(repo) {
+    const rel = `hf/${repo.replace('/', '__')}.config.json`;
+    return existsSync(join(FIXTURES, rel)) ? fixture(rel) : null;
+  },
+};
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
 function hash(text) {
@@ -188,17 +223,20 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
       }
       yield [...inEffect.values(), ...page];
     },
-    async placementScores(region, types) {
-      // one general family in one region stays over the account's configuration limit
-      if (region === pricesFailRegion && types.length > 1) {
+    async regionScores(names, types) {
+      // the request for the general family stays over the account's configuration limit
+      if (types.length > 1) {
         throw awsError('MaxConfigLimitExceeded', 'dev data: the limit of placement score configurations is reached', 400);
       }
       const step = Math.floor(clock.now / (6 * HOUR));
-      return (regions[region]?.zones ?? []).map(({ azId }) => {
-        const base = 2 + (hash(`${region}|${types[0]}|${azId}`) % 8);
-        const drift = (hash(`${region}|${types[0]}|${azId}|${step}`) % 3) - 1;
-        return { azId, score: Math.min(10, Math.max(1, base + drift)) };
-      });
+      return names
+        // the service can leave a region out of its answer: one type has no score in one region
+        .filter((region) => !(region === pricesFailRegion && types[0] === 'p5.48xlarge'))
+        .map((region) => {
+          const base = 2 + (hash(`${region}|${types[0]}`) % 8);
+          const drift = (hash(`${region}|${types[0]}|${step}`) % 3) - 1;
+          return { region, score: Math.min(10, Math.max(1, base + drift)) };
+        });
     },
     async instanceTypes(region) {
       if (region === catalogErrRegion && clock.now < catalogErrUntil) throw awsError('TimeoutError', 'The operation was aborted due to timeout');
@@ -217,6 +255,7 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
   const deps = {
     ec2,
     pricing: { onDemandLinux: async (region) => ({ ...(regions[region]?.onDemand ?? {}) }) },
+    hf,
     objects: new FileObjectStore(outDir),
     table,
     fetchJson: async () => advisor,
@@ -233,10 +272,13 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
   await at(now - 3 * DAY, () => runCatalog(deps));
   await at(now - 2 * DAY, () => runCatalog(deps));
 
-  // Placement scores every 30 minutes, one new configuration a run: the GPU types first, a
-  // day of quiet, then the general families until the limit error stops the rollout.
+  // Placement scores every 30 minutes, one new request a run: the GPU types first, then the
+  // general family, whose request hits the limit and is tried again a day later.
   const scoreOpts = { ...DEFAULT_SCORE_OPTS, newPerRun: 1, spacingMs: 0 };
   const lastSlot = Math.floor((now - 2 * MINUTE) / SCORE_SLOT_SEC) * SCORE_SLOT_SEC;
+  // The model catalog is there before the first score run: the scores read it to put the GPU types that can serve a model first.
+  const runDevModels = () => runOnce(deps, 'models', () => runModels(deps, { config: DEV_MODELS, spacingMs: 0 }));
+  await at(lastSlot - (SCORE_HOURS + 1) * HOUR, runDevModels);
   let scoreRuns = 0;
   for (let slot = lastSlot - SCORE_HOURS * HOUR; slot <= lastSlot; slot += SCORE_SLOT_SEC) {
     await at(slot + 20, () => runOnce(deps, 'scores', () => runScores(deps, scoreOpts)));
@@ -245,6 +287,9 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
 
   // Spot Advisor last ran 20 hours ago: late for a job that runs every six hours.
   await at(now - 20 * HOUR, () => runOnce(deps, 'advisor', () => runAdvisor(deps)));
+
+  // The model catalog was last collected three hours ago.
+  await at(now - 3 * HOUR, runDevModels);
 
   await at(now - 50 * MINUTE, () => runCatalog(deps));
   await at(now - 45 * MINUTE, () => runPerRegion(deps, 'backfill', (region) => runBackfill(deps, region, { days: HISTORY_DAYS })));

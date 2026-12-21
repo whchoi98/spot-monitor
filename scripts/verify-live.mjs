@@ -4,9 +4,9 @@
 //   node scripts/verify-live.mjs
 //
 // It reads infra/env.local.sh and the edge stack, asks the app as anyone on the internet does
-// (the page, the data, the visitor count, the old sign-in path), opens the status screen and the
-// finder in a browser, reads the snapshot of every Region, and then looks at the ALB, the Pods and
-// their nodes. Nobody signs in and no user is created. The browser of a run counts as one visit.
+// (the page, the data, the visitor count, the old sign-in path), opens the status screen, the
+// finder and the GPU screen in a browser, reads the snapshot of every Region and the model catalog,
+// and then looks at the ALB, the Pods and their nodes. Nobody signs in and no user is created. The browser of a run counts as one visit.
 // The CloudFront address and every identifier are masked in everything it prints.
 //
 // Exit code: 0 when every check passes, 1 when one fails, 2 when the checks could not start.
@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, presenceProblems, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 // the names scripts/deploy.sh and scripts/preflight.sh use (scripts/infra.test.mjs compares them)
 const EDGE_STACK = 'spot-monitor-edge';
@@ -262,6 +262,45 @@ try {
     await sleep(1_000);
     expect(browserProblems.length === 0, `${browserProblems.length} browser error(s), the first: ${browserProblems[0]}`);
     return `${rows} candidates on the screen, ${scored} with a collected score, no browser error`;
+  });
+
+  await check('the GPU screen gives a verdict for GPU types', async () => {
+    expect(page !== null, 'the page did not open');
+    await page.goto(`${base}/gpu`);
+    await page.locator('tr[data-type][data-fit]').first().waitFor({ timeout: 30_000 });
+    const rows = await page.locator('tr[data-type][data-fit]').count();
+    const judged = await page.locator('tr[data-type][data-fit]:not([data-fit="unknown"])').count();
+    const need = flat(await page.locator('[data-need] strong').textContent({ timeout: 5_000 }).catch(() => ''));
+    await sleep(1_000);
+    expect(judged >= 1, `none of the ${rows} GPU types has a verdict`);
+    expect(need !== '', 'the screen names no memory need');
+    expect(browserProblems.length === 0, `${browserProblems.length} browser error(s), the first: ${browserProblems[0]}`);
+    return `${rows} GPU types on the screen, ${judged} with a verdict, the first model needs ${need}, no browser error`;
+  });
+
+  await check('the GPU view of all regions charts placement scores by GPU model', async () => {
+    expect(page !== null, 'the page did not open');
+    await page.goto(`${base}/?region=all&mode=gpu`);
+    await page.locator('[data-panel="scores"]').waitFor({ timeout: 30_000 });
+    // the chart lists every cell that has a value in a table for screen readers; the panel is on the page before its cells are
+    const { cells, panel } = await readScoreCells(page);
+    const scored = scoreCellCount(cells);
+    await sleep(1_000);
+    expect(scored >= 1, `no cell of the chart holds a score (${cells.length} cells listed; the panel says: ${panel || 'nothing'})`);
+    expect(browserProblems.length === 0, `${browserProblems.length} browser error(s), the first: ${browserProblems[0]}`);
+    return `${scored} cells with a score, no browser error`;
+  });
+
+  await check('the model catalog answers with models collected in the last two days', async () => {
+    const response = await get('/api/catalog/models');
+    expect(response.status === 200, `status ${response.status}`);
+    expect(response.headers.get('set-cookie') === null, 'the answer sets a cookie');
+    const catalog = await response.json().catch(() => null);
+    const age = response.headers.get('x-data-age');
+    const problems = modelCatalogProblems(catalog, age);
+    expect(problems.length === 0, problems.join('; '));
+    const left = Array.isArray(catalog.skipped) ? catalog.skipped.length : 0;
+    return `${catalog.models.length} models, ${Math.floor(Number(age) / 3600)} h old, ${left} repositories left out, no cookie`;
   });
 
   await check('the page counts this browser as a visitor', async () => {

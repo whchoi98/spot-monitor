@@ -7,6 +7,8 @@ export const ZONE_LABEL = 'topology.kubernetes.io/zone';
 export const APP_LABEL = 'app.kubernetes.io/name';
 export const MAX_PRICE_AGE_SEC = 30 * 60;
 export const MIN_TYPES = 500;
+// the models job runs once a day: two days leave room for one failed run
+export const MAX_MODELS_AGE_SEC = 2 * 86400;
 
 /** The `export NAME="value"` lines of infra/env.local.sh; a comment may follow the value. */
 export function parseEnvFile(text) {
@@ -53,6 +55,20 @@ export function snapshotProblems(snapshot, { region, now, encoding }) {
   else if (now - snapshot.pricesAt > MAX_PRICE_AGE_SEC) problems.push(`prices are ${Math.floor((now - snapshot.pricesAt) / 60)} min old (limit ${MAX_PRICE_AGE_SEC / 60})`);
   if (snapshot.types.length < MIN_TYPES) problems.push(`${snapshot.types.length} types (need ${MIN_TYPES} or more)`);
   if (encoding !== 'gzip') problems.push(`content-encoding is ${encoding ?? 'missing'}, not gzip`);
+  return problems;
+}
+
+/**
+ * The model catalog as anyone gets it. `age` is the X-Data-Age header of the answer: the seconds
+ * since the catalog was built, or null when the answer has none.
+ */
+export function modelCatalogProblems(catalog, age) {
+  if (catalog === null || typeof catalog !== 'object' || !Array.isArray(catalog.models)) return ['the answer is not a model catalog'];
+  const problems = [];
+  if (catalog.models.length < 1) problems.push('0 models (need 1 or more)');
+  const seconds = typeof age === 'string' && /^\d+$/.test(age) ? Number(age) : null;
+  if (seconds === null) problems.push('x-data-age is missing');
+  else if (seconds >= MAX_MODELS_AGE_SEC) problems.push(`the catalog is ${Math.floor(seconds / 3600)} h old (limit ${MAX_MODELS_AGE_SEC / 3600})`);
   return problems;
 }
 
@@ -145,6 +161,38 @@ export function assetPaths(html) {
     if (!paths.includes(found[1])) paths.push(found[1]);
   }
   return paths;
+}
+
+/**
+ * How many cells of the score chart hold a placement score: the chart lists every cell that has a
+ * value in a table for screen readers, and a score is a whole number from 1 to 10.
+ */
+export function scoreCellCount(texts) {
+  if (!Array.isArray(texts)) return 0;
+  return texts.filter((text) => /^(?:[1-9]|10)$/.test(String(text ?? '').trim())).length;
+}
+
+/**
+ * The texts of the cells the score chart lists in its table for screen readers, read once the
+ * first of them is on the page: the panel is there before the snapshots are, and says only that
+ * it loads. When no cell comes in time, the words of the panel tell why.
+ */
+export async function readScoreCells(page, timeout = 30_000) {
+  const cells = page.locator('[data-chart="scores"] table td');
+  const arrived = await cells
+    .first()
+    .waitFor({ state: 'attached', timeout })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (arrived) return { cells: await cells.allTextContents(), panel: '' };
+  const words = await page
+    .locator('[data-panel="scores"]')
+    .first()
+    .textContent({ timeout: 2_000 })
+    .catch(() => null);
+  return { cells: [], panel: (words ?? '').replace(/\s+/g, ' ').trim() };
 }
 
 /** The visitor count as /api/presence answers it. */

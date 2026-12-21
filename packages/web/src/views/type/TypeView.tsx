@@ -9,7 +9,7 @@ import { Segmented } from '../../components/Segmented.js';
 import { AzTable } from '../status/detail/AzTable.js';
 import detail from '../status/detail/detail.module.css';
 import { seriesPath } from '../status/detail/HistoryChart.js';
-import { PriceHistory } from '../status/detail/PriceHistory.js';
+import { PriceHistory, type PriceView } from '../status/detail/PriceHistory.js';
 import { ScoreHistory } from '../status/detail/ScoreHistory.js';
 import { ALL_REGIONS, regionPatch, shownRegion, type Filters } from '../status/filters.js';
 import { azSuffix, collectedAt, loadState, snapshotPath } from '../status/regionState.js';
@@ -18,6 +18,7 @@ import { useSnapshots } from '../status/useSnapshots.js';
 import { CollectedFacts } from './CollectedFacts.js';
 import { QuoteHeader, type RegionQuote } from './QuoteHeader.js';
 import { minSeries, rangeOf } from './range.js';
+import { RegionGaps } from './RegionGaps.js';
 import { RegionQuotes } from './RegionQuotes.js';
 import styles from './TypeView.module.css';
 import { WatchRail } from './WatchRail.js';
@@ -82,6 +83,8 @@ export function TypeView({ type, catalog, filters, compact = false }: TypeViewPr
   }, [snapshot, history.data]);
 
   const [period, setPeriod] = useState<Period>('14');
+  // a choice of this screen: it is not kept in the address
+  const [priceView, setPriceView] = useState<PriceView>('line');
   const days = Number(period);
   const [pickedAz, setPickedAz] = useState<string | null>(null);
   const azNames = useMemo(() => (status ? status.azs.map((az) => az.az).sort(byName.compare) : []), [status]);
@@ -194,6 +197,21 @@ export function TypeView({ type, catalog, filters, compact = false }: TypeViewPr
                     onChange={setPeriod}
                   />
                 </div>
+                <div className={detail.control}>
+                  <span className={detail.controlLabel} aria-hidden="true">
+                    {t('chart.view')}
+                  </span>
+                  <Segmented<PriceView>
+                    legend={t('chart.view')}
+                    name={`${id}-view`}
+                    value={priceView}
+                    options={[
+                      { value: 'line', label: t('chart.view.line') },
+                      { value: 'candle', label: t('chart.view.candle') },
+                    ]}
+                    onChange={setPriceView}
+                  />
+                </div>
                 {azNames.length > 1 && highlightAz != null ? (
                   <div className={detail.control}>
                     <span className={detail.controlLabel} aria-hidden="true">
@@ -210,7 +228,7 @@ export function TypeView({ type, catalog, filters, compact = false }: TypeViewPr
                 ) : null}
               </div>
 
-              <PriceHistory regionCode={region.code} type={type} days={days} pricesAt={snapshot.pricesAt} highlight={highlight} />
+              <PriceHistory regionCode={region.code} type={type} days={days} pricesAt={snapshot.pricesAt} highlight={highlight} view={priceView} />
               <ScoreHistory
                 regionCode={region.code}
                 type={type}
@@ -218,7 +236,6 @@ export function TypeView({ type, catalog, filters, compact = false }: TypeViewPr
                 configId={quote.status.scoreConfigId}
                 summary={quote.summary}
                 scoresAt={snapshot.scoresAt}
-                highlight={highlight}
               />
             </>
           ) : null}
@@ -231,6 +248,7 @@ export function TypeView({ type, catalog, filters, compact = false }: TypeViewPr
             </Panel>
           ) : null}
           <RegionQuotes type={type} snapshots={snapshots} current={region.code} period={filters.chg} hrefOf={(short) => hrefWith(regionPatch(filters, short))} />
+          <RegionGaps type={type} snapshots={snapshots} />
           {quote && snapshot ? (
             <Panel title={t('type.collected')} level={3} data-panel="type-collected">
               <CollectedFacts snapshot={snapshot} />

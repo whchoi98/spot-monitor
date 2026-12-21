@@ -1,0 +1,280 @@
+{
+  "ggufQuants": ["Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"],
+  "models": [
+    {
+      "repo": "google/gemma-4-31B-it",
+      "name": "Gemma 4 31B IT",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "nvidia/Gemma-4-31B-IT-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/gemma-4-31B-it-FP8-block" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "cyankiwi/gemma-4-31B-it-AWQ-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/gemma-4-31B-it-GGUF" }
+    },
+    {
+      "repo": "google/gemma-4-26B-A4B-it",
+      "name": "Gemma 4 26B A4B IT",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "nvidia/Gemma-4-26B-A4B-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/gemma-4-26B-A4B-it-GGUF" }
+    },
+    {
+      "repo": "google/gemma-4-12B-it",
+      "name": "Gemma 4 12B IT",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "RedHatAI/gemma-4-12B-it-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/gemma-4-12B-it-FP8-Dynamic" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "cyankiwi/gemma-4-12B-it-AWQ-INT4" }
+      ],
+      "gguf": { "repo": "unsloth/gemma-4-12b-it-GGUF" }
+    },
+    {
+      "repo": "google/gemma-4-E4B-it",
+      "name": "Gemma 4 E4B IT",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "unsloth/gemma-4-E4B-it-NVFP4" },
+        { "id": "w4a16", "label": "W4A16", "repo": "OpenTensorLab/gemma-4-E4B-it-W4A16-AutoRound-GPTQ" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/gemma-4-E4B-it-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/gemma-4-E4B-it-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3.8-27B",
+      "name": "Qwen3.8 27B",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "unsloth/Qwen3.8-27B-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3.8-27B-FP8" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "cyankiwi/Qwen3.8-27B-AWQ-INT4" }
+      ],
+      "gguf": { "repo": "unsloth/Qwen3.8-27B-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3.8-Flash-Next",
+      "name": "Qwen3.8 Flash Next",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "RadixArk/Qwen3.8-Flash-Next-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3.8-Flash-Next-FP8" },
+        { "id": "w4a16", "label": "W4A16", "repo": "Intel/Qwen3.8-Flash-Next-W4A16-AutoRound" }
+      ],
+      "gguf": { "repo": "bartowski/Qwen3.8-Flash-Next-GGUF" }
+    },
+    {
+      "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "gguf": { "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "quants": ["Q4_K_XL", "Q8_0"] }
+    },
+    {
+      "repo": "meta-models/Muse-Glimmer-1.5-30B",
+      "name": "Muse Glimmer 1.5 30B",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "meta-models/Muse-Glimmer-1.5-30B-NVFP4" },
+        { "id": "int4", "label": "INT4", "repo": "meta-models/Muse-Glimmer-1.5-30B-INT4" }
+      ],
+      "gguf": { "repo": "meta-models/Muse-Glimmer-1.5-30B-GGUF", "quants": ["Q4_K"] }
+    },
+    {
+      "repo": "Amazon-FMR/Ergo",
+      "name": "Amazon Ergo",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "oracomputing/Ergo-Ora-NVFP4" }
+      ],
+      "gguf": { "repo": "magnitudedev/Ergo-GGUF", "quants": ["IQ2_XXS", "IQ2_S", "MXFP4"] }
+    },
+    {
+      "repo": "deepseek-ai/DeepSeek-V3.2",
+      "name": "DeepSeek V3.2",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "RedHatAI/DeepSeek-V3.2-NVFP4-FP8-BLOCK" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "QuantTrio/DeepSeek-V3.2-AWQ" }
+      ],
+      "gguf": { "repo": "unsloth/DeepSeek-V3.2-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-4B-Instruct-2507",
+      "name": "Qwen3 4B Instruct 2507",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3-4B-Instruct-2507-FP8" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "cyankiwi/Qwen3-4B-Instruct-2507-AWQ-4bit" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen3-4B-Instruct-2507-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-14B",
+      "name": "Qwen3 14B",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3-14B-FP8" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen3-14B-AWQ" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen3-14B-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen3-14B-GGUF" }
+    },
+    {
+      "repo": "openai/gpt-oss-20b",
+      "name": "gpt-oss 20b",
+      "quantized": [
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/gpt-oss-20b-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/gpt-oss-20b-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-8B",
+      "name": "Qwen3 8B",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3-8B-FP8" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen3-8B-AWQ" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen3-8B-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen3-8B-GGUF" }
+    },
+    {
+      "repo": "dphn/dolphin-2.9.1-yi-1.5-34b",
+      "name": "Dolphin 2.9.1 Yi 1.5 34B",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "Firworks/dolphin-2.9.1-yi-1.5-34b-nvfp4" }
+      ],
+      "gguf": { "repo": "mradermacher/dolphin-2.9.1-yi-1.5-34b-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen2.5-7B-Instruct",
+      "name": "Qwen2.5 7B Instruct",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen2.5-7B-Instruct-AWQ" },
+        { "id": "gptq-int4", "label": "GPTQ Int4", "repo": "Qwen/Qwen2.5-7B-Instruct-GPTQ-Int4" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen2.5-7B-Instruct-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-32B",
+      "name": "Qwen3 32B",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3-32B-FP8" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen3-32B-AWQ" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen3-32B-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen3-32B-GGUF" }
+    },
+    {
+      "repo": "meta-llama/Llama-3.1-8B-Instruct",
+      "name": "Llama 3.1 8B Instruct",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "nvidia/Llama-3.1-8B-Instruct-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/Meta-Llama-3.1-8B-Instruct-FP8" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Meta-Llama-3.1-8B-Instruct-bnb-4bit" }
+      ],
+      "gguf": { "repo": "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen2.5-1.5B-Instruct",
+      "name": "Qwen2.5 1.5B Instruct",
+      "quantized": [
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen2.5-1.5B-Instruct-AWQ" },
+        { "id": "gptq-int4", "label": "GPTQ Int4", "repo": "Qwen/Qwen2.5-1.5B-Instruct-GPTQ-Int4" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen2.5-1.5B-Instruct-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-4B",
+      "name": "Qwen3 4B",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3-4B-FP8" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen3-4B-AWQ" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen3-4B-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen3-4B-GGUF" }
+    },
+    {
+      "repo": "deepseek-ai/DeepSeek-R1",
+      "name": "DeepSeek R1",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "RedHatAI/DeepSeek-R1-NVFP4-FP8-BLOCK" },
+        { "id": "awq", "label": "AWQ 4bit", "repo": "QuixiAI/DeepSeek-R1-AWQ" }
+      ],
+      "gguf": { "repo": "unsloth/DeepSeek-R1-GGUF-UD" }
+    },
+    {
+      "repo": "Qwen/Qwen2.5-3B-Instruct",
+      "name": "Qwen2.5 3B Instruct",
+      "quantized": [
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen2.5-3B-Instruct-AWQ" },
+        { "id": "gptq-int4", "label": "GPTQ Int4", "repo": "Qwen/Qwen2.5-3B-Instruct-GPTQ-Int4" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen2.5-3B-Instruct-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen2.5-3B-Instruct-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-1.7B",
+      "name": "Qwen3 1.7B",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "Qwen/Qwen3-1.7B-FP8" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen3-1.7B-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/Qwen3-1.7B-GGUF" }
+    },
+    {
+      "repo": "openai/gpt-oss-120b",
+      "name": "gpt-oss 120b",
+      "quantized": [
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/gpt-oss-120b-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/gpt-oss-120b-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+      "name": "Qwen3 Coder 30B A3B Instruct",
+      "quantized": [
+        { "id": "awq", "label": "AWQ 4bit", "repo": "QuantTrio/Qwen3-Coder-30B-A3B-Instruct-AWQ" }
+      ],
+      "gguf": { "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF" }
+    },
+    {
+      "repo": "meta-llama/Llama-3.2-1B-Instruct",
+      "name": "Llama 3.2 1B Instruct",
+      "quantized": [
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/Llama-3.2-1B-Instruct-FP8" },
+        { "id": "w8a8", "label": "W8A8", "repo": "RedHatAI/Llama-3.2-1B-Instruct-quantized.w8a8" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Llama-3.2-1B-Instruct-unsloth-bnb-4bit" }
+      ],
+      "gguf": { "repo": "unsloth/Llama-3.2-1B-Instruct-GGUF" }
+    },
+    {
+      "repo": "openbmb/MiniCPM5-2B",
+      "name": "MiniCPM5 2B",
+      "gguf": { "repo": "bartowski/MiniCPM5-2B-GGUF" }
+    },
+    {
+      "repo": "Qwen/Qwen2.5-Coder-14B-Instruct",
+      "name": "Qwen2.5 Coder 14B Instruct",
+      "quantized": [
+        { "id": "awq", "label": "AWQ 4bit", "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-AWQ" },
+        { "id": "gptq-int4", "label": "GPTQ Int4", "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GPTQ-Int4" },
+        { "id": "bnb-4bit", "label": "bitsandbytes 4bit", "repo": "unsloth/Qwen2.5-Coder-14B-Instruct-bnb-4bit" }
+      ],
+      "gguf": { "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF" }
+    },
+    {
+      "repo": "deepseek-ai/DeepSeek-V3",
+      "name": "DeepSeek V3",
+      "quantized": [
+        { "id": "awq", "label": "AWQ 4bit", "repo": "QuixiAI/DeepSeek-V3-AWQ" },
+        { "id": "gptq-int4", "label": "GPTQ Int4", "repo": "OPEA/DeepSeek-V3-int4-sym-gptq-inc" }
+      ],
+      "gguf": { "repo": "unsloth/DeepSeek-V3-GGUF" }
+    },
+    {
+      "repo": "zai-org/GLM-5.2",
+      "name": "GLM 5.2",
+      "quantized": [
+        { "id": "nvfp4", "label": "NVFP4", "repo": "nvidia/GLM-5.2-NVFP4" },
+        { "id": "fp8", "label": "FP8", "repo": "RedHatAI/GLM-5.2-FP8" },
+        { "id": "int4-int8", "label": "INT4 INT8 mix", "repo": "QuantTrio/GLM-5.2-Int4-Int8Mix" }
+      ],
+      "gguf": { "repo": "unsloth/GLM-5.2-GGUF" }
+    }
+  ]
+}

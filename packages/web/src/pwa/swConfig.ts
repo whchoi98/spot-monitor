@@ -16,7 +16,7 @@ export const DATA_CACHE = 'sm-data';
  */
 export const runtimeCaching: RuntimeCaching[] = [
   {
-    urlPattern: /\/api\/(?:snapshot\/[a-z0-9-]+|catalog\/instances)$/,
+    urlPattern: /\/api\/(?:snapshot\/[a-z0-9-]+|catalog\/(?:instances|models))$/,
     handler: 'StaleWhileRevalidate',
     options: {
       cacheName: DATA_CACHE,

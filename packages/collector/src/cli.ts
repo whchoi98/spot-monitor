@@ -5,6 +5,7 @@ import type { Deps } from './deps.js';
 import { runAdvisor } from './jobs/advisor.js';
 import { runBackfill } from './jobs/backfill.js';
 import { runCatalog } from './jobs/catalog.js';
+import { runModels } from './jobs/models.js';
 import { runPrices } from './jobs/prices.js';
 import { runScores } from './jobs/scores.js';
 import { runOnce, runPerRegion } from './runJob.js';
@@ -17,9 +18,10 @@ const JOBS: Record<string, (deps: Deps, env: NodeJS.ProcessEnv) => Promise<{ fai
   backfill: (deps) => runPerRegion(deps, 'backfill', (region) => runBackfill(deps, region)),
   advisor: (deps) => runOnce(deps, 'advisor', () => runAdvisor(deps)),
   scores: (deps, env) => runOnce(deps, 'scores', () => runScores(deps, scoreOptsFromEnv(env))),
+  models: (deps) => runOnce(deps, 'models', () => runModels(deps)),
 };
 
-export const USAGE = 'usage: cli <catalog|prices|backfill|advisor|scores> [--data-dir <dir>]';
+export const USAGE = 'usage: cli <catalog|prices|backfill|advisor|scores|models> [--data-dir <dir>]';
 
 /** Runs one collection job. Returns the process exit code: 1 when any region failed. */
 export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<number> {

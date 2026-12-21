@@ -9,7 +9,7 @@ import { gridStepSec, rangeStats, sampleSeries, toChartRows, type ChartRow } fro
 import styles from './detail.module.css';
 
 /** the collection adds a point every 10 minutes at most */
-const REFRESH_MS = 10 * 60_000;
+export const SERIES_REFRESH_MS = 10 * 60_000;
 const DAY_SEC = 86400;
 
 export type HistoryKind = 'price' | 'score';
@@ -29,8 +29,10 @@ interface HistoryChartProps {
   days: number;
   /** when the values were last collected, epoch seconds: the chart ends there */
   collectedAt: number | null;
-  /** the AZ to draw in the accent color, by its suffix */
+  /** the line to draw in the accent color: an AZ by its suffix, or `lineName` */
   highlight: string | null;
+  /** what to call the line of a history that has one value for the region and none per AZ */
+  lineName?: string;
   /** read out as the name of the chart */
   label: string;
   /** what the two charts of a panel share, so that pointing at one shows the same time on the other */
@@ -42,12 +44,12 @@ const signed = (pct: number): string => `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%
 const formatScore = (value: number): string => String(Math.round(value));
 
 /**
- * One history of a type in a region: a step line per AZ, all read at the same times.
- * Dragging a range on the price chart lists what every AZ did inside it.
+ * One history of a type in a region: a step line per AZ, or one line for the region, all read at
+ * the same times. Dragging a range on the price chart lists what every AZ did inside it.
  */
-export function HistoryChart({ kind, title, path, regionCode, days, collectedAt, highlight, label, syncId, children }: HistoryChartProps) {
+export function HistoryChart({ kind, title, path, regionCode, days, collectedAt, highlight, lineName, label, syncId, children }: HistoryChartProps) {
   const { t, lang } = usePrefs();
-  const resource = useResource<SeriesResponse>(path, { refreshMs: REFRESH_MS });
+  const resource = useResource<SeriesResponse>(path, { refreshMs: SERIES_REFRESH_MS });
   const stepSec = gridStepSec(days);
 
   const rows = useMemo<ChartRow[]>(() => {
@@ -59,9 +61,10 @@ export function HistoryChart({ kind, title, path, regionCode, days, collectedAt,
       if (last && last[0] > end) end = last[0];
     }
     if (end <= 0) return [];
-    const named = series.map((entry) => ({ az: azSuffix(entry.az, regionCode), points: entry.points }));
+    // a history of the region as a whole comes under the name of the region
+    const named = series.map((entry) => ({ az: lineName != null && entry.az === regionCode ? lineName : azSuffix(entry.az, regionCode), points: entry.points }));
     return toChartRows(sampleSeries(named, { from: end - days * DAY_SEC, to: end, stepSec }));
-  }, [resource.data, collectedAt, days, stepSec, regionCode]);
+  }, [resource.data, collectedAt, days, stepSec, regionCode, lineName]);
 
   const times = useMemo(() => [...new Set(rows.map((row) => row.t))].sort((a, b) => a - b), [rows]);
 

@@ -66,6 +66,18 @@ export function chartTheme(theme: ResolvedTheme): Partial<ChartTheme> {
   return THEMES[theme];
 }
 
+/**
+ * For the `highlight` of a chart that should mark nothing: left alone, a chart marks its largest
+ * value (a Heatmap outlines one cell, a dumbbell colors one row), which says something the screen
+ * does not mean. One array for every chart, so a render does not hand the chart a new one.
+ */
+export const NO_HIGHLIGHT: readonly string[] = [];
+
+/** A price on an axis: the zero of the axis is "0", not "0.0000". */
+export function axisUsd(format: (value: number) => string): (value: number) => string {
+  return (value) => (value === 0 ? '0' : format(value));
+}
+
 export interface DirectionColors {
   up: string;
   down: string;

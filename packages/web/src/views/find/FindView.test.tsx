@@ -296,6 +296,8 @@ describe('FindView', () => {
     expect(command).toContain('aws ec2 get-spot-placement-scores');
     expect(command).toContain(`--region-names ${IAD.code}`);
     expect(command).toContain('--target-capacity 1 ');
+    // one score per region, as the collected score: no AZ is asked for
+    expect(command).not.toContain('single-availability-zone');
     expect(panel.querySelector('button[data-copy="score"]')).not.toBeNull();
   });
 

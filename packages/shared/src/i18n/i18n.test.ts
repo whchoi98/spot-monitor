@@ -14,6 +14,12 @@ describe('messages', () => {
   it('keeps the wording rules in Korean', () => {
     for (const v of Object.values(ko)) expect(v).not.toMatch(/가중치|실측|프런트엔드|오리건|—|·|→/);
   });
+  it('says which values are for the whole region and not for one AZ', () => {
+    for (const key of ['note.interruption', 'find.note.survival', 'find.note.az'] as const) {
+      expect(ko[key]).toContain('리전 전체');
+      expect(en[key]).toContain('whole region');
+    }
+  });
   it('has no empty message', () => {
     for (const v of [...Object.values(ko), ...Object.values(en)]) expect(v.trim().length).toBeGreaterThan(0);
   });
@@ -31,7 +37,7 @@ describe('translate', () => {
     expect(translate('en', 'search.resultCount', { n: 12 })).toBe('Instance types found: 12');
   });
   it('returns the fixed texts of the status screen', () => {
-    expect(translate('ko', 'status.regionScoreNote')).toBe('AZ 점수에서 계산');
+    expect(translate('ko', 'status.scorePending')).toBe('수집 대기');
     expect(translate('ko', 'status.scoreNotCollected')).toBe('점수 수집 안 함');
   });
   it('leaves a placeholder without a value visible', () => {

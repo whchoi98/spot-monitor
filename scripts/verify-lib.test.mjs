@@ -1,6 +1,6 @@
 // The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
 import { describe, expect, it } from 'vitest';
-import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, parseEnvFile, placementProblems, presenceProblems, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
   it('reads the export lines of the local env file and nothing else', () => {
@@ -160,6 +160,41 @@ describe('presenceProblems', () => {
   });
 });
 
+describe('scoreCellCount', () => {
+  it('counts the cells of the score chart that hold a placement score', () => {
+    expect(scoreCellCount(['9', ' 8 ', '10', '1'])).toBe(4);
+    expect(scoreCellCount([])).toBe(0);
+  });
+
+  it('does not count what is not a whole score from 1 to 10', () => {
+    expect(scoreCellCount(['', '-', '0', '11', '7.5', 'NaN', '점수 없음', null, undefined])).toBe(0);
+    expect(scoreCellCount('9')).toBe(0);
+  });
+});
+
+describe('modelCatalogProblems', () => {
+  const good = { builtAt: 1_797_700_000, models: [{ id: 'owner/name' }], skipped: [] };
+
+  it('accepts one model or more in a catalog under two days old', () => {
+    expect(modelCatalogProblems(good, '0')).toEqual([]);
+    expect(modelCatalogProblems({ ...good, models: [{ id: 'a/b' }, { id: 'c/d' }] }, '172799')).toEqual([]);
+  });
+
+  it('names an empty model list and an answer that is no catalog', () => {
+    expect(modelCatalogProblems({ ...good, models: [] }, '60')).toEqual(['0 models (need 1 or more)']);
+    expect(modelCatalogProblems(null, '60')).toEqual(['the answer is not a model catalog']);
+    expect(modelCatalogProblems({ error: 'models-not-ready' }, null)).toEqual(['the answer is not a model catalog']);
+  });
+
+  it('names a catalog that is two days old and an answer that does not say its age', () => {
+    expect(modelCatalogProblems(good, '172800')).toEqual(['the catalog is 48 h old (limit 48)']);
+    expect(modelCatalogProblems(good, '260000')).toEqual(['the catalog is 72 h old (limit 48)']);
+    expect(modelCatalogProblems(good, null)).toEqual(['x-data-age is missing']);
+    expect(modelCatalogProblems(good, 'soon')).toEqual(['x-data-age is missing']);
+    expect(modelCatalogProblems(good, '')).toEqual(['x-data-age is missing']);
+  });
+});
+
 describe('accountProblems', () => {
   it('accepts times, counts and text without an identifier', () => {
     expect(accountProblems(JSON.stringify({ asOf: 1_797_700_000, ms: 1_797_700_000_123, err: 'AccessDenied for arn:aws:sts::<account>:assumed-role/<role>' }))).toEqual([]);
@@ -170,5 +205,33 @@ describe('accountProblems', () => {
     expect(accountProblems(`{"err":"User: arn:aws:sts::${account}:assumed-role/x is not authorized"}`)).toEqual(['1 number(s) with the form of an account ID']);
     expect(accountProblems(`a ${account} b ${'2'.repeat(12)}`)).toEqual(['2 number(s) with the form of an account ID']);
     expect(accountProblems(`a ${account}`).join(' ')).not.toContain(account);
+  });
+});
+
+describe('readScoreCells', () => {
+  // a page whose score chart has its cells only after the wait for the first of them: the panel is there before the snapshots are
+  const fakePage = ({ cells, panel, arrive }) => {
+    let waited = false;
+    const cellLocator = {
+      first: () => ({
+        waitFor: async () => {
+          if (!arrive) throw new Error('Timeout 30000ms exceeded');
+          waited = true;
+        },
+      }),
+      allTextContents: async () => (waited ? cells : []),
+    };
+    const panelLocator = { first: () => ({ textContent: async () => panel }) };
+    return { locator: (selector) => (selector.includes('table td') ? cellLocator : panelLocator) };
+  };
+
+  it('reads the cells once the first of them is on the page, not before', async () => {
+    expect(await readScoreCells(fakePage({ cells: ['9', '8', 'H100 IAD'], panel: 'x', arrive: true }))).toEqual({ cells: ['9', '8', 'H100 IAD'], panel: '' });
+  });
+
+  it('has no cell and the words of the panel when none comes in time', async () => {
+    const page = fakePage({ cells: ['9'], panel: '  GPU 모델별 확보 점수\n  불러오는 중 ', arrive: false });
+    expect(await readScoreCells(page, 10)).toEqual({ cells: [], panel: 'GPU 모델별 확보 점수 불러오는 중' });
+    expect(await readScoreCells(fakePage({ cells: [], panel: null, arrive: false }), 10)).toEqual({ cells: [], panel: '' });
   });
 });

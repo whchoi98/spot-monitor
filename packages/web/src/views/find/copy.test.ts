@@ -46,7 +46,7 @@ describe('copy formats', () => {
   it('writes the overrides of a mixed instances policy', () => {
     expect(asgOverrides(types)).toBe(['"Overrides": [', '  { "InstanceType": "m7g.2xlarge" },', '  { "InstanceType": "t3.2xlarge" }', ']'].join('\n'));
   });
-  it('writes the placement score query for the capacity needed, per AZ, in the regions of the selection', () => {
+  it('writes the placement score query for the capacity needed, one score per region of the selection as the collected score is', () => {
     expect(scoreCommand({ types, regions: ['us-east-1', 'ap-northeast-2'], cap: 4 })).toBe(
       [
         'aws ec2 get-spot-placement-scores \\',
@@ -54,7 +54,6 @@ describe('copy formats', () => {
         '  --instance-types m7g.2xlarge t3.2xlarge \\',
         '  --target-capacity 4 \\',
         '  --target-capacity-unit-type units \\',
-        '  --single-availability-zone \\',
         '  --region-names us-east-1 ap-northeast-2',
       ].join('\n'),
     );

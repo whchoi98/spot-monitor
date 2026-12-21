@@ -1,9 +1,19 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { REGIONS } from '@spot-monitor/shared';
 import { fakeLayout, resetBrowser, stubApi, stubMedia } from '../../testing/dom.js';
 import { activeConfig, az, catalogOf, L40S, snapshotOf, spec, typeStatus } from '../../testing/status.js';
+
+// The chart library draws nothing useful without a layout; what matters here is what the screen hands it.
+const heatmaps = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('ztd-charts', async (original) => ({
+  ...(await original<typeof import('ztd-charts')>()),
+  Heatmap: (props: Record<string, unknown>) => {
+    heatmaps.push(props);
+    return <div data-chart-stub="" aria-label={String(props['ariaLabel'])} />;
+  },
+}));
 
 const A = REGIONS[0]!;
 const B = REGIONS[1]!;
@@ -38,10 +48,12 @@ const answers = (): Record<string, unknown> => ({
 });
 const error = (status: number, code: string) => () => new Response(JSON.stringify({ error: code }), { status, headers: { 'content-type': 'application/json' } });
 
-async function mount(url = '/', more: Record<string, unknown> = {}, watched: string[] = []) {
+async function mount(url = '/', more: Record<string, unknown> = {}, watched: string[] = [], lang?: 'en') {
   vi.resetModules();
   resetBrowser(url);
+  heatmaps.length = 0;
   if (watched.length > 0) localStorage.setItem('sm.watch', JSON.stringify(watched));
+  if (lang) localStorage.setItem('sm.lang', lang);
   const asked = stubApi({ ...answers(), ...more });
   const { StatusView } = await import('./StatusView.js');
   const view = render(<StatusView />);
@@ -374,5 +386,120 @@ describe('StatusView', () => {
     const { container } = await mount('/?region=all&chg=7d');
     const terms = [...container.querySelectorAll('dl[data-notes] dt')].map((dt) => dt.textContent);
     expect(terms).toEqual(['최저가', '7일 변동', '점수', 'Spot 지수']);
+  });
+});
+
+describe('StatusView GPU score grid', () => {
+  interface Cell {
+    gpu: string;
+    region: string;
+    score: number;
+    types: string[];
+  }
+  const scores = (root: HTMLElement) => panel(root, 'scores');
+  const cells = () => heatmaps.at(-1)?.['data'] as Cell[];
+  const codes = REGIONS.map((region) => region.short.toUpperCase());
+
+  it('marks no cell: left alone, the chart outlines the first of the highest scores', async () => {
+    await mount('/?region=all&mode=gpu');
+    expect(heatmaps.at(-1)?.['highlight']).toEqual([]);
+  });
+
+  it('shows the best score of every GPU model in every region under the comparison, in the GPU view of all regions', async () => {
+    const { container } = await mount('/?region=all&mode=gpu');
+    const box = scores(container)!;
+    expect(within(box).getByRole('heading', { name: 'GPU 모델별 확보 점수' })).toBeDefined();
+    expect(box.querySelector('[data-chart="scores"]')).not.toBeNull();
+    expect(panel(container, 'regions')!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const chart = heatmaps.at(-1)!;
+    expect(chart).toMatchObject({ x: 'region', y: 'gpu', value: 'score', showValues: true, colorCenter: 5, legendLabels: ['낮음', '높음'], animate: false });
+    expect(chart['ariaLabel']).toBe('GPU 모델과 리전별 최고 placement score');
+    expect(Number(chart['height'])).toBeLessThanOrEqual(240);
+    // a cell for every region in the order of the regions, so a region without a score keeps its column
+    expect(cells().map((cell) => cell.region)).toEqual(codes);
+    expect(cells().every((cell) => cell.gpu === 'L40S')).toBe(true);
+    expect(cells()[0]).toMatchObject({ score: 3, types: ['g6e.xlarge'] });
+    // no number stands in for a score that was not collected
+    expect(cells().slice(1).every((cell) => Number.isNaN(cell.score) && cell.types.length === 0)).toBe(true);
+    expect(box.textContent).toContain('가장 높은 값입니다');
+    expect(box.textContent).toContain('빈 칸은');
+  });
+
+  it('names the GPU model, the region, the types and the score of a cell in its tooltip', async () => {
+    await mount('/?region=all&mode=gpu');
+    const tooltip = heatmaps.at(-1)?.['tooltip'] as (event: { datum: Cell | null }) => ReactNode;
+    const tip = render(<>{tooltip({ datum: cells()[0]! })}</>).container;
+    expect(tip.textContent).toContain('L40S');
+    expect(tip.textContent).toContain(codes[0]);
+    expect(tip.textContent).toContain('g6e.xlarge');
+    expect(tip.querySelector('[data-score]')?.textContent).toBe('3');
+    const blank = render(<>{tooltip({ datum: cells()[1]! })}</>).container;
+    expect(blank.textContent).toContain('수집한 점수가 없습니다');
+    expect(blank.textContent).not.toMatch(/NaN|undefined|null/);
+  });
+
+  it('is not there in the general view, nor when one region is on screen', async () => {
+    const general = await mount('/?region=all');
+    expect(scores(general.container)).toBeNull();
+    cleanup();
+    const one = await mount('/?mode=gpu');
+    expect(scores(one.container)).toBeNull();
+    expect(heatmaps.length).toBe(0);
+  });
+
+  it('says so in place of the chart when no GPU model has a collected score', async () => {
+    const bare = snapshotOf(A.code, [typeStatus('g6e.xlarge', [az(`${A.code}a`, 0.6)])], {}, AT);
+    const { container } = await mount('/?region=all&mode=gpu', { [snapshotPath(A.code)]: bare });
+    expect(scores(container)?.textContent).toContain('표시할 점수가 없습니다');
+    expect(scores(container)?.querySelector('[data-chart="scores"]')).toBeNull();
+    expect(scores(container)?.textContent).not.toContain('가장 높은 값입니다');
+    expect(heatmaps.length).toBe(0);
+  });
+
+  it('does not say that there are no scores while a region has not answered', async () => {
+    const never = (() => new Promise<Response>(() => {})) as unknown as () => Response;
+    const bare = snapshotOf(A.code, [typeStatus('g6e.xlarge', [az(`${A.code}a`, 0.6)])], {}, AT);
+    const { container } = await mount('/?region=all&mode=gpu', { [snapshotPath(A.code)]: bare, [snapshotPath(B.code)]: never });
+    expect(scores(container)?.textContent).not.toContain('표시할 점수가 없습니다');
+    expect(scores(container)?.textContent).toContain('불러오는 중');
+    expect(scores(container)?.querySelector('[data-chart="scores"]')).toBeNull();
+  });
+
+  it('shows the eight GPU models with the highest scores and says how many it left out', async () => {
+    const names = Array.from({ length: 10 }, (_, i) => `g${i}x.xlarge`);
+    const many = catalogOf(names.map((name, i) => spec(name, 4, 32, { ...L40S, name: `G${i}` })));
+    const manyConfigs = Object.fromEntries(names.map((name) => [`t:${name}`, activeConfig('type', [name])]));
+    const types = names.map((name, i) => typeStatus(name, [az(`${A.code}a`, 0.5, i + 1)], { scoreConfigId: `t:${name}` }));
+    const { container } = await mount('/?region=all&mode=gpu', { [CATALOG_PATH]: many, [snapshotPath(A.code)]: snapshotOf(A.code, types, manyConfigs, AT) });
+    expect([...new Set(cells().map((cell) => cell.gpu))]).toEqual(['G9', 'G8', 'G7', 'G6', 'G5', 'G4', 'G3', 'G2']);
+    expect(cells().length).toBe(8 * REGIONS.length);
+    expect(heatmaps.at(-1)?.['height']).toBe(240);
+    expect(scores(container)?.textContent).toContain('최고 점수가 높은 GPU 모델 8개만 표시했습니다. 표시하지 않은 GPU 모델은 2개입니다');
+  });
+
+  it('counts the GPU models that have no score in any region in a sentence, by name', async () => {
+    const some = catalogOf([spec('g6e.xlarge', 4, 32, L40S), spec('g4dn.xlarge', 4, 16, { ...L40S, name: 'T4' }), spec('g3.4xlarge', 16, 122, { ...L40S, name: 'M60' })]);
+    const types = [
+      typeStatus('g6e.xlarge', [az(`${A.code}a`, 0.6)], { scoreConfigId: 't:g6e.xlarge', score: 7, scoreAt: AT }),
+      typeStatus('g4dn.xlarge', [az(`${A.code}a`, 0.2)]),
+      typeStatus('g3.4xlarge', [az(`${A.code}a`, 0.4)]),
+    ];
+    const snapshot = snapshotOf(A.code, types, { 't:g6e.xlarge': activeConfig('type', ['g6e.xlarge']) }, AT);
+    const { container } = await mount('/?region=all&mode=gpu', { [CATALOG_PATH]: some, [snapshotPath(A.code)]: snapshot });
+    expect([...new Set(cells().map((cell) => cell.gpu))]).toEqual(['L40S']);
+    expect(scores(container)?.textContent).toContain('점수가 없는 GPU 모델 2개는 표시하지 않았습니다(M60, T4)');
+    cleanup();
+    // every GPU model of the usual catalog has a score
+    const usual = await mount('/?region=all&mode=gpu');
+    expect(scores(usual.container)?.textContent).not.toContain('점수가 없는 GPU 모델');
+  });
+
+  it('reads in English', async () => {
+    const { container } = await mount('/?region=all&mode=gpu', {}, [], 'en');
+    expect(scores(container)?.textContent).toContain('Placement score by GPU model');
+    expect(scores(container)?.textContent).not.toMatch(/[\u3131-\uD79D]/);
+    expect(String(heatmaps.at(-1)?.['ariaLabel'])).not.toMatch(/[\u3131-\uD79D]/);
+    expect(heatmaps.at(-1)?.['legendLabels']).toEqual(['Low', 'High']);
   });
 });

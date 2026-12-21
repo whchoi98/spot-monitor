@@ -41,7 +41,7 @@ function pngSize(file: string): { width: number; height: number } {
 }
 
 describe('runtimeCaching', () => {
-  it.each(['/api/snapshot/us-east-1', '/api/snapshot/ap-northeast-2', '/api/catalog/instances'])('answers %s from the cache first and refreshes it behind', (path) => {
+  it.each(['/api/snapshot/us-east-1', '/api/snapshot/ap-northeast-2', '/api/catalog/instances', '/api/catalog/models'])('answers %s from the cache first and refreshes it behind', (path) => {
     const rule = ruleFor(path);
     expect(rule?.handler).toBe('StaleWhileRevalidate');
     expect(rule?.options?.cacheName).toBe('sm-data');
@@ -56,7 +56,7 @@ describe('runtimeCaching', () => {
     expect(options?.expiration?.maxEntries).toBeGreaterThanOrEqual(5);
     expect(options?.expiration?.maxAgeSeconds).toBeLessThanOrEqual(7 * 86400);
   });
-  it.each(['/api/chat', '/api/forecast', '/api/me', '/api/presence', '/api/status', '/api/series?kind=price&region=us-east-1&type=m7g.large&days=14', '/auth/login', '/auth/logout', '/healthz', '/api/snapshot', '/api/catalog/models/x'])(
+  it.each(['/api/chat', '/api/forecast', '/api/me', '/api/presence', '/api/status', '/api/series?kind=price&region=us-east-1&type=m7g.large&days=14', '/auth/login', '/auth/logout', '/healthz', '/api/snapshot', '/api/catalog/models/x', '/api/catalog/modelsx', '/api/catalog/instancesx'])(
     'leaves %s to the network',
     (path) => {
       const rule = ruleFor(path);

@@ -10,6 +10,7 @@ import { TypeSearch } from './TypeSearch.js';
 export const SCREENS: ReadonlyArray<{ path: string; label: MessageKey }> = [
   { path: '/', label: 'nav.status' },
   { path: '/find', label: 'nav.find' },
+  { path: '/gpu', label: 'nav.gpu' },
   { path: '/collect', label: 'nav.collect' },
 ];
 

@@ -4,7 +4,7 @@ import { ChangeText } from '../../../components/ChangeText.js';
 import { Time } from '../../../components/Time.js';
 import util from '../../../styles/util.module.css';
 import type { ChangePeriod } from '../market.js';
-import { finite, scoreGap } from '../score.js';
+import { finite } from '../score.js';
 import styles from './detail.module.css';
 
 interface AzTableProps {
@@ -17,12 +17,12 @@ interface AzTableProps {
 const byName = new Intl.Collator('en', { numeric: true });
 
 /**
- * One row per AZ that offers the type in the region, the cheapest first: its price, the change of
- * that price over the period, its score, and how old each value is.
+ * One row per AZ that offers the type in the region, the cheapest first: its price, how old that
+ * price is and its change over the period. There is no score here: a placement score is asked for
+ * the region as a whole.
  */
 export function AzTable({ status, summary, period }: AzTableProps) {
   const { t } = usePrefs();
-  const gap = scoreGap(summary, t);
   // an AZ without a price goes last
   const price = (spot: number | null): number => (finite(spot) ? spot : Number.POSITIVE_INFINITY);
   const azs = [...status.azs].sort((a, b) => price(a.spot) - price(b.spot) || byName.compare(a.az, b.az));
@@ -32,7 +32,7 @@ export function AzTable({ status, summary, period }: AzTableProps) {
       <table className={styles.azTable}>
         {/* the panel around the table shows this name */}
         <caption className={util.visuallyHidden}>{t('detail.azTable')}</caption>
-        {/* each value sits over its age, so the table keeps to four columns at any width */}
+        {/* the price sits over its age, so the table keeps to three columns at any width */}
         <thead>
           <tr>
             <th scope="col" className={styles.text}>
@@ -47,19 +47,12 @@ export function AzTable({ status, summary, period }: AzTableProps) {
             <th scope="col" title={t('note.change')}>
               <span data-col="change">{t(period === '7d' ? 'col.change7d' : 'col.change1d')}</span>
             </th>
-            <th scope="col">
-              <span data-col="score">{t(summary.scoreKind === 'family' ? 'col.familyScore' : 'col.score')}</span>
-              <span className={styles.sub} data-col="scoreAt">
-                {t('detail.scoreCollectedAt')}
-              </span>
-            </th>
           </tr>
         </thead>
         <tbody>
           {azs.map((az) => {
             // a price from a snapshot without the earlier prices has no change: '-', never 0%
             const change = changePct(az.spot, period === '7d' ? az.spot7d : az.spot1d);
-            const scored = gap == null && finite(az.score);
             return (
               <tr key={az.azId} data-az={az.az}>
                 <th scope="row" className={styles.text} data-col="az">
@@ -85,14 +78,6 @@ export function AzTable({ status, summary, period }: AzTableProps) {
                 <td>
                   <span data-col="change">
                     <ChangeText value={change} />
-                  </span>
-                </td>
-                <td>
-                  <span data-col="score" title={scored ? undefined : (gap?.reason ?? t('status.noScore'))}>
-                    {scored ? az.score : '-'}
-                  </span>
-                  <span className={styles.sub} data-col="scoreAt">
-                    <Time at={scored ? az.scoreAt : null} />
                   </span>
                 </td>
               </tr>

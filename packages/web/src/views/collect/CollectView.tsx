@@ -6,6 +6,7 @@ import { reloadResource, useResource } from '../../app/useResource.js';
 import { Panel } from '../../components/Panel.js';
 import { ClockTime, Time } from '../../components/Time.js';
 import util from '../../styles/util.module.css';
+import { MODELS_PATH, MODELS_REFRESH_MS, modelsOf } from '../gpu/gpuState.js';
 import styles from './CollectView.module.css';
 import { ALL_REGIONS, groupJobs, healthCounts, jobHealth, type Health } from './health.js';
 
@@ -20,6 +21,7 @@ const JOB_NAMES: Readonly<Record<string, MessageKey>> = {
   scores: 'collect.job.scores',
   advisor: 'collect.job.advisor',
   catalog: 'collect.job.catalog',
+  models: 'collect.job.models',
   backfill: 'collect.job.backfill',
 };
 const SCORE_STATES = ['active', 'pending', 'skipped'] as const;
@@ -194,6 +196,52 @@ function ScoreBlock({ scores }: { scores: ScoreRolloutStatus }) {
 }
 
 /**
+ * What the models job last wrote: when, how many models, and the repositories it left out. The
+ * catalog is a file of its own, so a problem with it is said here in plain text and the status
+ * above stays as it is.
+ */
+function ModelsBlock() {
+  const { lang, t } = usePrefs();
+  const { catalog, state } = modelsOf(useResource<unknown>(MODELS_PATH, { refreshMs: MODELS_REFRESH_MS }));
+
+  return (
+    <Panel title={t('collect.job.models')} data-panel="models">
+      {catalog ? (
+        <>
+          <dl className={styles.facts}>
+            <div className={styles.fact}>
+              <dt>{t('collect.models.builtAt')}</dt>
+              <dd data-stat="builtAt">
+                <Time at={catalog.builtAt} />
+              </dd>
+            </div>
+            <div className={styles.fact}>
+              <dt>{t('collect.models.count')}</dt>
+              <dd data-stat="models">{catalog.models.length.toLocaleString(lang)}</dd>
+            </div>
+          </dl>
+          {catalog.skipped.length > 0 ? (
+            <p className={styles.note} data-skipped="">
+              {t('collect.models.skipped')}{' '}
+              {catalog.skipped.map((entry, i) => (
+                <Fragment key={entry.repo}>
+                  {i > 0 ? ', ' : null}
+                  <span className={styles.repo} data-repo="">
+                    {entry.repo}
+                  </span>
+                </Fragment>
+              ))}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className={styles.quiet}>{t(state === 'notReady' ? 'collect.models.notReady' : state === 'failed' ? 'collect.models.failed' : 'status.loading')}</p>
+      )}
+    </Panel>
+  );
+}
+
+/**
  * The collection status: every job and region with its last success, count and error, and how
  * far the placement score request configurations have been added. A request that fails never
  * leaves an empty table: the last status stays, or the screen says that nothing loaded.
@@ -220,7 +268,10 @@ export function CollectView() {
         <Panel title={t('collect.jobs')} data-panel="jobs">
           {data.jobs.length > 0 ? <JobTable jobs={data.jobs} now={now} /> : <p className={styles.quiet}>{t('collect.noJobs')}</p>}
         </Panel>
-        <ScoreBlock scores={data.scores} />
+        <div className={styles.side}>
+          <ScoreBlock scores={data.scores} />
+          <ModelsBlock />
+        </div>
       </div>
     </div>
   );

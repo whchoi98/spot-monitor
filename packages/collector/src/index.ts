@@ -10,3 +10,8 @@ export { ADVISOR_URL, parseAdvisor, runAdvisor } from './jobs/advisor.js';
 export * from './scoreConfigs.js';
 export { runScores } from './jobs/scores.js';
 export * from './snapshot.js';
+export { HfError, makeHfApi, parseHfModel } from './hf.js';
+export type { HfApi, HfModelInfo } from './hf.js';
+export { MODEL_CONFIG, parseModelConfig } from './modelConfig.js';
+export type { ModelConfig } from './modelConfig.js';
+export { runModels } from './jobs/models.js';

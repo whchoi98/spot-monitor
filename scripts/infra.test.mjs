@@ -279,13 +279,13 @@ describe('infra/k8s', () => {
     expect(names('namespace')).toEqual(['Namespace/spot-monitor', 'ServiceAccount/spot-monitor-api', 'ServiceAccount/spot-monitor-collector']);
     expect(names('api')).toEqual(['Deployment/spot-monitor-api', 'Service/spot-monitor-api', 'PodDisruptionBudget/spot-monitor-api']);
     expect(names('ingress')).toEqual(['Ingress/spot-monitor-api']);
-    expect(names('cronjobs')).toEqual(['CronJob/spot-monitor-prices', 'CronJob/spot-monitor-scores', 'CronJob/spot-monitor-advisor', 'CronJob/spot-monitor-catalog']);
+    expect(names('cronjobs')).toEqual(['CronJob/spot-monitor-prices', 'CronJob/spot-monitor-scores', 'CronJob/spot-monitor-advisor', 'CronJob/spot-monitor-catalog', 'CronJob/spot-monitor-models']);
     expect(names('backfill-job')).toEqual(['Job/spot-monitor-backfill']);
   });
 
   it('keeps every object in the spot-monitor namespace', () => {
     const objects = everything();
-    expect(objects).toHaveLength(12);
+    expect(objects).toHaveLength(13);
     for (const object of objects) {
       if (object.kind === 'Namespace') continue;
       expect(object.metadata.namespace, `${object.kind}/${object.metadata.name}`).toBe('spot-monitor');
@@ -294,7 +294,7 @@ describe('infra/k8s', () => {
 
   it('gives every Pod template the general node pool, the injection opt-outs, a non-root user and a read-only root with /tmp', () => {
     const templates = podTemplates(everything());
-    expect(templates).toHaveLength(6);
+    expect(templates).toHaveLength(7);
     for (const { owner, template } of templates) {
       const spec = template.spec;
       expect(spec.nodeSelector?.['karpenter.sh/nodepool'], owner).toBe('general');
@@ -348,15 +348,17 @@ describe('infra/k8s', () => {
     expect(budget.spec).toEqual({ minAvailable: 1, selector: { matchLabels: deployment.spec.selector.matchLabels } });
   });
 
-  it('schedules the four collection jobs as the plan says, one run at a time and without retries', () => {
+  it('schedules the five collection jobs as the plan says, one run at a time and without retries', () => {
     const expected = {
       'spot-monitor-prices': ['*/10 * * * *', 540, 'prices'],
       'spot-monitor-scores': ['5,35 * * * *', 1500, 'scores'],
       'spot-monitor-advisor': ['15 */6 * * *', 300, 'advisor'],
       'spot-monitor-catalog': ['40 3 * * *', 900, 'catalog'],
+      // after the instance catalog of the day
+      'spot-monitor-models': ['50 3 * * *', 600, 'models'],
     };
     const jobs = manifest('cronjobs');
-    expect(jobs).toHaveLength(4);
+    expect(jobs).toHaveLength(5);
     for (const job of jobs) {
       const [schedule, deadline, name] = expected[job.metadata.name];
       expect(job.spec.schedule, name).toBe(schedule);
@@ -375,8 +377,8 @@ describe('infra/k8s', () => {
 
   it('holds only the prices job back, and only while the deploy script says so', () => {
     const suspended = (value) => Object.fromEntries(manifest('cronjobs', { PRICES_SUSPEND: value }).map((job) => [job.metadata.name, job.spec.suspend ?? false]));
-    expect(suspended('true')).toEqual({ 'spot-monitor-prices': true, 'spot-monitor-scores': false, 'spot-monitor-advisor': false, 'spot-monitor-catalog': false });
-    expect(suspended('false')).toEqual({ 'spot-monitor-prices': false, 'spot-monitor-scores': false, 'spot-monitor-advisor': false, 'spot-monitor-catalog': false });
+    expect(suspended('true')).toEqual({ 'spot-monitor-prices': true, 'spot-monitor-scores': false, 'spot-monitor-advisor': false, 'spot-monitor-catalog': false, 'spot-monitor-models': false });
+    expect(suspended('false')).toEqual({ 'spot-monitor-prices': false, 'spot-monitor-scores': false, 'spot-monitor-advisor': false, 'spot-monitor-catalog': false, 'spot-monitor-models': false });
   });
 
   it('runs the first load of the price history with room to finish and to start again', () => {

@@ -1,7 +1,11 @@
-import { SCORE_BASE_INTERVAL_SEC, dayKey, isGpuType, sizeRank } from '@spot-monitor/shared';
+import { HOME_REGION, REGIONS, SCORE_BASE_INTERVAL_SEC, dayKey, isGpuType, isOldGeneration, parseType, sizeRank } from '@spot-monitor/shared';
 import type { InstanceCatalog, Rollout, ScoreConfigState, ScoreErrorKind, ScoreSkipReason } from '@spot-monitor/shared';
 
-/** One placement score request: the instance types named for one region. */
+/**
+ * The instance types whose placement score stands for one type or family in one region. The
+ * configurations of several regions that share an id and a type list are asked for in one
+ * request (ScoreBundle).
+ */
 export interface ScoreConfig {
   region: string;
   /** 't:<type>' for a GPU type, 'f:<family>' for a general family */
@@ -16,11 +20,17 @@ export type { Rollout, ScoreConfigState, ScoreErrorKind };
 export interface ScoreOpts {
   newPerRun: number;
   newPerDay: number;
-  /** quiet time required after a limit error, and after the GPU configurations are complete */
+  /** quiet time required after a limit error before new requests are added again */
   gateSec: number;
   baseIntervalSec: number;
   maxIntervalSec: number;
   spacingMs: number;
+  /**
+   * The regional endpoints that requests are sent to. Every request names all the regions of its
+   * type or family whichever endpoint it goes to; the service counts new requests per endpoint
+   * (10 in 24 hours, measured), so each endpoint adds its own allowance.
+   */
+  endpoints: string[];
 }
 
 export const DEFAULT_SCORE_OPTS: ScoreOpts = {
@@ -30,6 +40,7 @@ export const DEFAULT_SCORE_OPTS: ScoreOpts = {
   baseIntervalSec: SCORE_BASE_INTERVAL_SEC,
   maxIntervalSec: 21600,
   spacingMs: 300,
+  endpoints: REGIONS.map((r) => r.code),
 };
 
 export const INITIAL_ROLLOUT: Rollout = {
@@ -48,6 +59,7 @@ export function scoreOptsFromEnv(env: NodeJS.ProcessEnv): ScoreOpts {
     return env[name] !== undefined && Number.isFinite(v) && v >= 0 ? v : fallback;
   };
   const d = DEFAULT_SCORE_OPTS;
+  const named = [...new Set((env['SCORE_ENDPOINTS'] ?? '').split(',').map((name) => name.trim()))].filter((name) => REGION_NAME.test(name));
   return {
     newPerRun: num('SCORE_NEW_PER_RUN', d.newPerRun),
     newPerDay: num('SCORE_NEW_PER_DAY', d.newPerDay),
@@ -55,8 +67,15 @@ export function scoreOptsFromEnv(env: NodeJS.ProcessEnv): ScoreOpts {
     baseIntervalSec: num('SCORE_BASE_INTERVAL_SEC', d.baseIntervalSec),
     maxIntervalSec: num('SCORE_MAX_INTERVAL_SEC', d.maxIntervalSec),
     spacingMs: num('SCORE_SPACING_MS', d.spacingMs),
+    endpoints: named.length > 0 ? named : d.endpoints,
   };
 }
+
+const REGION_NAME = /^[a-z]{2}(-[a-z]+)+-\d+$/;
+
+/** When each endpoint last refused a request for the limit. An item from before endpoints were spread holds the time of the home endpoint. */
+const limitTimes = (rollout: Rollout): Record<string, number> =>
+  rollout.limitAt ?? (rollout.lastLimitErrAt == null ? {} : { [HOME_REGION]: rollout.lastLimitErrAt });
 
 export const scoreConfigKey = (c: Pick<ScoreConfig, 'region' | 'id'>): string => `${c.region}#${c.id}`;
 
@@ -104,10 +123,89 @@ export function allGpuSettled(configs: ScoreConfig[], states: Map<string, ScoreC
 
 const slotOf = (t: number, base: number): number => Math.floor(t / base) * base;
 
+/** The name of one request: its instance types and every region it asks about. The limit of each endpoint counts these. */
+export const requestId = (types: string[], regions: string[]): string => `${types.join(',')}@${[...regions].sort().join(',')}`;
+
+/** The configurations of every region that share an id and a type list: one request to the service. */
+export interface ScoreBundle {
+  id: string;
+  kind: 'type' | 'family';
+  types: string[];
+  /** sorted */
+  regions: string[];
+  req: string;
+  /** state keys of the member configurations, in the order of `regions` */
+  keys: string[];
+  /** no endpoint has answered this request yet, so it counts against the limit on new ones where it is sent */
+  fresh: boolean;
+  /** the endpoint that answered a used request; a new one gets its endpoint during the run */
+  via: string | null;
+}
+
+export interface ScorePlan {
+  run: boolean;
+  /** the member configurations of `bundles`, in priority order */
+  request: ScoreConfig[];
+  /** state keys of the members of the fresh bundles */
+  activate: string[];
+  skip: Array<{ key: string; reason: ScoreSkipReason }>;
+  /** what to ask the service, in priority order */
+  bundles: ScoreBundle[];
+  /** the endpoints that take new requests in this run: no limit error in the last 24 hours */
+  open: string[];
+  /**
+   * State keys that wait again, whether or not this run asks for them: collected configurations
+   * whose request changed (a region joined or left), because the score they hold answered another
+   * request, and skipped ones whose own reason no longer holds.
+   */
+  stale: string[];
+}
+
+/** A reason that follows from the configuration itself, so it is worked out again on every run. */
+function ownSkipReason(c: ScoreConfig): ScoreSkipReason | null {
+  const name = c.id.slice(2);
+  if (isOldGeneration(c.kind === 'type' ? parseType(name).family : name, c.kind === 'type')) return 'old-generation';
+  return c.kind === 'family' && c.types.length < 3 ? 'fewer-than-3-sizes' : null;
+}
+
 /**
- * Decides what one run requests. Used configurations are always requested; new ones are added a
- * few per run and per UTC day, GPU types first, general families only after every GPU
- * configuration is settled and 24 hours passed without a limit error.
+ * Groups configurations by id and type list, in the order they first appear. A bundle is used
+ * when every member was collected with the very request the bundle makes now, at one endpoint; a
+ * region that joins or leaves changes the request, and the service counts it as a new one.
+ */
+function bundlesOf(configs: ScoreConfig[], states: Map<string, ScoreConfigState>): ScoreBundle[] {
+  const groups = new Map<string, ScoreConfig[]>();
+  for (const c of configs) {
+    const name = `${c.id}|${c.types.join(',')}`;
+    const members = groups.get(name);
+    if (members) members.push(c);
+    else groups.set(name, [c]);
+  }
+  return [...groups.values()].flatMap((group) => {
+    const members = [...group].sort((a, b) => byText(a.region, b.region));
+    const first = members[0];
+    if (!first) return [];
+    const regions = members.map((c) => c.region);
+    const keys = members.map(scoreConfigKey);
+    const req = requestId(first.types, regions);
+    const vias = new Set(keys.map((key) => states.get(key)?.via ?? HOME_REGION));
+    const used =
+      vias.size === 1 &&
+      keys.every((key) => {
+        const s = states.get(key);
+        return s?.state === 'active' && s.req === req;
+      });
+    return [{ id: first.id, kind: first.kind, types: first.types, regions, req, keys, fresh: !used, via: used ? ([...vias][0] ?? HOME_REGION) : null }];
+  });
+}
+
+/**
+ * Decides what one run requests. One request covers every region of a type or family, and the
+ * numbers that pace the rollout (new per run and per UTC day, maxActive) count requests. Used
+ * requests are always sent; new ones are added a few at a time, GPU types before general
+ * families, while an endpoint is open: one that refused a request for the limit takes no new
+ * request for 24 hours and one interval. Old generations and families with fewer than three
+ * sizes are left out.
  */
 export function planScoreRun(
   configs: ScoreConfig[],
@@ -115,15 +213,17 @@ export function planScoreRun(
   rollout: Rollout,
   now: number,
   opts: ScoreOpts,
-): { run: boolean; request: ScoreConfig[]; activate: string[]; skip: Array<{ key: string; reason: ScoreSkipReason }> } {
+): ScorePlan {
   // The schedule fires every base interval, but a Pod starts some seconds late, so compare
   // the 30-minute slots of the two runs and not their exact start times.
   const due =
     rollout.lastRunAt == null || slotOf(now, opts.baseIntervalSec) - slotOf(rollout.lastRunAt, opts.baseIntervalSec) >= rollout.intervalSec;
-  if (!due) return { run: false, request: [], activate: [], skip: [] };
+  if (!due) return { run: false, request: [], activate: [], skip: [], bundles: [], open: [], stale: [] };
 
   const skip: Array<{ key: string; reason: ScoreSkipReason }> = [];
   const skipped = new Set<string>();
+  /** skipped in the stored state for a reason of their own that no longer holds */
+  const unskipped: string[] = [];
   const addSkip = (key: string, reason: ScoreSkipReason) => {
     skipped.add(key);
     const s = states.get(key);
@@ -132,43 +232,61 @@ export function planScoreRun(
 
   for (const c of configs) {
     const key = scoreConfigKey(c);
-    if (c.kind === 'family' && c.types.length < 3) addSkip(key, 'fewer-than-3-sizes');
-    else if (states.get(key)?.state === 'skipped') skipped.add(key);
+    const reason = ownSkipReason(c);
+    if (reason) addSkip(key, reason);
+    else {
+      // Only a skip for the limit is a stored decision. A stored reason that no longer holds
+      // (the family gained a size, the generation rule changed) puts the configuration back in line.
+      const s = states.get(key);
+      if (s?.state === 'skipped') {
+        if (s.reason === 'limit') skipped.add(key);
+        else unskipped.push(key);
+      }
+    }
   }
 
-  let active = configs.filter((c) => !skipped.has(scoreConfigKey(c)) && states.get(scoreConfigKey(c))?.state === 'active');
-  if (rollout.maxActive != null && active.length > rollout.maxActive) {
-    for (const c of active.slice(rollout.maxActive)) addSkip(scoreConfigKey(c), 'limit');
-    active = active.slice(0, rollout.maxActive);
+  const all = bundlesOf(configs.filter((c) => !skipped.has(scoreConfigKey(c))), states);
+  let used = all.filter((b) => !b.fresh);
+  if (rollout.maxActive != null && used.length > rollout.maxActive) {
+    for (const b of used.slice(rollout.maxActive)) for (const key of b.keys) addSkip(key, 'limit');
+    used = used.slice(0, rollout.maxActive);
   }
 
   const today = dayKey(now);
   const usedToday = rollout.newDay === today ? rollout.newCount : 0;
-  const quietAfterLimit = rollout.lastLimitErrAt == null || now - rollout.lastLimitErrAt >= opts.gateSec;
-  const budget = rollout.maxActive != null || !quietAfterLimit ? 0 : Math.max(0, Math.min(opts.newPerRun, opts.newPerDay - usedToday));
+  // An endpoint takes new requests again in the first slot that begins a whole interval after the
+  // 24 hours. The requests it took in the run of the limit error were first used some seconds
+  // after that run began, and one new request sent a moment too early is refused and keeps the
+  // endpoint closed for another day.
+  const refusedAt = limitTimes(rollout);
+  const open = opts.endpoints.filter((endpoint) => {
+    const at = refusedAt[endpoint];
+    return at === undefined || slotOf(now, opts.baseIntervalSec) - slotOf(at, opts.baseIntervalSec) >= opts.gateSec + opts.baseIntervalSec;
+  });
+  const budget = rollout.maxActive != null || open.length === 0 ? 0 : Math.max(0, Math.min(opts.newPerRun, opts.newPerDay - usedToday));
 
-  const activate: string[] = [];
-  if (budget > 0) {
-    const familiesOpen =
-      allGpuSettled(configs, states) && rollout.gpuAllActiveAt != null && now - rollout.gpuAllActiveAt >= opts.gateSec;
-    const waiting = configs.filter((c) => {
-      const key = scoreConfigKey(c);
-      if (skipped.has(key) || states.get(key)?.state === 'active') return false;
-      return c.kind === 'type' || familiesOpen;
-    });
-    // GPU types stay ahead of general families. Within each, a configuration that failed for a
-    // reason that can pass is retried after the untried ones; one whose request the service
-    // refused comes after everything else. The sort keeps the priority order inside a rank.
-    const rank = (c: ScoreConfig): number => {
-      const kind = states.get(scoreConfigKey(c))?.lastErrKind;
-      if (kind === 'invalid') return 4;
-      return (c.kind === 'type' ? 0 : 2) + (kind === 'other' ? 1 : 0);
-    };
-    for (const c of [...waiting].sort((a, b) => rank(a) - rank(b)).slice(0, budget)) activate.push(scoreConfigKey(c));
-  }
+  // GPU types stay ahead of general families. Within each, a request that failed for a reason
+  // that can pass is retried after the untried ones; one the service refused comes after
+  // everything else. The sort keeps the priority order inside a rank.
+  const rank = (b: ScoreBundle): number => {
+    const kinds = b.keys.map((key) => states.get(key)?.lastErrKind);
+    if (kinds.includes('invalid')) return 4;
+    return (b.kind === 'type' ? 0 : 2) + (kinds.includes('other') ? 1 : 0);
+  };
+  const fresh = budget > 0 ? all.filter((b) => b.fresh).sort((a, b) => rank(a) - rank(b)).slice(0, budget) : [];
 
-  const wanted = new Set([...active.map(scoreConfigKey), ...activate]);
-  return { run: true, request: configs.filter((c) => wanted.has(scoreConfigKey(c))), activate, skip };
+  const chosen = new Set([...used, ...fresh]);
+  const bundles = all.filter((b) => chosen.has(b));
+  const wanted = new Set(bundles.flatMap((b) => b.keys));
+  return {
+    run: true,
+    request: configs.filter((c) => wanted.has(scoreConfigKey(c))),
+    activate: fresh.flatMap((b) => b.keys),
+    skip,
+    bundles,
+    open,
+    stale: [...all.filter((b) => b.fresh).flatMap((b) => b.keys.filter((key) => states.get(key)?.state === 'active')), ...unskipped],
+  };
 }
 
 interface AwsError {
@@ -199,7 +317,8 @@ export function classifyScoreError(err: unknown): ScoreErrorKind {
 
 export function nextRollout(
   rollout: Rollout,
-  outcome: { now: number; limitOnNew: boolean; limitOnUsed: boolean; okCount: number; activated: number; allGpuActive: boolean },
+  /** `limited`: the endpoints that refused a request for the limit in this run */
+  outcome: { now: number; limitOnNew: boolean; limitOnUsed: boolean; okCount: number; activated: number; allGpuActive: boolean; limited: string[] },
   opts: ScoreOpts,
 ): Rollout {
   const { now } = outcome;
@@ -210,6 +329,7 @@ export function nextRollout(
     newDay: today,
     newCount: (rollout.newDay === today ? rollout.newCount : 0) + outcome.activated,
     gpuAllActiveAt: rollout.gpuAllActiveAt ?? (outcome.allGpuActive ? now : null),
+    limitAt: { ...limitTimes(rollout), ...Object.fromEntries(outcome.limited.map((endpoint) => [endpoint, now])) },
   };
   if (outcome.limitOnNew || outcome.limitOnUsed) next.lastLimitErrAt = now;
   if (outcome.limitOnUsed) {

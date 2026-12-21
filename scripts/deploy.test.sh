@@ -320,10 +320,10 @@ with_edge() {
 }
 # the image of the tree is in the repository
 with_image() { run deploy.sh image; : > "$root/calls"; }
-# the namespace and its four CronJobs exist, none suspended
+# the namespace and its five CronJobs exist, none suspended
 with_cluster() {
   echo "spot-monitor" > "$root/state/namespace"
-  for job in prices scores advisor catalog; do echo false > "$root/state/cronjob-spot-monitor-$job"; done
+  for job in prices scores advisor catalog models; do echo false > "$root/state/cronjob-spot-monitor-$job"; done
 }
 with_price_state() { : > "$root/state/object-state_prices_$HOME_REGION.json.gz"; }
 
@@ -406,7 +406,7 @@ fresh; with_image; run deploy.sh manifests
 applied=$(state applied.yaml)
 if [ "$code" = 0 ] && [ "$(called '^kubectl ')" -gt 0 ] && [ "$(called '^kubectl ')" = "$(called "^kubectl --context $CONTEXT ")" ] \
     && ! echo "$applied" | grep -v '^ *#' | grep -q '\${' \
-    && [ "$(echo "$applied" | grep -c '^kind: ')" = 11 ] && ! echo "$applied" | grep -q '^kind: Job' \
+    && [ "$(echo "$applied" | grep -c '^kind: ')" = 12 ] && ! echo "$applied" | grep -q '^kind: Job' \
     && echo "$applied" | grep -q "image: registry.test/spot-monitor:[0-9a-f]\{12\}$" \
     && echo "$applied" | grep -q "\"values\":\[\"$SECRET_VALUE\"\]" \
     && echo "$applied" | grep -q "subnets: subnet-la,subnet-lb" && echo "$applied" | grep -q "security-groups: 'sg-alb,sg-backend'" \
@@ -486,7 +486,7 @@ fresh; with_image; with_cluster; : > "$root/state/job"; echo 2 > "$root/state/jo
 if [ "$code" = 0 ] && [ "$(called 'delete job')" = 0 ] && [ "$(called 'apply -f -')" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="backfill during a pause leaves the prices job suspended afterwards"
-fresh; with_image; with_cluster; for job in prices scores advisor catalog; do echo true > "$root/state/cronjob-spot-monitor-$job"; done
+fresh; with_image; with_cluster; for job in prices scores advisor catalog models; do echo true > "$root/state/cronjob-spot-monitor-$job"; done
 run deploy.sh backfill
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = true ] && grep -q '^kind: Job' "$root/state/applied.yaml"; then ok "$name"; else no "$name" "$(report)"; fi
 
@@ -597,7 +597,7 @@ if [ "$code" != 0 ] && [ "$(called 'delete-stack|s3 rm|delete namespace')" = 0 ]
 # ---------------------------------------------------------------- pause.sh
 name="pause on patches every CronJob with suspend true"
 fresh; with_cluster; run pause.sh on
-if [ "$code" = 0 ] && [ "$(called 'patch cronjob.* .*"suspend":true')" = 4 ] && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ] \
+if [ "$code" = 0 ] && [ "$(called 'patch cronjob.* .*"suspend":true')" = 5 ] && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ] \
     && [ "$(cat "$root"/state/cronjob-* | sort -u)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="pause off patches every CronJob with suspend false"

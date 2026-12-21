@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { REGIONS } from '@spot-monitor/shared';
 import type { InstanceCatalog } from '@spot-monitor/shared';
-import { INSTANCE_CATALOG_KEY, snapshotKey } from '@spot-monitor/store';
+import { INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, snapshotKey } from '@spot-monitor/store';
 import type { ObjectStore } from '@spot-monitor/store';
 
 export interface CachedObject {
@@ -14,7 +14,7 @@ export interface CachedObject {
 }
 
 /** The objects the API serves: the snapshot of each region and the instance catalog. */
-export const cacheKeys = (): string[] => [...REGIONS.map((r) => snapshotKey(r.code)), INSTANCE_CATALOG_KEY];
+export const cacheKeys = (): string[] => [...REGIONS.map((r) => snapshotKey(r.code)), INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY];
 
 /**
  * Keeps the newest version of a few objects in memory. A refresh asks the store with the ETag it

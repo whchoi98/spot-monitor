@@ -34,11 +34,30 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'comparison of the regions with GPU types',
+    path: '/?region=all&mode=gpu',
+    ready: async (page) => {
+      await expect(page.locator('tr[data-type="p5.48xlarge"]').first()).toBeVisible();
+      // below 900px the screen shows one region at a time: no comparison and no chart of scores
+      if ((page.viewportSize()?.width ?? 0) >= 900) await expect(page.locator('[data-chart="scores"] svg').first()).toBeVisible();
+    },
+  },
+  {
     name: 'type screen of g6e.4xlarge',
     path: '/?open=g6e.4xlarge',
     ready: async (page) => {
       await expect(page.locator('tr[data-az]').first()).toBeVisible();
       await expect(page.locator('[data-chart="price"] svg path').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'type screen of g6e.4xlarge with daily candles',
+    path: '/?open=g6e.4xlarge',
+    ready: async (page) => {
+      await expect(page.locator('[data-chart="price"] svg path').first()).toBeVisible();
+      await page.locator('[data-view="type"] label:has(input[value="candle"])').click();
+      await expect(page.locator('[data-chart="candle"] svg').first()).toBeVisible();
+      await expect(page.locator('[data-chart="gap"] svg').first()).toBeVisible();
     },
   },
   {
@@ -55,6 +74,22 @@ const SCREENS: Screen[] = [
     ready: async (page) => {
       await expect(page.locator('tr[data-candidate]').first()).toBeVisible();
       await expect(page.locator('[data-panel="picked"] pre code')).toBeVisible();
+    },
+  },
+  {
+    name: 'GPU and models',
+    path: '/gpu',
+    ready: async (page) => {
+      await expect(page.locator('tr[data-type][data-fit]').first()).toBeVisible();
+      await expect(page.locator('[data-chart="fit"] svg').first()).toBeVisible();
+      await expect(page.locator('[data-chart="needs"] svg').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'comparison of quantizations',
+    path: '/gpu?view=matrix',
+    ready: async (page) => {
+      await expect(page.locator('table[data-matrix] td[data-fit]').first()).toBeVisible();
     },
   },
   {
@@ -197,6 +232,11 @@ test('numbers are set in the fixed-width face and phrases in the text face', asy
   expect(mono).not.toBe(text);
   // "30 minutes" is a phrase, not a figure to compare down a column
   expect(await face('dd[data-stat="interval"]')).toBe(text);
+  // the time a model was read is a phrase in a line of figures
+  await page.goto('/gpu');
+  await expect(page.locator('[data-need] time')).toBeVisible();
+  expect(await face('[data-need] dd')).toBe(mono);
+  expect(await face('[data-need] time')).toBe(text);
   await page.goto('/?open=g6e.4xlarge');
   await expect(page.locator('[data-chart="price"] svg path').first()).toBeVisible();
   // axis figures such as 2.400 read like the figures of the table beside them

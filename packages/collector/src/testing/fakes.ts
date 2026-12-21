@@ -6,6 +6,8 @@ import type { InstanceCatalog } from '@spot-monitor/shared';
 import { INSTANCE_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, writeJsonGz } from '@spot-monitor/store';
 import { toInstanceSpec } from '../aws/ec2.js';
 import type { Deps, Ec2Api, PricingApi, SpotPriceRecord } from '../deps.js';
+import { HfError } from '../hf.js';
+import type { HfApi } from '../hf.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../../fixtures/', import.meta.url));
 
@@ -36,7 +38,7 @@ export function fakeEc2(overrides: Partial<Ec2Api> = {}): Ec2Api {
     async *spotPriceHistory(region) {
       if (has(region)) yield fixturePrices(region);
     },
-    async placementScores() {
+    async regionScores() {
       return [];
     },
     async instanceTypes(region) {
@@ -66,12 +68,23 @@ export interface FakeDeps extends Deps {
   clock: { now: number };
 }
 
-export function fakeDeps(o: { regions?: string[]; now?: number; ec2?: Partial<Ec2Api>; pricing?: PricingApi; fetchJson?: Deps['fetchJson'] } = {}): FakeDeps {
+/** Hugging Face without any repository: every model is refused as one that is not there. */
+const NO_HF: HfApi = {
+  model: async () => {
+    throw new HfError(401);
+  },
+  config: async () => null,
+};
+
+export function fakeDeps(
+  o: { regions?: string[]; now?: number; ec2?: Partial<Ec2Api>; pricing?: PricingApi; hf?: HfApi; fetchJson?: Deps['fetchJson'] } = {},
+): FakeDeps {
   const clock = { now: o.now ?? 1_797_700_000 };
   const logs: object[] = [];
   return {
     ec2: fakeEc2(o.ec2),
     pricing: o.pricing ?? { onDemandLinux: async () => ({ 'c6g.large': 0.077, 'm7g.large': 0.1 }) },
+    hf: o.hf ?? NO_HF,
     objects: new MemoryObjectStore(),
     table: new MemoryTableStore(),
     fetchJson: o.fetchJson ?? (async () => ({})),

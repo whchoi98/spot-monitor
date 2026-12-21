@@ -72,6 +72,14 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('link', { name: '현황' }));
     expect(document.querySelector('[data-view="find"]')).toBeNull();
   });
+  it('shows the GPU screen at its address only', async () => {
+    await mount('/gpu');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('GPU와 모델');
+    expect(document.title).toBe('GPU와 모델 - Spot Monitor');
+    expect(document.querySelector('[data-view="gpu"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '현황' }));
+    expect(document.querySelector('[data-view="gpu"]')).toBeNull();
+  });
   it('follows the address to the collection status, with or without a trailing slash', async () => {
     await mount('/collect/');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('수집 상태');
@@ -80,7 +88,7 @@ describe('App', () => {
     expect(document.title).toBe('현황 - Spot Monitor');
   });
   it('says so for an address without a screen and offers the status screen', async () => {
-    await mount('/gpu');
+    await mount('/nowhere');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('없는 화면입니다');
     fireEvent.click(screen.getByRole('link', { name: '현황으로 이동' }));
     expect(location.pathname).toBe('/');

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { REGIONS, type JobStatus, type ScoreRolloutStatus, type StatusResponse } from '@spot-monitor/shared';
+import { REGIONS, type JobStatus, type ModelCatalog, type ScoreRolloutStatus, type StatusResponse } from '@spot-monitor/shared';
 import { resetBrowser, stubApi } from '../../testing/dom.js';
 
 const A = REGIONS[0]!;
@@ -9,6 +9,18 @@ const B = REGIONS[1]!;
 /** the time on the clock of these tests */
 const NOW = 1_797_675_600;
 const STATUS_PATH = '/api/status';
+const MODELS_PATH = '/api/catalog/models';
+const MODELS: ModelCatalog = {
+  builtAt: NOW - 7200,
+  models: [
+    { id: 'a/one', name: 'One', params: 7e9, arch: null, gated: false, fetchedAt: NOW - 7200, variants: [{ id: 'orig', label: 'BF16', format: 'safetensors', repo: 'a/one', bytes: 14e9, bitsPerParam: 16 }] },
+    { id: 'b/two', name: 'Two', params: 9e9, arch: null, gated: true, fetchedAt: NOW - 7200, variants: [{ id: 'orig', label: 'BF16', format: 'safetensors', repo: 'b/two', bytes: 18e9, bitsPerParam: 16 }] },
+  ],
+  skipped: [
+    { repo: 'x/gone', reason: 'not-found' },
+    { repo: 'y/empty', reason: 'no-weights' },
+  ],
+};
 
 const job = (name: string, region: string, over: Partial<JobStatus> = {}): JobStatus => ({
   job: name,
@@ -53,7 +65,7 @@ const pass = async (sec: number) => {
   });
 };
 
-async function mount(answer: unknown = status(), opts: { lang?: 'ko' | 'en' } = {}) {
+async function mount(answer: unknown = status(), opts: { lang?: 'ko' | 'en'; models?: unknown } = {}) {
   vi.resetModules();
   resetBrowser('/collect');
   if (opts.lang) localStorage.setItem('sm.lang', opts.lang);
@@ -64,12 +76,16 @@ async function mount(answer: unknown = status(), opts: { lang?: 'ko' | 'en' } = 
       const now = answers.current;
       return typeof now === 'function' ? (now as () => Response)() : new Response(JSON.stringify(now), { status: 200, headers: { 'content-type': 'application/json' } });
     },
+    ...(opts.models === undefined ? {} : { [MODELS_PATH]: opts.models }),
   });
   const { CollectView } = await import('./CollectView.js');
   const view = render(<CollectView />);
   await flush();
   return { ...view, asked, answers };
 }
+
+/** the requests for the status alone: the screen also asks for the model catalog, once an hour */
+const statusAsks = (asked: string[]) => asked.filter((path) => path === STATUS_PATH);
 
 const row = (root: HTMLElement, name: string, region: string) => {
   const found = root.querySelector<HTMLElement>(`tr[data-job="${name}"][data-region="${region}"]`);
@@ -103,7 +119,8 @@ afterEach(() => {
 describe('CollectView', () => {
   it('has a table row per job and region with the last success, the count and the health as text', async () => {
     const { container, asked } = await mount();
-    expect(asked).toEqual([STATUS_PATH]);
+    expect(statusAsks(asked)).toEqual([STATUS_PATH]);
+    expect(asked).toContain(MODELS_PATH);
     expect(container.querySelectorAll('tr[data-job][data-region]')).toHaveLength(6);
 
     const prices = row(container, 'prices', A.code);
@@ -200,8 +217,13 @@ describe('CollectView', () => {
   });
 
   it('shows a job it has no name for under the name of the API', async () => {
-    const { container } = await mount(status({ jobs: [job('models', 'all', { okAt: NOW - 60, count: 12, expectedIntervalSec: 86400 })] }));
-    expect(group(container, 'models').textContent).toBe('models 24시간마다');
+    const { container } = await mount(status({ jobs: [job('sweep', 'all', { okAt: NOW - 60, count: 12, expectedIntervalSec: 86400 })] }));
+    expect(group(container, 'sweep').textContent).toBe('sweep 24시간마다');
+  });
+
+  it('names the job that collects the model catalog', async () => {
+    const { container } = await mount(status({ jobs: [job('models', 'all', { okAt: NOW - 60, count: 30, expectedIntervalSec: 86400 })] }));
+    expect(group(container, 'models').textContent).toBe('모델 카탈로그 24시간마다');
   });
 
   it('counts the jobs of each health above the table', async () => {
@@ -260,7 +282,7 @@ describe('CollectView', () => {
     answers.current = status();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await flush();
-    expect(asked).toEqual([STATUS_PATH, STATUS_PATH]);
+    expect(statusAsks(asked)).toEqual([STATUS_PATH, STATUS_PATH]);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(container.querySelectorAll('tr[data-job][data-region]')).toHaveLength(6);
   });
@@ -280,9 +302,9 @@ describe('CollectView', () => {
     const { container, asked, answers } = await mount();
     answers.current = status({ jobs: [job('prices', A.code, { okAt: NOW + 20, count: 12400 })] });
     await pass(29);
-    expect(asked).toHaveLength(1);
+    expect(statusAsks(asked)).toHaveLength(1);
     await pass(1);
-    expect(asked).toEqual([STATUS_PATH, STATUS_PATH]);
+    expect(statusAsks(asked)).toEqual([STATUS_PATH, STATUS_PATH]);
     expect(container.querySelectorAll('tr[data-job][data-region]')).toHaveLength(1);
     expect(cell(row(container, 'prices', A.code), 'count')).toBe('12,400');
   });
@@ -314,6 +336,41 @@ describe('CollectView', () => {
     expect(scoreFact(container, 'total')).toBe('235');
   });
 
+  it('shows when the model catalog was collected, how many models it has and what was left out', async () => {
+    const { container } = await mount(status(), { models: MODELS });
+    const panel = container.querySelector<HTMLElement>('[data-panel="models"]')!;
+    expect(panel.querySelector('h2')?.textContent).toBe('모델 카탈로그');
+    expect(panel.querySelector('[data-stat="models"]')?.textContent).toBe('2');
+    expect(panel.querySelector('[data-stat="builtAt"] time')?.getAttribute('datetime')).toBe(new Date((NOW - 7200) * 1000).toISOString());
+    const left = panel.querySelector<HTMLElement>('[data-skipped]')!;
+    expect(left.textContent).toContain('제외한 저장소');
+    expect([...left.querySelectorAll('[data-repo]')].map((node) => node.textContent)).toEqual(['x/gone', 'y/empty']);
+  });
+  it('has no line of repositories when none was left out', async () => {
+    const { container } = await mount(status(), { models: { ...MODELS, skipped: [] } });
+    expect(container.querySelector('[data-panel="models"] [data-stat="models"]')?.textContent).toBe('2');
+    expect(container.querySelector('[data-skipped]')).toBeNull();
+  });
+  it('says the model catalog did not load when the answer is not a catalog', async () => {
+    for (const answer of [{ models: 3 }, { builtAt: NOW, models: MODELS.models }, { ...MODELS, models: [{ id: 'a/b' }] }]) {
+      const { container } = await mount(status(), { models: answer });
+      expect(container.querySelector('[data-panel="models"]')?.textContent).toContain('모델 카탈로그를 불러오지 못했습니다');
+      expect(container.querySelector('[data-panel="models"] [data-stat]')).toBeNull();
+      // the rest of the screen is there
+      expect(container.querySelector('tr[data-job]')).not.toBeNull();
+      cleanup();
+    }
+  });
+  it('says so while the model catalog has not been collected, and when it did not load', async () => {
+    const early = await mount(status(), { models: error(503) });
+    expect(early.container.querySelector('[data-panel="models"]')?.textContent).toContain('모델 카탈로그를 아직 수집하지 않았습니다');
+    cleanup();
+    const failed = await mount(status(), { models: error(500) });
+    expect(failed.container.querySelector('[data-panel="models"]')?.textContent).toContain('모델 카탈로그를 불러오지 못했습니다');
+    // the status itself loaded: nothing here is an alert
+    expect(failed.container.querySelector('[role="alert"]')).toBeNull();
+    expect(failed.container.querySelector('[data-panel="models"] [data-stat]')).toBeNull();
+  });
   it('reads in English', async () => {
     const { container } = await mount(status(), { lang: 'en' });
     expect(cell(row(container, 'prices', A.code), 'health')).toBe('Healthy');
