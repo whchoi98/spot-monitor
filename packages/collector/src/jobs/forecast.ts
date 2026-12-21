@@ -1,7 +1,9 @@
 import { gunzipSync } from 'node:zlib';
-import { buildExplainInput, buildSummary, createLimits, explanationHistory, readExplanation, runExplain } from '@spot-monitor/forecast';
 import {
-  DAY_SEC, FORECAST_HORIZONS, GRID_SEC, HORIZON_STEPS, REGION_SCORE_KEY, accuracyOf, baselines, clipPrice, clipScore, configKey, dayKey, emptyCell,
+  LIST_ATTEMPTS_PER_DAY, buildExplainInput, buildSummary, createLimits, explanationHistory, listAttempts, noteListAttempt, readExplanation, runExplain,
+} from '@spot-monitor/forecast';
+import {
+  CONTEXT_STEPS, DAY_SEC, FORECAST_HORIZONS, GRID_SEC, HORIZON_STEPS, REGION_SCORE_KEY, accuracyOf, baselines, clipPrice, clipScore, configKey, dayKey, emptyCell,
   gridEnd, gridSample, pairKey, priceSeriesId, priceStats, scoreSeriesId, storedSeries, valueAt,
 } from '@spot-monitor/shared';
 import type {
@@ -144,6 +146,8 @@ async function readSlot<T>(
     /** the copies to compare, with what each holds of this series */
     due: Array<{ day: string; horizon: Horizon; madeAt: number; stored: StoredSeries | undefined }>;
     sampleOf: { kind: 'price' | 'score'; key: string };
+    /** the Spot price now of a price series: its value over the whole window when no point is stored */
+    flat?: number | undefined;
     keep?(points: SeriesPoint[]): void;
   },
 ): Promise<Slot<T>> {
@@ -151,7 +155,11 @@ async function readSlot<T>(
   const compare = o.due.filter((d) => d.stored !== undefined);
   if (o.carry && compare.length === 0 && !o.keep) return { ...slot, carry: o.carry };
 
-  const points = await readPoints(run.deps.table, o.pk, run.asOf);
+  const stored = await readPoints(run.deps.table, o.pk, run.asOf);
+  // A price is stored only when it changes and a day item expires after 90 days, so a price that
+  // has not changed since has no point left. It is not a short history: the price now is the
+  // price of the whole window.
+  const points: SeriesPoint[] = stored.length === 0 && o.flat !== undefined ? [[run.asOf - (CONTEXT_STEPS - 1) * GRID_SEC, o.flat]] : stored;
   o.keep?.(points);
   for (const d of compare) {
     const stored = d.stored as StoredSeries;
@@ -192,6 +200,10 @@ async function readRegion(run: Run, region: string, evalDays: Map<string, EvalDa
   const due = await dueCopies(run, region, evalDays);
   const kept: RegionRead['kept'] = new Map();
   const priceList = priceTargets(snapshot);
+  const spotNow = new Map<string, number>();
+  for (const t of snapshot.types) {
+    for (const az of t.azs) if (az.spot != null) spotNow.set(priceSeriesId(region, t.type, az.az), az.spot);
+  }
   const prices = new Array<Slot<PriceTarget>>(priceList.length);
   await mapLimit(priceList.map((target, i) => ({ target, i })), READERS, async ({ target, i }) => {
     const { type, az } = target;
@@ -207,6 +219,7 @@ async function readRegion(run: Run, region: string, evalDays: Map<string, EvalDa
       carry: carryOf(type, prev?.prices[type]?.[az]),
       due: due.map((d) => ({ day: d.day, horizon: d.horizon, madeAt: d.copy.generatedAt, stored: d.copy.prices[type]?.[az] })),
       sampleOf: { kind: 'price', key: pairKey(region, type) },
+      flat: spotNow.get(priceSeriesId(region, type, az)),
       ...(run.listed(region, type) ? { keep } : {}),
     });
   });
@@ -232,7 +245,11 @@ async function readRegion(run: Run, region: string, evalDays: Map<string, EvalDa
  * Sends the series of a Region to the model, the prices and the scores in requests of their own,
  * and builds the object of the Region. A request that fails ends it: nothing is built.
  */
-async function predictRegion(run: Run, region: string, read: RegionRead): Promise<{ object: RegionForecast; made: number; carried: number; requests: number }> {
+async function predictRegion(
+  run: Run,
+  region: string,
+  read: RegionRead,
+): Promise<{ object: RegionForecast; made: number; carried: number; requests: number; sent: number }> {
   const { deps, config } = run;
   const sent = <T>(slots: Array<Slot<T>>): EngineSeries[] => slots.flatMap((slot) => (slot.send ? [slot.send.series] : []));
   const priceAnswer = await predictAll(deps.engine, sent(read.prices), config.chunk);
@@ -267,7 +284,7 @@ async function predictRegion(run: Run, region: string, read: RegionRead): Promis
     const stored = settle(slot, scoreAnswer.rows, clipScore);
     if (stored) object.scores[slot.target.configId] = stored;
   }
-  return { object, made, carried, requests: priceAnswer.requests + scoreAnswer.requests };
+  return { object, made, carried, requests: priceAnswer.requests + scoreAnswer.requests, sent: sent(read.prices).length + sent(read.scores).length };
 }
 
 /**
@@ -420,7 +437,9 @@ async function buildAccuracy(
 /**
  * The explanations of the daily list: one a UTC day for each pair, from the forecast this run
  * wrote. A pair that has one made today is left alone. A call that fails does not fail the run:
- * the pair is tried again in the next run, and the daily limit bounds how often.
+ * the pair is tried again in the next run. A call that was sent and stored nothing (a refusal, an
+ * answer that failed a check) is counted in the table, and after LIST_ATTEMPTS_PER_DAY of them the
+ * pair is left alone until the next UTC day; a call that failed before it was sent is not counted.
  */
 async function explainList(
   run: Run,
@@ -437,9 +456,16 @@ async function explainList(
       say('no-forecast');
       continue;
     }
+    // whether the explainer was given the input: after that the request may have left
+    let asked = false;
     try {
       const current = await readExplanation(deps.table, region, type);
       if (current && dayKey(current.madeAt) === dayKey(now)) continue;
+      const attempts = await listAttempts(deps.table, now, region, type);
+      if (attempts >= LIST_ATTEMPTS_PER_DAY) {
+        say('attempts-used', { attempts });
+        continue;
+      }
       const outcome = await runExplain(
         // an explanation a visitor asked for on an earlier day does not stand in for the one of today
         { table: deps.table, explainer: deps.explainer, limits, now: () => deps.now(), cacheSec: 0 },
@@ -456,14 +482,19 @@ async function explainList(
               type, region, forecast: object, status, scoreConfigs: read.snapshot.scoreConfigs, accuracy: o.accuracy, gpu: run.isGpu(type), explanation: null,
             });
             const stats = Object.fromEntries([...(read.kept.get(type) ?? [])].map(([az, points]) => [az, priceStats(points, asOf)]));
-            return buildExplainInput({ summary, spec, onDemand: status.od, interruption: status.interruption, stats });
+            const input = buildExplainInput({ summary, spec, onDemand: status.od, interruption: status.interruption, stats });
+            asked = true;
+            return input;
           },
         },
       );
       if (outcome.made) say('made', { input: outcome.usage?.input ?? 0, output: outcome.usage?.output ?? 0 });
-      else if (outcome.refused === 'failed') say('failed', { reason: outcome.failure });
-      else if (outcome.refused) say(outcome.refused);
+      else if (outcome.refused === 'failed') {
+        if (outcome.billed !== false) await noteListAttempt(deps.table, now, region, type);
+        say('failed', { reason: outcome.failure });
+      } else if (outcome.refused) say(outcome.refused);
     } catch (err) {
+      if (asked) await noteListAttempt(deps.table, now, region, type).catch(() => undefined);
       say('error', { err: errorText(err) });
     }
   }
@@ -525,7 +556,10 @@ export async function runForecast(deps: Deps, o: { config?: ForecastConfig; back
           day.add.push(s.add);
         }
       }
-      const { object, made, carried, requests } = await predictRegion(run, region, read);
+      const { object, made, carried, requests, sent } = await predictRegion(run, region, read);
+      // A server that answers and refuses or leaves out every series gives an object without a
+      // forecast: the earlier object is worth more, and the run must not look like a good one.
+      if (sent > 0 && made === 0) throw new Error(`the model made no forecast of the ${sent} series it was sent`);
       await writeJsonGz(deps.objects, forecastLatestKey(region), object, { 'built-at': String(now) });
       // the first run of a UTC day that wrote the Region leaves the copy later runs compare with what happened
       const copyKey = forecastHistoryKey(dayKey(now), region);

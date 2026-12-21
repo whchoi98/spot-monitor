@@ -96,7 +96,7 @@ describe('runExplain', () => {
     const s = setup({ result: { ok: false, reason: 'digits', billed: true } });
     await writeExplanation(s.table, 'ap-northeast-2', 'g6.xlarge', stored(T0 - 20 * 3600));
     const out = await runExplain(s.deps, s.req());
-    expect(out).toEqual({ explanation: explanationOf(stored(T0 - 20 * 3600)), made: false, refused: 'failed', failure: 'digits' });
+    expect(out).toEqual({ explanation: explanationOf(stored(T0 - 20 * 3600)), made: false, refused: 'failed', failure: 'digits', billed: true });
     expect(await s.dayCount()).toBe(1);
     expect(await s.limits.visitorLeft('a')).toBe(9);
     expect(await explanationHistory(s.table, 'ap-northeast-2', 'g6.xlarge')).toHaveLength(1);
@@ -105,7 +105,7 @@ describe('runExplain', () => {
   it('gives the count back after a failed call that was not billed', async () => {
     const s = setup({ result: { ok: false, reason: 'api', billed: false } });
     const out = await runExplain(s.deps, s.req());
-    expect(out).toEqual({ explanation: null, made: false, refused: 'failed', failure: 'api' });
+    expect(out).toEqual({ explanation: null, made: false, refused: 'failed', failure: 'api', billed: false });
     expect(await s.dayCount()).toBe(0);
     expect(await s.limits.visitorLeft('a')).toBe(10);
   });

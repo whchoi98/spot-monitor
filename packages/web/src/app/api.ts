@@ -12,9 +12,17 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | null,
+    /** the wait a refusal names in its retry-after header, in seconds; null when it names none */
+    readonly retryAfterSec: number | null = null,
   ) {
     super(code ? `HTTP ${status}: ${code}` : `HTTP ${status}`);
   }
+}
+
+/** The wait of a retry-after header in whole seconds, from 1 to 600; null when the answer names none (a date is not read). */
+function retryAfterSec(response: Response): number | null {
+  const text = response.headers?.get('retry-after')?.trim() ?? '';
+  return /^[0-9]+$/.test(text) ? Math.min(600, Math.max(1, Number(text))) : null;
 }
 
 const LOGIN_PATH = '/auth/login';
@@ -43,7 +51,7 @@ export async function getJson<T>(path: string): Promise<T> {
     }
     throw new UnauthorizedError();
   }
-  if (!response.ok) throw new HttpError(response.status, await errorCode(response));
+  if (!response.ok) throw new HttpError(response.status, await errorCode(response), retryAfterSec(response));
   return (await response.json()) as T;
 }
 

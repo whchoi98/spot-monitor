@@ -265,6 +265,19 @@ export function forecastProblems(body, { now }) {
 }
 
 /**
+ * The type whose forecast the live check reads: the first GPU type of the snapshot that has a
+ * Spot price in an AZ. A GPU type without a price has no price forecast, and that is no defect.
+ * Null when there is none.
+ */
+export function firstGpuTypeWithSpot(snapshot, catalog) {
+  for (const entry of snapshot?.types ?? []) {
+    if (catalog?.specs?.[entry.type]?.gpu == null) continue;
+    if ((entry.azs ?? []).some((az) => typeof az.spot === 'number')) return entry.type;
+  }
+  return null;
+}
+
+/**
  * Whether the last run of a CronJob succeeded, from its status: the last success is not older
  * than the last start, or a run is going on after one that succeeded.
  */

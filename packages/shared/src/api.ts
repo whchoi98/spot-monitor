@@ -75,6 +75,11 @@ export interface ForecastResponse {
    * null without a forecast or a configuration.
    */
   profile: { days: number; cells: Array<number | null> | null } | null;
+  /**
+   * For how many seconds the server answers a stored explanation as it is. The screen offers a
+   * new run only for an explanation older than this: before that a request would make none.
+   */
+  explainCacheSec: number;
 }
 
 /** POST /api/forecast/explain: the forecast with the explanation that was made or was already there. */

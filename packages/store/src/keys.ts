@@ -27,6 +27,8 @@ export const PK_FORECAST_USE = 'F#use';
 export const forecastDaySk = (day: string) => `day#${day}`;
 /** `hour` is epoch seconds divided by 3600, rounded down. */
 export const forecastVisitorSk = (visitor: string, hour: number) => `v#${visitor}#${hour}`;
+/** The calls of a UTC day for a pair of the daily list that were sent and stored no explanation. */
+export const forecastListSk = (day: string, region: string, type: string) => `list#${day}#${region}#${type}`;
 
 // S3 keys. Each job writes only its own layer file; the snapshot is rebuilt from the layers.
 export const snapshotKey = (region: string) => `snapshots/${region}.json.gz`;

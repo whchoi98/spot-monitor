@@ -207,7 +207,7 @@ describe('makeDevData', () => {
     expect(snapshot.types.find((t) => t.type === 'g7e.2xlarge').score).not.toBeNull();
   });
 
-  it('forecast: a type whose price has not changed for 90 days keeps its price and gets no price forecast', async () => {
+  it('forecast: a type whose price has not changed for 90 days keeps its price and gets a forecast from that price over the full history', async () => {
     const snapshot = await readJsonGz(objects, snapshotKey(first));
     expect(snapshot.types.find((t) => t.type === 'm7g.xlarge').azs.some((az) => az.spot != null)).toBe(true);
     const catalog = await readJsonGz(objects, INSTANCE_CATALOG_KEY);
@@ -218,7 +218,10 @@ describe('makeDevData', () => {
     expect(points.every(([at]) => at <= NOW - 90 * DAY)).toBe(true);
     expect(new Set(points.map(([, price]) => price)).size).toBe(1);
     const forecast = await readJsonGz(objects, forecastLatestKey(first));
-    expect(forecast.prices['m7g.xlarge']).toBeUndefined();
+    const stored = forecast.prices['m7g.xlarge'][az];
+    expect(stored.days).toBe(90);
+    expect(stored.last).toBe(points[0][1]);
+    expect(Object.keys(forecast.skipped).filter((id) => id.includes('m7g.xlarge'))).toEqual([]);
   });
 
   it('forecast: the pairs of the daily list have an explanation, the others none', async () => {

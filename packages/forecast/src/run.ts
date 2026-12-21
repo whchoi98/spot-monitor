@@ -12,6 +12,8 @@ export interface ExplainOutcome {
   refused: 'limit-day' | 'limit-visitor' | 'failed' | null;
   /** why the call failed, for the log */
   failure?: ExplainFailure;
+  /** of a call that failed: false only when it is known that the request used no tokens */
+  billed?: boolean;
   /** the tokens of a call that made an explanation */
   usage?: { input: number; output: number };
 }
@@ -81,7 +83,7 @@ async function explainOnce(deps: ExplainDeps, req: ExplainRequest): Promise<Expl
   const result = await deps.explainer.explain(input);
   if (!result.ok) {
     if (!result.billed) await deps.limits.release(req.visitor, at);
-    return { explanation: stored, made: false, refused: 'failed', failure: result.reason };
+    return { explanation: stored, made: false, refused: 'failed', failure: result.reason, billed: result.billed };
   }
   const explanation: ForecastExplanation = { madeAt: deps.now(), basedOn: req.basedOn, ...result.value };
   await writeExplanation(deps.table, req.region, req.type, { ...explanation, lowestNowAz: req.lowestNowAz });

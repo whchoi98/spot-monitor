@@ -1,5 +1,5 @@
 import { DAY_SEC, dayKey } from '@spot-monitor/shared';
-import { PK_FORECAST_USE, forecastDaySk, forecastVisitorSk } from '@spot-monitor/store';
+import { PK_FORECAST_USE, forecastDaySk, forecastListSk, forecastVisitorSk } from '@spot-monitor/store';
 import type { TableStore } from '@spot-monitor/store';
 
 // How many explanations may be made: so many a UTC day for everyone together, and so many an
@@ -57,4 +57,22 @@ export function createLimits(o: { table: TableStore; now(): number; perDay: numb
       return Math.max(0, o.perVisitorHour - (await count(forecastVisitorSk(visitor, hourOf(o.now())))));
     },
   };
+}
+
+/**
+ * How many calls a UTC day the forecast job makes for one pair of the daily list when a call was
+ * sent and stored no explanation (a refusal, an answer that failed a check). Without it the
+ * hourly job would call 24 times a day for a pair whose answer keeps failing.
+ */
+export const LIST_ATTEMPTS_PER_DAY = 2;
+const ATTEMPT_TTL_SEC = 2 * DAY_SEC;
+
+/** The calls of the UTC day of `at` for the pair that were sent and stored nothing. */
+export async function listAttempts(table: TableStore, at: number, region: string, type: string): Promise<number> {
+  return Math.max(0, (await table.getItem<{ n?: number }>(PK_FORECAST_USE, forecastListSk(dayKey(at), region, type)))?.n ?? 0);
+}
+
+/** Counts one such call. The count is in the table, so the Job of the next hour reads it. */
+export async function noteListAttempt(table: TableStore, at: number, region: string, type: string): Promise<number> {
+  return table.addToItem(PK_FORECAST_USE, forecastListSk(dayKey(at), region, type), COUNT, 1, { ttl: at + ATTEMPT_TTL_SEC });
 }

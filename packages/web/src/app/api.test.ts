@@ -59,3 +59,21 @@ describe('postJson', () => {
     await expect(down.postJson('/api/forecast/explain', {})).rejects.toMatchObject({ status: 502, code: null });
   });
 });
+
+describe('getJson on a refusal that names a wait', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const refusal = (headers: Record<string, string>) =>
+    new Response(JSON.stringify({ error: 'rate-limited' }), { status: 429, headers: { 'content-type': 'application/json', ...headers } });
+
+  it.each<[Record<string, string>, number | null]>([
+    [{ 'retry-after': '7' }, 7],
+    [{}, null],
+    [{ 'retry-after': '0' }, 1],
+    [{ 'retry-after': '5000' }, 600],
+    [{ 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' }, null],
+  ])('reads the wait of %j as %s seconds', async (headers, seconds) => {
+    vi.stubGlobal('fetch', async () => refusal(headers));
+    const { getJson } = await import('./api.js');
+    await expect(getJson('/api/series')).rejects.toMatchObject({ name: 'HttpError', status: 429, code: 'rate-limited', retryAfterSec: seconds });
+  });
+});

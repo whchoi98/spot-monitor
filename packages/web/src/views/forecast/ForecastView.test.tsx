@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PATH_STEPS, REGIONS, formatUsd } from '@spot-monitor/shared';
 import type { AzForecast, ExplainResponse, ForecastAccuracy, ForecastExplanation, ForecastResponse, ForecastSummary, Horizon, HorizonForecast, ScoreForecast } from '@spot-monitor/shared';
@@ -90,7 +90,11 @@ const summary = (over: Partial<ForecastSummary> = {}): ForecastSummary => ({
   accuracy: { price: [accuracy('24h'), accuracy('7d', { mape: 7.058, mapePrev: 7.933, mapeAvg7: 9.792, hitRate: 0.792, n: 80 })], score: [accuracy('24h', { n: 40 })] },
   ...over,
 });
-const answer = (over: Partial<ForecastResponse> = {}): ForecastResponse => ({ forecast: summary(), usage: { day: '2026-12-19', used: 12, limit: 300 }, profile: null, ...over });
+/** the window of the server in which a stored explanation is answered as it is: 12 hours */
+const WINDOW = 12 * 3600;
+const answer = (over: Partial<ForecastResponse> = {}): ForecastResponse => ({
+  forecast: summary(), usage: { day: '2026-12-19', used: 12, limit: 300 }, profile: null, explainCacheSec: WINDOW, ...over,
+});
 const explained = (over: Partial<ExplainResponse> = {}): ExplainResponse => ({
   forecast: summary({ explanation: explanation() }), made: true, refused: null, usage: { day: '2026-12-19', used: 13, limit: 300 }, visitorLeft: 9, ...over,
 });
@@ -116,6 +120,8 @@ interface MountOptions {
   zoneOffset?: number;
   /** what the explain route answers; default: an explanation that was made */
   explain?: (call: Call) => Response | Promise<Response>;
+  /** an answer of its own to a GET; undefined leaves the request to `gets` */
+  respond?: (call: Call) => Response | Promise<Response> | undefined;
 }
 
 async function mount(options: MountOptions = {}) {
@@ -144,6 +150,8 @@ async function mount(options: MountOptions = {}) {
     calls.push(call);
     if (method === 'POST' && path === PASS_PATH) return json({ pass: 'pass-1', exp: NOW + 600 });
     if (method === 'POST' && path === EXPLAIN_PATH) return (options.explain ?? (() => json(explained())))(call);
+    const own = method === 'GET' ? options.respond?.(call) : undefined;
+    if (own !== undefined) return own;
     const found = gets[path];
     return found === undefined ? json({ error: 'not-found' }, 404) : json(found);
   });
@@ -467,6 +475,41 @@ describe('ForecastCard explanation', () => {
     expect(within(section).queryByRole('button', { name: '설명 실행' })).toBeNull();
   });
 
+  it('offers no new explanation while the stored one is younger than the window the server answers with', async () => {
+    await mount({ gets: withExplanation({ madeAt: NOW - 11 * 3600, basedOn: G - 11 * 3600 }) });
+    const section = part(await card(), '[data-explanation]')!;
+    expect(part(section, '[data-summary]')).not.toBeNull();
+    expect(within(section).queryByRole('button')).toBeNull();
+  });
+
+  it('offers "설명 다시 실행" once the stored explanation is older than that window, and sends the request of the first run', async () => {
+    const { calls } = await mount({ gets: withExplanation({ madeAt: NOW - 13 * 3600, basedOn: G - 13 * 3600 }) });
+    const section = part(await card(), '[data-explanation]')!;
+    expect(part(section, '[data-summary]')).not.toBeNull();
+    expect(within(section).queryByRole('button', { name: '설명 실행' })).toBeNull();
+    fireEvent.click(within(section).getByRole('button', { name: '설명 다시 실행' }));
+    await waitFor(() => expect(part(section, '[data-explain-state]')?.textContent).toBe('설명을 만들었습니다'));
+    const sent = calls.find((call) => call.path === EXPLAIN_PATH)!;
+    expect(sent.method).toBe('POST');
+    expect(sent.body).toEqual({ type: GPU, region: R });
+    expect(sent.headers['x-spot-monitor']).toBe('1');
+    expect(sent.headers['x-visitor-pass']).toBe('pass-1');
+    // the explanation that came back is younger than the window
+    expect(within(section).queryByRole('button')).toBeNull();
+  });
+
+  it('takes the window from the answer of the server and names the button in English', async () => {
+    const hourOld = { forecast: summary({ explanation: explanation({ madeAt: NOW - 2 * 3600 }) }) };
+    await mount({ gets: { [forecastPath(GPU)]: answer({ ...hourOld, explainCacheSec: 3600 }) } });
+    expect(within(part(await card(), '[data-explanation]')!).getByRole('button', { name: '설명 다시 실행' })).not.toBeNull();
+    cleanup();
+    await mount({ lang: 'en', gets: { [forecastPath(GPU)]: answer({ ...hourOld, explainCacheSec: 3 * 3600 }) } });
+    expect(within(part(await card(), '[data-explanation]')!).queryByRole('button')).toBeNull();
+    cleanup();
+    await mount({ lang: 'en', gets: { [forecastPath(GPU)]: answer({ ...hourOld, explainCacheSec: 3600 }) } });
+    expect(within(part(await card(), '[data-explanation]')!).getByRole('button', { name: 'Run the explanation again' })).not.toBeNull();
+  });
+
   it('says a different sentence for each refusal and leaves the button to run it again', async () => {
     const sentences: Array<[ExplainResponse['refused'], string]> = [
       ['limit-visitor', '이 브라우저의 이번 시간 한도를 다 썼습니다. 남은 횟수 0회, 다음 시간에 다시 실행할 수 있습니다'],
@@ -558,5 +601,146 @@ describe('ForecastCard errors', () => {
   it('keeps the rows of the tables at the height of a table row, 36px', () => {
     expect(css).toMatch(/\.table tbody tr\s*\{[^}]*height:\s*var\(--row-h\)/);
     expect(css).not.toMatch(/gradient|border-left:\s*[2-9]px/);
+  });
+});
+
+describe('ForecastCard labels of the value the forecast starts from', () => {
+  it('calls it the price, and the score, at the forecast time: it is not the value of this moment', async () => {
+    await mount();
+    const found = await card();
+    expect(part(found, '[data-price] [data-now]')?.textContent).toBe(`예측 시점 가격 ${formatUsd(azC.last)}`);
+    expect(part(found, '[data-score] [data-now]')?.textContent).toBe('예측 시점 점수 7');
+    cleanup();
+    await mount({ lang: 'en' });
+    const en = await card();
+    expect(part(en, '[data-price] [data-now]')?.textContent).toBe(`Price at forecast time ${formatUsd(azC.last)}`);
+    expect(part(en, '[data-score] [data-now]')?.textContent).toBe('Score at forecast time 7');
+  });
+});
+
+describe('ForecastCard series that could not be read', () => {
+  const priceBody = { kind: 'price', region: R, type: GPU, days: 14, series: [{ az: AZ_A, points: points(1) }, { az: AZ_C, points: points(0.8) }] };
+  const refused = (seconds?: number) =>
+    new Response(JSON.stringify({ error: 'rate-limited' }), { status: 429, headers: { 'content-type': 'application/json', ...(seconds == null ? {} : { 'retry-after': String(seconds) }) } });
+  const lost = (found: HTMLElement) => part(found, '[data-series-failed]');
+
+  it('says in one line that the history could not be read, offers to read it again, and draws no chart without its past', async () => {
+    await mount({ respond: (call) => (call.path === pricePath(GPU) ? json({ error: 'internal' }, 500) : undefined) });
+    const found = await card();
+    await waitFor(() => expect(lost(found)).not.toBeNull());
+    expect(found.querySelectorAll('[data-series-failed]').length).toBe(1);
+    expect(lost(found)!.textContent).toContain('지난 14일 이력을 불러오지 못했습니다');
+    expect(lost(found)!.textContent).not.toMatch(/[·—→/]/);
+    expect(within(lost(found)!).getByRole('button', { name: '다시 불러오기' })).not.toBeNull();
+    // the price keeps its numbers and loses its chart; the score has its past and its chart
+    expect(horizonText(part(found, '[data-price]')!, '24h', 'mid')).toBe(formatUsd(0.8));
+    expect(part(found, '[data-price] [data-chart-stub]')).toBeNull();
+    await waitFor(() => expect(part(found, '[data-score] [data-chart-stub]')).not.toBeNull());
+  });
+
+  it('has one line when both reads failed, and reads both again', async () => {
+    const { asked } = await mount({ respond: (call) => (call.path.startsWith('/api/series') ? json({ error: 'internal' }, 500) : undefined) });
+    const found = await card();
+    await waitFor(() => expect(lost(found)).not.toBeNull());
+    await waitFor(() => expect(part(found, '[data-score] [data-chart-stub]')).toBeNull());
+    expect(found.querySelectorAll('[data-series-failed]').length).toBe(1);
+    const before = asked().filter((path) => path.startsWith('/api/series')).length;
+    fireEvent.click(within(lost(found)!).getByRole('button', { name: '다시 불러오기' }));
+    await waitFor(() => expect(asked().filter((path) => path.startsWith('/api/series')).length).toBe(before + 2));
+  });
+
+  it('puts the past into the chart after a retry that succeeds, and takes the line away', async () => {
+    let fail = true;
+    await mount({ respond: (call) => (call.path === pricePath(GPU) ? (fail ? json({ error: 'internal' }, 500) : json(priceBody)) : undefined) });
+    const found = await card();
+    await waitFor(() => expect(lost(found)).not.toBeNull());
+    fail = false;
+    charts.line.length = 0;
+    fireEvent.click(within(lost(found)!).getByRole('button', { name: '다시 불러오기' }));
+    await waitFor(() => expect(lost(found)).toBeNull());
+    await waitFor(() => expect(lineOf('가격')).toBeDefined());
+    const rows = lineOf('가격')!['data'] as Array<{ t: number; value: number | null }>;
+    expect(rows.filter((row) => row.t < G * 1000).length).toBeGreaterThan(10);
+    expect(rows[0]?.value).toBeCloseTo(0.72, 9);
+  });
+
+  it('says so in English', async () => {
+    await mount({ lang: 'en', respond: (call) => (call.path === pricePath(GPU) ? json({ error: 'internal' }, 500) : undefined) });
+    const found = await card();
+    await waitFor(() => expect(lost(found)).not.toBeNull());
+    expect(lost(found)!.textContent).toContain('The history of the last 14 days could not be loaded');
+    expect(within(lost(found)!).getByRole('button', { name: 'Load again' })).not.toBeNull();
+  });
+
+  /** mounts a card whose price read is refused once the test lets it go, with the timers of the page in the hands of the test */
+  async function refusedCard(first: Response) {
+    let release: (response: Response) => void = () => undefined;
+    const waiting = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const state = { asks: 0 };
+    await mount({
+      respond: (call) => {
+        if (call.path !== pricePath(GPU)) return undefined;
+        state.asks += 1;
+        return state.asks === 1 ? waiting : refused(7);
+      },
+    });
+    const found = await card();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW * 1000 });
+    release(first);
+    await eventually(() => expect(lost(found)).not.toBeNull());
+    return { found, state };
+  }
+
+  /** `waitFor` for a test that holds `setTimeout`: the one of the library ends on a timer of the page, which would never run here */
+  async function eventually(check: () => void) {
+    for (let turn = 0; turn < 200; turn += 1) {
+      try {
+        check();
+        return;
+      } catch {
+        await act(async () => {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        });
+      }
+    }
+    check();
+  }
+
+  /** lets the page's own time pass */
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it('asks once more by itself for a read that was refused, after the wait the answer names, and never a third time', async () => {
+    const { found, state } = await refusedCard(refused(7));
+    expect(lost(found)!.textContent).toContain('요청이 많아 지난 14일 이력을 불러오지 못했습니다');
+    await pass(6_900);
+    expect(state.asks).toBe(1);
+    await pass(200);
+    await eventually(() => expect(state.asks).toBe(2));
+    // the second refusal stays on the card with the plain sentence: the read is not asked for in a loop
+    await eventually(() => expect(lost(found)!.textContent).not.toContain('요청이 많아'));
+    await pass(3_600_000);
+    expect(state.asks).toBe(2);
+    expect(lost(found)).not.toBeNull();
+    expect(within(lost(found)!).getByRole('button', { name: '다시 불러오기' })).not.toBeNull();
+  });
+
+  it('waits 60 seconds when the refusal names no wait', async () => {
+    const { state } = await refusedCard(refused());
+    await pass(59_900);
+    expect(state.asks).toBe(1);
+    await pass(200);
+    await eventually(() => expect(state.asks).toBe(2));
+  });
+
+  it('does not ask again by itself for a read that failed for another reason', async () => {
+    const { found, state } = await refusedCard(json({ error: 'internal' }, 500));
+    expect(lost(found)!.textContent).not.toContain('요청이 많아');
+    await pass(3_600_000);
+    expect(state.asks).toBe(1);
   });
 });

@@ -69,9 +69,13 @@ describe('GET /api/forecast', () => {
     for (const type of [NOTHING, 'zz.large']) {
       const res = await get(app, `?type=${type}&region=${R}`);
       expect(res.statusCode).toBe(200);
-      expect(res.json<ForecastResponse>()).toEqual({ forecast: null, usage: { day: TODAY, used: 0, limit: 300 }, profile: null });
+      expect(res.json<ForecastResponse>()).toEqual({ forecast: null, usage: { day: TODAY, used: 0, limit: 300 }, profile: null, explainCacheSec: 43_200 });
     }
     expect((await get(app, `?type=${GPU}&region=us-east-1`)).json<ForecastResponse>().forecast).toBeNull();
+  });
+  it('names the time a stored explanation is answered as it is, which the screen offers a new run after', async () => {
+    expect((await get((await setup()).app, QUERY)).json<ForecastResponse>().explainCacheSec).toBe(12 * 3600);
+    expect((await get((await setup({ limits: { cacheSec: 6 * 3600 } })).app, QUERY)).json<ForecastResponse>().explainCacheSec).toBe(6 * 3600);
   });
   it('adds the weekly score profile from 14 days of history on, and the number of days before that', async () => {
     const full = await setup();

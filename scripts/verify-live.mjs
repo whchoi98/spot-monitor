@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { accountProblems, assetPaths, cronJobProblems, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, cronJobProblems, firstGpuTypeWithSpot, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 // the names scripts/deploy.sh and scripts/preflight.sh use (scripts/infra.test.mjs compares them)
 const EDGE_STACK = 'spot-monitor-edge';
@@ -342,8 +342,9 @@ try {
   let forecastType = null;
   await check('the forecast of the first GPU type of the home Region has two horizons for every AZ', async () => {
     const [snapshot, catalog] = await Promise.all([get(`/api/snapshot/${REGION}`).then((r) => r.json()), get('/api/catalog/instances').then((r) => r.json())]);
-    const type = (snapshot?.types ?? []).map((entry) => entry.type).find((name) => catalog?.specs?.[name]?.gpu != null);
-    expect(type !== undefined, 'the snapshot of the home Region has no GPU type');
+    // a GPU type without a Spot price has no price forecast: the check takes one that has a price
+    const type = firstGpuTypeWithSpot(snapshot, catalog);
+    expect(type !== null, 'the snapshot of the home Region has no GPU type with a Spot price');
     const response = await get(`/api/forecast?${new URLSearchParams({ type, region: REGION })}`);
     expect(response.status === 200, `status ${response.status}`);
     expect(response.headers.get('set-cookie') === null, 'the answer sets a cookie');

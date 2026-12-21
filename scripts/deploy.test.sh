@@ -196,6 +196,7 @@ cat > "$tmp/bin/kubectl" <<'FAKE'
 #   apply-fails              the server refuses the manifests
 #   applied.yaml             the last manifests the server took
 #   chronos, chronos-replicas    the serving Deployment exists (holds its model annotation), and its replicas
+#   chronos-paused           the replicas a pause recorded on the serving Deployment (its annotation)
 all="$*"
 echo "kubectl $all" >> "$CALLS"
 case "$all" in
@@ -260,8 +261,14 @@ case "$all" in
     [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
     case "$all" in
       *"-o name"*) echo "deployment.apps/spot-monitor-chronos" ;;
-      *) jq -n --arg m "$(cat "$STATE/chronos")" --argjson r "$(cat "$STATE/chronos-replicas" 2>/dev/null || echo 1)" \
-           '{metadata: {name: "spot-monitor-chronos", annotations: {"spot-monitor/model": $m}}, spec: {replicas: $r}, status: {readyReplicas: $r}}' ;;
+      *) jq -n --arg m "$(cat "$STATE/chronos")" --argjson r "$(cat "$STATE/chronos-replicas" 2>/dev/null || echo 1)" --arg p "$(cat "$STATE/chronos-paused" 2>/dev/null)" \
+           '{metadata: {name: "spot-monitor-chronos", annotations: ({"spot-monitor/model": $m} + (if $p == "" then {} else {"spot-monitor/paused-replicas": $p} end))}, spec: {replicas: $r}, status: {readyReplicas: $r}}' ;;
+    esac ;;
+  *"annotate deployment/spot-monitor-chronos"*)
+    [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
+    case "$all" in
+      *"spot-monitor/paused-replicas-") rm -f "$STATE/chronos-paused" ;;
+      *) echo "$all" | grep -oE 'spot-monitor/paused-replicas=[0-9]+' | cut -d= -f2 > "$STATE/chronos-paused" ;;
     esac ;;
   *"scale deployment/spot-monitor-chronos"*)
     [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
@@ -689,16 +696,26 @@ run deploy.sh forecast --model base
 if [ "$code" = 0 ] && [ "$kept_code" = 0 ] && [ "$kept" = 2 ] && [ "$kept_builds" = 0 ] \
     && [ "$(state chronos)" = "chronos-3-base@${BASE_REVISION:0:8}" ]; then ok "$name"; else no "$name" "kept: $kept_code $kept $kept_builds $(report)"; fi
 
-name="forecast --off is one kubectl scale to 0 and no aws call"
-fresh; with_cluster; with_forecast; with_chronos; run deploy.sh forecast --off
-if [ "$code" = 0 ] && [ "$(echo "$calls" | wc -l)" = 1 ] \
-    && [ "$calls" = "kubectl --context $CONTEXT -n spot-monitor scale deployment/spot-monitor-chronos --replicas=0" ] \
-    && [ "$(state chronos-replicas)" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+name="forecast --off scales to 0, forgets the Pods a pause recorded, and makes no aws call"
+fresh; with_cluster; with_forecast; with_chronos; echo 1 > "$root/state/chronos-paused"; run deploy.sh forecast --off
+if [ "$code" = 0 ] && [ "$(echo "$calls" | wc -l)" = 2 ] \
+    && [ "$(echo "$calls" | head -1)" = "kubectl --context $CONTEXT -n spot-monitor scale deployment/spot-monitor-chronos --replicas=0" ] \
+    && [ "$(echo "$calls" | tail -1)" = "kubectl --context $CONTEXT -n spot-monitor annotate deployment/spot-monitor-chronos spot-monitor/paused-replicas-" ] \
+    && [ "$(state chronos-replicas)" = 0 ] && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast --off --dry-run makes no call and says the step it would take"
+fresh; with_cluster; with_forecast; with_chronos; run deploy.sh forecast --off --dry-run
+if [ "$code" = 0 ] && [ -z "$calls" ] && [ "$(state chronos-replicas)" = 1 ] && echo "$out" | grep -q "dry run" \
+    && echo "$out" | grep -q "scale deployment/spot-monitor-chronos --replicas=0"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="forecast during a pause applies 0 Pods and waits for none"
 fresh; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast
 if [ "$code" = 0 ] && grep -q "^  replicas: 0$" "$root/state/applied.yaml" && [ "$(called 'rollout status')" = 0 ] \
     && echo "$out" | grep -q "pause"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast during a pause records 1 Pod, so pause off starts the serving"
+fresh; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast; first=$(state chronos-paused); run pause.sh off
+if [ "$code" = 0 ] && [ "$first" = 1 ] && [ "$(state chronos-replicas)" = 1 ] && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "first: $first $(report)"; fi
 
 name="forecast --dry-run deletes the change set, starts no build and asks the server to try the objects"
 fresh; with_cluster; run deploy.sh forecast --dry-run
@@ -828,6 +845,41 @@ if [ "$code" = 0 ] && [ "$(pause_order)" = "suspend pods-0 " ] && [ "$(state chr
 name="pause off scales the serving Deployment to 1 and then resumes the CronJobs"
 : > "$root/calls"; run pause.sh off
 if [ "$code" = 0 ] && [ "$(pause_order)" = "pods-1 resume " ] && [ "$(state chronos-replicas)" = 1 ]; then ok "$name"; else no "$name" "$(pause_order)"$'\n'"$(report)"; fi
+
+# the calls of a pause that touch the serving Deployment or a CronJob, one word each
+serving_steps() { echo "$calls" | grep -oE 'patch cronjob[^ ]* .*"suspend":(true|false)|scale deployment/spot-monitor-chronos --replicas=[0-9]+|annotate deployment/spot-monitor-chronos [^ ]+' \
+  | sed -E 's/.*"suspend":true/suspend/; s/.*"suspend":false/resume/; s/.*--replicas=/pods-/; s#.*paused-replicas=#record-#; s#.*paused-replicas-$#forget#' | uniq | tr '\n' ' '; }
+
+name="pause on records the Pods of the serving Deployment before it scales to 0"
+fresh; with_cluster; with_chronos; run pause.sh on
+if [ "$code" = 0 ] && [ "$(serving_steps)" = "suspend record-1 pods-0 " ] && [ "$(state chronos-paused)" = 1 ]; then ok "$name"; else no "$name" "$(serving_steps)"$'\n'"$(report)"; fi
+
+name="pause off puts the recorded Pods back, forgets the record and then resumes the CronJobs"
+: > "$root/calls"; run pause.sh off
+if [ "$code" = 0 ] && [ "$(serving_steps)" = "pods-1 forget resume " ] && [ "$(state chronos-replicas)" = 1 ] \
+    && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "$(serving_steps)"$'\n'"$(report)"; fi
+
+name="a serving Deployment that was stopped on purpose stays at 0 Pods through a pause"
+fresh; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run pause.sh on; a=$code; first=$(state chronos-paused); run pause.sh off
+if [ "$a$code" = 00 ] && [ "$first" = 0 ] && [ "$(called 'scale .*--replicas=1')" = 0 ] && [ "$(state chronos-replicas)" = 0 ] \
+    && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "first: $first $(report)"; fi
+
+name="pause off without a record leaves the serving Deployment alone and says so"
+fresh; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run pause.sh off
+if [ "$code" = 0 ] && [ "$(called 'scale|annotate')" = 0 ] && [ "$(state chronos-replicas)" = 0 ] \
+    && echo "$out" | grep -q "left at 0 Pods"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a second pause on keeps the record of the first"
+fresh; with_cluster; with_chronos; run pause.sh on; run pause.sh on
+if [ "$code" = 0 ] && [ "$(state chronos-paused)" = 1 ] && [ "$(called 'annotate')" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a record that cannot be written stops pause on before it scales the serving Deployment"
+fresh; with_cluster; with_chronos; echo "annotate" > "$root/state/broken"; run pause.sh on
+if [ "$code" != 0 ] && [ "$(called 'scale')" = 0 ] && [ "$(state chronos-replicas)" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast --off during a pause holds after it: pause off does not start the serving"
+fresh; with_cluster; with_forecast; with_chronos; run pause.sh on; run deploy.sh forecast --off; run pause.sh off
+if [ "$code" = 0 ] && [ "$(called 'scale .*--replicas=1')" = 0 ] && [ "$(state chronos-replicas)" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="pause without a serving Deployment scales nothing"
 fresh; with_cluster; run pause.sh on

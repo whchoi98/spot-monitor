@@ -38,6 +38,8 @@ PRICES_CRONJOB="spot-monitor-prices"
 BACKFILL_JOB="spot-monitor-backfill"
 FORECAST_STACK="spot-monitor-forecast"
 CHRONOS_NAME="spot-monitor-chronos"
+# The annotation in which scripts/pause.sh on keeps the Pods the serving Deployment had, for off to put back.
+PAUSE_RECORD="spot-monitor/paused-replicas"
 export AWS_PAGER=""
 
 # The variables the manifests take. envsubst replaces these and nothing else.
@@ -718,7 +720,16 @@ cmd_forecast() {
   local sourced=0 replicas=1 rc=0
 
   if [ "${FORECAST_OFF:-0}" = 1 ]; then
+    if [ "${DRY_RUN:-0}" = 1 ]; then
+      echo "dry run: nothing is changed. Without --dry-run: kubectl -n $NAMESPACE scale deployment/$CHRONOS_NAME --replicas=0, and the Pods a pause recorded are forgotten."
+      return 0
+    fi
     kube -n "$NAMESPACE" scale "deployment/$CHRONOS_NAME" --replicas=0 || return 1
+    # stopped on purpose: scripts/pause.sh off must not start it again
+    if ! kube -n "$NAMESPACE" annotate "deployment/$CHRONOS_NAME" "$PAUSE_RECORD-" >/dev/null; then
+      echo "$CHRONOS_NAME: 0 Pods, but the Pods a pause recorded could not be forgotten: scripts/pause.sh off may start it again. Run this step again." >&2
+      return 1
+    fi
     echo "$CHRONOS_NAME: 0 Pods. Its GPU node is removed about 10 minutes after the Pod left."
     return 0
   fi
@@ -791,6 +802,11 @@ cmd_forecast() {
     return 1
   fi
   if [ "$replicas" = 0 ]; then
+    # the Pod this step would have started is what scripts/pause.sh off puts back
+    if ! kube -n "$NAMESPACE" annotate "deployment/$CHRONOS_NAME" "$PAUSE_RECORD=1" --overwrite >/dev/null; then
+      echo "$CHRONOS_NAME: applied with 0 Pods (a pause is on), but its Pod could not be recorded: after scripts/pause.sh off, run this step again." >&2
+      return 1
+    fi
     echo "$CHRONOS_NAME: applied with 0 Pods (a pause is on). scripts/pause.sh off starts it."
     return 0
   fi

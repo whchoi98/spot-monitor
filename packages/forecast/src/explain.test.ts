@@ -128,6 +128,64 @@ describe('checkExplanation', () => {
     expect(checkExplanation(input, { ...good, summary: { ko: good.summary.ko, en: 'x'.repeat(121) } })).toBe('length');
     expect(checkExplanation(input, { ...good, summary: { ko: '24시간 뒤 12시간 추정', en: good.summary.en } })).toBe('digits');
   });
+  // "Write no numbers" stands. What passes is a name with a digit, and the periods and levels the prompt or the input itself names.
+  const withKo = (ko: string) => ({ ...good, rationale: { ko, en: good.rationale.en } });
+  const withEn = (en: string) => ({ ...good, rationale: { ko: good.rationale.ko, en } });
+  it.each([
+    'EC2 Spot 가격의 추정입니다.',
+    '최근 30일 동안 가격 변동이 적었습니다.',
+    '이력이 14일 미만이라 참고용 추정입니다.',
+    '최근 1주일 동안 가격이 거의 같았습니다.',
+    '최근 1개월의 중단 빈도는 낮은 편입니다.',
+    '범위 안에 든 비율이 기대 수준인 80%에 가깝습니다.',
+    '배치 점수는 1에서 10 사이의 값이며 높은 편으로 추정됩니다.',
+    '리전의 중단 빈도는 5-10% 구간입니다.',
+    '리전의 중단 빈도는 5%에서 10% 사이입니다.',
+  ])('lets a Korean sentence through: %s', (ko) => {
+    expect(checkExplanation(input, withKo(ko))).toBeNull();
+  });
+  it.each([
+    'An estimate for Amazon EC2 Spot Instances.',
+    'The price moved little over the last 30 days.',
+    'A 30-day change that is small.',
+    'Less than 14 days of history, so the estimate is a reference.',
+    'The price stayed about the same over the last 1 week.',
+    'Interruptions over the last 1 month were few.',
+    'The share inside the range is near the expected 80%.',
+    'The placement score, on a scale of 1 to 10, is estimated to stay high.',
+    'The interruption range of the Region is 5-10%.',
+  ])('lets an English sentence through: %s', (en) => {
+    expect(checkExplanation(input, withEn(en))).toBeNull();
+  });
+  it.each([
+    '최근 20일 동안 가격 변동이 적었습니다.',
+    '최근 2주일 동안 가격이 거의 같았습니다.',
+    '최근 3개월의 추정입니다.',
+    '범위 안에 든 비율이 79%입니다.',
+    '범위 안에 든 비율이 0.8에 가깝습니다.',
+    '배치 점수는 10점으로 추정됩니다.',
+    '추정 가격은 1달러보다 낮습니다.',
+    '리전의 중단 빈도는 15% 구간입니다.',
+    '4개 AZ의 추정 가격이 비슷합니다.',
+    'EC22 가격의 추정입니다.',
+  ])('still refuses a Korean sentence with a free number: %s', (ko) => {
+    expect(checkExplanation(input, withKo(ko))).toBe('digits');
+  });
+  it.each([
+    'The price moved little over the last 45 days.',
+    'The price stayed about the same over 2 weeks.',
+    'The share inside the range is 79%.',
+    'The share inside the range is near 0.8.',
+    'The placement score is estimated at 10.',
+    'The interruption range of the Region is above 20%.',
+    'The estimated price is under 1 USD.',
+  ])('still refuses an English sentence with a free number: %s', (en) => {
+    expect(checkExplanation(input, withEn(en))).toBe('digits');
+  });
+  it('lets no interruption level through when the input has none', () => {
+    const none = { ...input, interruption: null };
+    expect(checkExplanation(none, withKo('리전의 중단 빈도는 5-10% 구간입니다.'))).toBe('digits');
+  });
   it('accepts what the schema describes', () => {
     expect(ExplanationSchema.safeParse(good).success).toBe(true);
     expect(ExplanationSchema.safeParse({ ...good, confidence: 'certain' }).success).toBe(false);

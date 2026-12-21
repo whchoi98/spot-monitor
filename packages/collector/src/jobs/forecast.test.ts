@@ -258,6 +258,23 @@ describe('runForecast: series that are left out', () => {
     expect(new Set(sent.values)).toEqual(new Set([0.05]));
     expect((await latest(deps, R1))!.prices['r7g.large']![`${R1}a`]).toEqual({ last: 0.05, avg7: 0.05, days: 89, q: PATH_STEPS.map(() => [0.0475, 0.05, 0.054]) });
   });
+  it('sends a price without a stored point in the 90 days as a flat series of the full length, and does not call it short', async () => {
+    const { deps, engine } = setup({ regions: [R1] });
+    const world: World = { [R1]: { types: [{ type: 'r7g.large', od: 0.2, azs: { a: 0.05, b: 0.06 } }], configs: { 't:none': 'type' } } };
+    await seed(deps, world, { days: 0 });
+    // a: its last change is older than a day item lives; b: no point at all. Both have a Spot price now.
+    await deps.table.putDays([{ pk: priceSeriesPk(R1, 'r7g.large', `${R1}a`), day: dayKey(ASOF - 100 * DAY), points: [[ASOF - 100 * DAY, 0.05]] }]);
+    await runForecast(deps, { config: { ...CONFIG, explain: [] } });
+    const one = (await latest(deps, R1))!;
+    // a score has no value now to stand in for its history
+    expect(one.skipped).toEqual({ [scoreSeriesId(R1, 't:none')]: 'short' });
+    for (const [letter, price] of [['a', 0.05], ['b', 0.06]] as const) {
+      const sent = engine.calls.flat().find((s) => s.id === p(R1, 'r7g.large', letter) && endOf(s) === ASOF)!;
+      expect(sent.values).toHaveLength(2160);
+      expect(new Set(sent.values)).toEqual(new Set([price]));
+      expect(one.prices['r7g.large']![`${R1}${letter}`]).toMatchObject({ last: price, avg7: price, days: 90 });
+    }
+  });
   it('reads at most 90 days and sends at most 2,160 steps', async () => {
     const { deps, engine } = setup({ regions: [R1] });
     const world: World = { [R1]: { types: [{ type: 'r7g.large', od: 0.2, azs: { a: 0.05 } }] } };
@@ -313,6 +330,33 @@ describe('runForecast: failures', () => {
     expect(status.count).toBe(10);
     expect(status.errAt).toBe(NOW);
     expect(status.err).toContain(`forecast: ${R1}`);
+  });
+  it('fails a region whose series were sent and of which the model made no forecast, and keeps its earlier object', async () => {
+    const { deps } = setup({ now: NOW - HOUR });
+    await seed(deps);
+    expect((await runOnce(deps, 'forecast', () => runForecast(deps, { config: CONFIG }))).failed).toEqual([]);
+    const before = await bytesOf(deps, forecastLatestKey(R2));
+    expect(before).not.toBeNull();
+
+    // the server answers, and refuses every series of one Region (a 400 or a 413 down to the single series)
+    const inner = fakeEngine();
+    deps.clock.now = NOW;
+    deps.engine = {
+      start: () => inner.start(),
+      async predict(series) {
+        const rows = await inner.predict(series);
+        for (const id of [...rows.keys()]) if (id.split('|')[1] === R2) rows.delete(id);
+        return rows;
+      },
+    };
+    expect((await runOnce(deps, 'forecast', () => runForecast(deps, { config: CONFIG }))).failed).toEqual(['all']);
+    expect(await bytesOf(deps, forecastLatestKey(R2))).toBe(before);
+    expect((await latest(deps, R1))!.generatedAt).toBe(ASOF);
+    expect(deps.logs).toContainEqual(expect.objectContaining({ job: 'forecast', region: R2, ok: false }));
+    const status = (await deps.table.getItem<CollectStatus>(PK_COLLECT, collectSk('forecast', 'all')))!;
+    expect(status.okAt).toBe(NOW - HOUR);
+    expect(status.err).toContain(`forecast: ${R2}`);
+    expect(status.err).toContain('the model made no forecast of the 4 series it was sent');
   });
   it('fails a region whose score request failed after its prices were answered, and writes nothing for it', async () => {
     const { deps } = setup({ engine: fakeEngine({ fail: (series) => (series.some((s) => s.id.startsWith(`s|${R1}|`)) ? 'unavailable' : null) }) });
@@ -556,6 +600,9 @@ describe('runForecast: once a day', () => {
     await runForecast(deps, { config: { ...CONFIG, explain: [] } });
     // an error in percent cannot be taken of a price of 0 at the target time
     await addPrice(deps, R1, 'r7g.large', 'a', [[ASOF - 2 * HOUR, 0]]);
+    // no forecast is made of a series that ends at 0; a type the copy of the day before does not have keeps the run of the Region a good one
+    await writeJsonGz(deps.objects, snapshotKey(R1), snapshotOf(R1, { types: [...world[R1]!.types, { type: 'c7i.xlarge', od: 0.2, azs: { a: 0.07 } }] }, gridEnd(D1)));
+    await addPrice(deps, R1, 'c7i.xlarge', 'a', [[ASOF - 2 * DAY, 0.07]]);
     deps.clock.now = NOW;
     await runForecast(deps, { config: { ...CONFIG, explain: [] } });
     expect(await evalOf(deps, D1)).toBeNull();
@@ -815,6 +862,63 @@ describe('runForecast: explanations of the daily list', () => {
     await runForecast(deps, { config: CONFIG });
     expect(calls).toBe(4);
     expect((await readExplanation(deps.table, R1, 'g6.xlarge'))!.madeAt).toBe(NOW + HOUR);
+  });
+  const attemptsLog = (deps: FakeDeps, region: string, type: string) =>
+    deps.logs.filter((l) => (l as { explain?: string }).explain === 'attempts-used' && (l as { region?: string }).region === region && (l as { type?: string }).type === type);
+  /** an explainer that counts its calls per pair and answers each with `result` */
+  const counting = (result: ExplainResult): Explainer & { calls: Map<string, number> } => {
+    const calls = new Map<string, number>();
+    return {
+      calls,
+      explain: async (input) => {
+        calls.set(pairKey(input.region, input.type), (calls.get(pairKey(input.region, input.type)) ?? 0) + 1);
+        return result;
+      },
+    };
+  };
+
+  it('calls for a pair whose call was sent and failed a check at most twice a UTC day, in runs that share nothing but the table', async () => {
+    const explainer = counting({ ok: false, reason: 'digits', billed: true });
+    const { deps } = setup({ explainer });
+    await seed(deps);
+    for (const hours of [0, 1, 2, 3]) {
+      deps.clock.now = NOW + hours * HOUR;
+      await runForecast(deps, { config: CONFIG });
+    }
+    expect([...explainer.calls]).toEqual([[pairKey(R1, 'g6.xlarge'), 2], [pairKey(R2, 'g6e.xlarge'), 2]]);
+    expect(attemptsLog(deps, R1, 'g6.xlarge')).toEqual([
+      { job: 'forecast', explain: 'attempts-used', region: R1, type: 'g6.xlarge', attempts: 2 },
+      { job: 'forecast', explain: 'attempts-used', region: R1, type: 'g6.xlarge', attempts: 2 },
+    ]);
+    // every call was sent: the day's count holds all four
+    expect(await usedToday(deps)).toBe(4);
+    // the next UTC day starts at 0 again
+    deps.clock.now = NOW + 14 * HOUR;
+    await runForecast(deps, { config: CONFIG });
+    expect([...explainer.calls.values()]).toEqual([3, 3]);
+  });
+  it('does not count a call that failed before it was sent', async () => {
+    const explainer = counting({ ok: false, reason: 'api', billed: false });
+    const { deps } = setup({ explainer });
+    await seed(deps);
+    for (const hours of [0, 1, 2, 3]) {
+      deps.clock.now = NOW + hours * HOUR;
+      await runForecast(deps, { config: CONFIG });
+    }
+    expect([...explainer.calls.values()]).toEqual([4, 4]);
+    expect(attemptsLog(deps, R1, 'g6.xlarge')).toEqual([]);
+    expect(await usedToday(deps)).toBe(0);
+  });
+  it('counts a call whose explainer threw after it was given the input: the request may have left', async () => {
+    let calls = 0;
+    const { deps } = setup({ explainer: { explain: async () => { calls += 1; throw new Error('socket hang up'); } } });
+    await seed(deps);
+    for (const hours of [0, 1, 2]) {
+      deps.clock.now = NOW + hours * HOUR;
+      await runForecast(deps, { config: CONFIG });
+    }
+    expect(calls).toBe(4);
+    expect(attemptsLog(deps, R2, 'g6e.xlarge')).toHaveLength(1);
   });
   it('does not fail the run when the explainer throws', async () => {
     const { deps } = setup({ explainer: { explain: async () => { throw new Error('FORECAST_EFFORT must be low, medium or high'); } } });

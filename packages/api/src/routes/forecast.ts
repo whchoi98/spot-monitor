@@ -71,7 +71,7 @@ export function registerForecast(
       o.forecast.readProfile(type, region),
       usage.get('usage', () => o.limits.usage()),
     ]);
-    return { forecast, usage: used, profile } satisfies ForecastResponse;
+    return { forecast, usage: used, profile, explainCacheSec: o.cacheSec } satisfies ForecastResponse;
   });
 
   api.post('/forecast/explain', { bodyLimit: BODY_LIMIT }, async (request, reply) => {

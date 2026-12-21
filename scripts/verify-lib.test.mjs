@@ -1,6 +1,6 @@
 // The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
 import { describe, expect, it } from 'vitest';
-import { accountProblems, assetPaths, cronJobProblems, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, cronJobProblems, firstGpuTypeWithSpot, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
   it('reads the export lines of the local env file and nothing else', () => {
@@ -320,6 +320,22 @@ describe('forecastProblems', () => {
     expect(problems({ score: null, scoreMissing: null })).toEqual(['there is neither a score forecast nor a reason for none']);
     expect(problems({ score: { horizons: horizons(9, 6, 8) } })).toEqual(['score 24h: P10, P50 and P90 are out of order', 'score 7d: P10, P50 and P90 are out of order']);
     expect(problems({ score: { horizons: [] } })).toEqual(['the score has 0 horizon(s) (want 2)']);
+  });
+});
+
+describe('firstGpuTypeWithSpot', () => {
+  const catalog = { specs: { 'm7g.large': { gpu: null }, 'p5.48xlarge': { gpu: { name: 'H100' } }, 'g6.xlarge': { gpu: { name: 'L4' } }, 'g5.xlarge': { gpu: { name: 'A10G' } } } };
+  const type = (name, ...spots) => ({ type: name, azs: spots.map((spot, i) => ({ az: `zone-${i}`, spot })) });
+
+  it('takes the first GPU type that has a Spot price in an AZ, not a GPU type without one', () => {
+    const snapshot = { types: [type('m7g.large', 0.03), type('p5.48xlarge', null, null), type('g6.xlarge', null, 0.31), type('g5.xlarge', 0.4)] };
+    expect(firstGpuTypeWithSpot(snapshot, catalog)).toBe('g6.xlarge');
+  });
+  it('has no type when no GPU type has a Spot price, or the answers are not what they should be', () => {
+    expect(firstGpuTypeWithSpot({ types: [type('m7g.large', 0.03), type('p5.48xlarge', null), { type: 'g6.xlarge' }] }, catalog)).toBeNull();
+    expect(firstGpuTypeWithSpot({ types: [type('g6.xlarge', 0.31)] }, {})).toBeNull();
+    expect(firstGpuTypeWithSpot(null, catalog)).toBeNull();
+    expect(firstGpuTypeWithSpot({ types: [type('g6.xlarge', '0.31')] }, catalog)).toBeNull();
   });
 });
 

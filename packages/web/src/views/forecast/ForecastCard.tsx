@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { REFERENCE_DAYS, formatUsd, isStale } from '@spot-monitor/shared';
 import type { ExplainResponse, ForecastResponse, ForecastSummary, HorizonForecast, InstanceCatalog, MessageKey, SeriesPoint, SeriesResponse } from '@spot-monitor/shared';
 import { HttpError, postJson } from '../../app/api.js';
@@ -20,6 +20,28 @@ import { ScoreProfile } from './ScoreProfile.js';
 /** The forecast job runs once an hour: a card asks again well inside that. */
 const FORECAST_REFRESH_MS = 5 * 60_000;
 const SERIES_REFRESH_MS = 10 * 60_000;
+/** The wait before the one automatic retry of a refused read when the answer names none. */
+const REFUSED_WAIT_SEC = 60;
+
+/**
+ * Asks once more, by itself, for a path whose read the server refused for its rate limit (429),
+ * after the wait the answer names or a minute. Once per path: a second refusal stays on the card
+ * with its button, so a read is never asked for in a loop. True while that retry is still to come.
+ */
+function useRefusedRetry(path: string | null, error: Error | null, lost: boolean): boolean {
+  const retried = useRef<string | null>(null);
+  const due = lost && path != null && error instanceof HttpError && error.status === 429 && retried.current !== path;
+  useEffect(() => {
+    if (!due || path == null) return undefined;
+    const waitSec = (error instanceof HttpError ? error.retryAfterSec : null) ?? REFUSED_WAIT_SEC;
+    const timer = setTimeout(() => {
+      retried.current = path;
+      reloadResource(path);
+    }, waitSec * 1000);
+    return () => clearTimeout(timer);
+  }, [due, path, error]);
+  return due;
+}
 const NO_POINTS: readonly SeriesPoint[] = [];
 
 type Explain = { phase: 'idle' } | { phase: 'running' } | { phase: 'failed' } | { phase: 'done'; answer: ExplainResponse };
@@ -113,18 +135,29 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
   const az = price?.azs.find((entry) => entry.az === azName) ?? null;
   const generatedAt = summary?.generatedAt ?? 0;
 
-  const priceSeries = useResource<SeriesResponse>(az ? seriesPath('price', region, type, CHART_DAYS) : null, { refreshMs: SERIES_REFRESH_MS });
-  const scoreSeries = useResource<SeriesResponse>(score ? seriesPath('score', region, score.configId, CHART_DAYS) : null, { refreshMs: SERIES_REFRESH_MS });
+  const pricePath = az ? seriesPath('price', region, type, CHART_DAYS) : null;
+  const scorePath = score ? seriesPath('score', region, score.configId, CHART_DAYS) : null;
+  const priceSeries = useResource<SeriesResponse>(pricePath, { refreshMs: SERIES_REFRESH_MS });
+  const scoreSeries = useResource<SeriesResponse>(scorePath, { refreshMs: SERIES_REFRESH_MS });
+  // A read that failed and left nothing from an earlier one: its chart is not drawn, because a
+  // line that starts at the forecast time would say that the series has no past.
+  const priceLost = priceSeries.error != null && priceSeries.data == null;
+  const scoreLost = scoreSeries.error != null && scoreSeries.data == null;
+  const priceRetry = useRefusedRetry(pricePath, priceSeries.error, priceLost);
+  const scoreRetry = useRefusedRetry(scorePath, scoreSeries.error, scoreLost);
+  const lostPaths = [priceLost ? pricePath : null, scoreLost ? scorePath : null].filter((lost): lost is string => lost != null);
+  // every read that is missing is one the page asks for again by itself
+  const retryComes = lostPaths.length > 0 && (!priceLost || priceRetry) && (!scoreLost || scoreRetry);
   const priceRows = useMemo(() => {
-    if (!az) return [];
+    if (!az || priceLost) return [];
     const history = priceSeries.data?.series.find((entry) => entry.az === az.az)?.points ?? NO_POINTS;
     return chartRows({ history, forecast: az, generatedAt });
-  }, [az, priceSeries.data, generatedAt]);
+  }, [az, priceLost, priceSeries.data, generatedAt]);
   const scoreRows = useMemo(() => {
-    if (!score) return [];
+    if (!score || scoreLost) return [];
     // the score of a Region comes as one series
     return chartRows({ history: scoreSeries.data?.series[0]?.points ?? NO_POINTS, forecast: score, generatedAt });
-  }, [score, scoreSeries.data, generatedAt]);
+  }, [score, scoreLost, scoreSeries.data, generatedAt]);
 
   const run = useCallback(() => {
     setExplain({ phase: 'running' });
@@ -171,6 +204,9 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
   const specs = catalog.data?.specs;
   const gpu = specs != null && Object.hasOwn(specs, type) && specs[type]?.gpu != null;
   const explanation = summary.explanation;
+  // The server answers a stored explanation as it is for `explainCacheSec`: a new run is offered only after that.
+  const windowSec = resource.data?.explainCacheSec ?? null;
+  const again = explanation != null && windowSec != null && now - explanation.madeAt >= windowSec;
   const running = explain.phase === 'running';
   let live = '';
   if (running) live = t('forecast.explain.running');
@@ -188,6 +224,14 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
           {isStale(summary.generatedAt, now) ? (
             <p className={styles.stale} data-stale="">
               {t('forecast.stale', { time: shortDateTime(lang, summary.generatedAt) })}
+            </p>
+          ) : null}
+          {lostPaths.length > 0 ? (
+            <p className={styles.lost} role="status" data-series-failed="">
+              <span>{t(retryComes ? 'forecast.series.refused' : 'forecast.series.failed')}</span>
+              <button type="button" className={styles.button} onClick={() => lostPaths.forEach(reloadResource)}>
+                {t('forecast.series.retry')}
+              </button>
             </p>
           ) : null}
         </div>
@@ -212,7 +256,7 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
                       ))}
                     </select>
                   </label>
-                  <p className={styles.now}>
+                  <p className={styles.now} data-now="">
                     {t('forecast.now')} <span className={styles.figure}>{formatUsd(az.last)}</span>
                   </p>
                   <Horizons kind="price" horizons={az.horizons} />
@@ -252,8 +296,8 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
               <p className={styles.scope} data-scope="">
                 {t('forecast.score.scope')}, {t(score.kind === 'family' ? 'forecast.score.config.family' : 'forecast.score.config.type', { name: configName(score.configId) })}
               </p>
-              <p className={styles.now}>
-                {t('forecast.now')} <span className={styles.figure}>{Math.round(score.last)}</span>
+              <p className={styles.now} data-now="">
+                {t('forecast.score.now')} <span className={styles.figure}>{Math.round(score.last)}</span>
               </p>
               <Horizons kind="score" horizons={score.horizons} />
               {score.historyDays < REFERENCE_DAYS ? (
@@ -309,9 +353,9 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
             <p className={styles.quiet}>{t('forecast.explain.none')}</p>
           )}
           <div className={styles.run}>
-            {explanation ? null : (
+            {explanation && !again ? null : (
               <button type="button" className={styles.button} disabled={running} onClick={run}>
-                {t('forecast.explain.run')}
+                {t(again ? 'forecast.explain.again' : 'forecast.explain.run')}
               </button>
             )}
             {usage ? <span data-usage="">{t('forecast.explain.left.day', { n: Math.max(0, usage.limit - usage.used).toLocaleString(lang) })}</span> : null}

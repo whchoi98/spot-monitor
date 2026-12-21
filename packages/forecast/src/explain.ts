@@ -72,19 +72,46 @@ How to write:
 
 const length = (text: string): number => [...text].length;
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PERIODS = [/(?<![0-9])24\s?시간/g, /(?<![0-9])7\s?일/g, /(?<![0-9])90\s?일/g, /(?<![0-9])24[\s-]?hours?/gi, /(?<![0-9])7[\s-]?days?/gi, /(?<![0-9])90[\s-]?days?/gi];
+/** A name of the prompt that has a digit and is no number. */
+const PRODUCT_NAMES = ['EC2'];
+/**
+ * The periods the prompt and the input name: the two horizons (24 hours, 7 days), the history
+ * under which a forecast is a reference (14 days), the windows of the price statistics (7, 30 and
+ * 90 days) and the month of the interruption range. A week and a month are the same periods in
+ * other words. No other length passes.
+ */
+const PERIODS = [
+  /(?<![0-9.])24\s?시간/g,
+  /(?<![0-9.])(?:7|14|30|90)\s?일/g,
+  /(?<![0-9.])1\s?(?:주일|주|개월|달(?!러))/g,
+  /(?<![0-9.])24[\s-]?hours?/gi,
+  /(?<![0-9.])(?:7|14|30|90)[\s-]?days?/gi,
+  /(?<![0-9.])1[\s-]?(?:weeks?|months?)/gi,
+];
+/** The levels the prompt names: the share of values expected inside the range (0.8, as a percentage) and the scale of the score. */
+const LEVELS = [/(?<![0-9.])80\s?(?:%|퍼센트|percent)/gi, /(?<![0-9.])1\s?(?:~|-|–|to|에서|부터)\s?10(?![0-9.]|\s?%)/gi];
+
+/** The interruption range of the input (such as 5-10%), as one range or as its two ends, each a percentage. */
+function interruptionForms(label: string | null): RegExp[] {
+  const ends = label?.match(/[0-9]+/g) ?? [];
+  const percent = '\\s?(?:%|퍼센트|percent)';
+  const forms: RegExp[] = [];
+  if (ends.length === 2) forms.push(new RegExp(`(?<![0-9.])${ends[0]}\\s?%?\\s?(?:-|~|–|to|에서)\\s?${ends[1]}${percent}`, 'gi'));
+  for (const end of ends) forms.push(new RegExp(`(?<![0-9.])${end}${percent}`, 'gi'));
+  return forms;
+}
 const PROMISE = /보장|확실|반드시|guarantee/i;
 
-/** True when the text has a digit outside the names of the input and the three periods. */
+/** True when the text has a digit outside the names of the input and the prompt, and the periods and levels they name. */
 function hasNumber(text: string, input: ExplainInput): boolean {
   // names with a letter and a digit, such as L4 of "1 x NVIDIA L4"
   const gpu = (input.spec.gpu ?? '').split(/\s+/).filter((word) => /[A-Za-z]/.test(word) && /[0-9]/.test(word));
-  const names = [...input.azs.map((a) => a.az), input.region, input.type, input.type.split('.')[0] ?? '', ...gpu]
+  const names = [...input.azs.map((a) => a.az), input.region, input.type, input.type.split('.')[0] ?? '', ...gpu, ...PRODUCT_NAMES]
     .filter((name) => name !== '')
     .sort((a, b) => b.length - a.length);
   let rest = text;
   for (const name of names) rest = rest.replace(new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'g'), ' ');
-  for (const period of PERIODS) rest = rest.replace(period, ' ');
+  for (const form of [...interruptionForms(input.interruption), ...LEVELS, ...PERIODS]) rest = rest.replace(form, ' ');
   return /[0-9０-９]/.test(rest);
 }
 
