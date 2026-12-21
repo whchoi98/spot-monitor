@@ -1,0 +1,7 @@
+{
+  "inputs": [
+    {"target": [0.5, 0.5, 0.5, 0.25, 0.25, 0.25], "item_id": "p|ap-northeast-2|g6.xlarge|ap-northeast-2a", "start": "2026-12-01T00:00:00.000Z"},
+    {"target": [6, 6, 7, 8, 8], "item_id": "s|ap-northeast-2|g6.xlarge", "start": "2026-12-01T01:00:00.000Z"}
+  ],
+  "parameters": {"prediction_length": 168, "freq": "1h", "quantile_levels": [0.1, 0.5, 0.9], "batch_size": 256}
+}

@@ -1,0 +1,4 @@
+{
+  "base": {"name": "chronos-3-base", "repo": "amazon/chronos-3-base", "revision": "b65dbfd2bd25406babf520e5da5a13a5e94beca2"},
+  "large": {"name": "chronos-3-large", "repo": "amazon/chronos-3-large", "revision": "712f5c0eb6bb6a182ae2a6e2c74a13f5e9698b66"}
+}

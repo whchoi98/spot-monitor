@@ -10,3 +10,4 @@ infra/env.local.sh
 playwright-report/
 test-results/
 *.log
+__pycache__/

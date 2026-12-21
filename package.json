@@ -12,7 +12,7 @@
   "scripts": {
     "typecheck": "tsc -b && npm run typecheck -w @spot-monitor/web",
     "build": "tsc -b && npm run build -w @spot-monitor/web && node scripts/check-web-dist.mjs",
-    "test": "vitest run && bash scripts/check-identifiers.test.sh && bash scripts/deploy.test.sh",
+    "test": "vitest run && bash scripts/check-identifiers.test.sh && bash scripts/deploy.test.sh && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s serving/chronos/tests -t serving/chronos",
     "check": "npm run typecheck && npm test && bash scripts/check-identifiers.sh",
     "dev-data": "node scripts/make-dev-data.mjs",
     "e2e": "npm run build && playwright test -c packages/web/playwright.config.ts"
