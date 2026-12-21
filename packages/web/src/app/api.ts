@@ -46,3 +46,19 @@ export async function getJson<T>(path: string): Promise<T> {
   if (!response.ok) throw new HttpError(response.status, await errorCode(response));
   return (await response.json()) as T;
 }
+
+/**
+ * POST a JSON body to this app and read the JSON answer. Any error status, 401 included, rejects
+ * with HttpError: what a path means by its refusal is for the caller to say.
+ */
+export async function postJson<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new HttpError(response.status, await errorCode(response));
+  return (await response.json()) as T;
+}
