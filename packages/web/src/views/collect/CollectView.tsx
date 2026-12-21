@@ -1,7 +1,7 @@
 import { Fragment, useId, useMemo } from 'react';
 import { REGIONS, type JobStatus, type MessageKey, type ScoreRolloutStatus, type StatusResponse } from '@spot-monitor/shared';
 import { usePrefs } from '../../app/prefs.js';
-import { durationText, useNow } from '../../app/time.js';
+import { durationText, shortDateTime, useNow } from '../../app/time.js';
 import { reloadResource, useResource } from '../../app/useResource.js';
 import { Panel } from '../../components/Panel.js';
 import { ClockTime, Time } from '../../components/Time.js';
@@ -23,6 +23,7 @@ const JOB_NAMES: Readonly<Record<string, MessageKey>> = {
   catalog: 'collect.job.catalog',
   models: 'collect.job.models',
   backfill: 'collect.job.backfill',
+  forecast: 'forecast.job',
 };
 const SCORE_STATES = ['active', 'pending', 'skipped'] as const;
 
@@ -200,6 +201,33 @@ function ScoreBlock({ scores }: { scores: ScoreRolloutStatus }) {
  * catalog is a file of its own, so a problem with it is said here in plain text and the status
  * above stays as it is.
  */
+/** How many explanations of forecasts were made today against the limit, and the forecast time of each Region. */
+function ForecastBlock({ usage }: { usage: NonNullable<StatusResponse['forecast']> }) {
+  const { lang, t } = usePrefs();
+  const n = (value: number) => value.toLocaleString(lang);
+
+  return (
+    <Panel title={t('forecast.job')} data-panel="forecast">
+      <dl className={styles.facts}>
+        <div className={styles.fact}>
+          <dt data-forecast-usage="">{t('forecast.usage', { used: n(usage.used), limit: n(usage.limit) })}</dt>
+        </div>
+        {REGIONS.map((region) => {
+          const at = usage.generatedAt[region.code];
+          return (
+            <div key={region.code} className={styles.fact}>
+              <dt>
+                {region.short.toUpperCase()} {t('forecast.madeAt')}
+              </dt>
+              <dd data-forecast-at={region.code}>{at == null ? '-' : shortDateTime(lang, at)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    </Panel>
+  );
+}
+
 function ModelsBlock() {
   const { lang, t } = usePrefs();
   const { catalog, state } = modelsOf(useResource<unknown>(MODELS_PATH, { refreshMs: MODELS_REFRESH_MS }));
@@ -271,6 +299,7 @@ export function CollectView() {
         <div className={styles.side}>
           <ScoreBlock scores={data.scores} />
           <ModelsBlock />
+          {data.forecast ? <ForecastBlock usage={data.forecast} /> : null}
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ export const SCREENS: ReadonlyArray<{ path: string; label: MessageKey }> = [
   { path: '/', label: 'nav.status' },
   { path: '/find', label: 'nav.find' },
   { path: '/gpu', label: 'nav.gpu' },
+  { path: '/forecast', label: 'nav.forecast' },
   { path: '/collect', label: 'nav.collect' },
 ];
 

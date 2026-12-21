@@ -426,3 +426,9 @@
 .gapChart {
   min-width: 0;
 }
+
+/* the way to the forecast of this type: a control of the bar, as the way back is, without an icon */
+.forecast {
+  composes: back;
+  padding: 0 var(--sp-12);
+}

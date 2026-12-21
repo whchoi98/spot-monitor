@@ -1,0 +1,312 @@
+/* Korean breaks between words, not inside one */
+.view {
+  word-break: keep-all;
+}
+
+/* the Region and, beside it, what every number of the screen is */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8) var(--sp-16);
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.missing {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+/* one card per type; two beside each other where the screen has the width */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+  gap: var(--gap-panel);
+  align-items: start;
+}
+
+.card {
+  min-width: 0;
+}
+
+.body {
+  display: grid;
+  gap: var(--sp-16);
+  min-width: 0;
+}
+
+.head,
+.stale,
+.quiet,
+.note,
+.reference,
+.scope,
+.now {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.head,
+.quiet,
+.note,
+.scope,
+.now {
+  color: var(--text-muted);
+}
+
+.stale,
+.reference {
+  color: var(--warn);
+}
+
+.now .figure {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+/* a part of the card: the price, the score, the explanation, the errors */
+.block {
+  display: grid;
+  gap: var(--sp-8);
+  min-width: 0;
+  padding-top: var(--sp-12);
+  border-top: 1px solid var(--border);
+}
+
+.blockTitle {
+  margin: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.select {
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+}
+
+/* the two horizons beside each other: the median large, its range and its direction under it */
+.horizons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-12);
+  margin: 0;
+}
+
+.horizon {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.horizon dt {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.horizon dd {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-13);
+}
+
+.mid {
+  font-family: var(--font-mono);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.unit {
+  margin-left: var(--sp-8);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+
+.range {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.skipped {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  list-style: none;
+}
+
+.code {
+  font-family: var(--font-mono);
+}
+
+.chart,
+.profile {
+  min-width: 0;
+  margin: 0;
+}
+
+.caption {
+  margin-bottom: var(--sp-4);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: var(--lh-body);
+}
+
+/* the explanation: what the model wrote, then what it rests on */
+.summary {
+  margin: 0;
+  font-size: var(--fs-14);
+  line-height: var(--lh-body);
+}
+
+.grounds {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.groundsLabel {
+  margin-right: var(--sp-8);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  font-size: var(--fs-13);
+}
+
+.fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-12);
+}
+
+.fact dt {
+  color: var(--text-muted);
+}
+
+.fact dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8) var(--sp-12);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.button,
+.more {
+  height: var(--control-h);
+  padding: 0 var(--sp-12);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-13);
+}
+
+.button:disabled {
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.more {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.live {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+/* the errors: a table of numbers, right-aligned in the monospace face */
+.scroller {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+
+.table thead th {
+  padding: var(--sp-4) var(--sp-8);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: bottom;
+}
+
+.table thead th:first-child,
+.table tbody th {
+  text-align: left;
+}
+
+.table tbody tr {
+  height: var(--row-h);
+}
+
+.table tbody th,
+.table tbody td {
+  padding: 0 var(--sp-8);
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.table tbody td {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+@media (max-width: 480px) {
+  .horizons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

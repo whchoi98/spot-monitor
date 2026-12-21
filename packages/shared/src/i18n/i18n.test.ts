@@ -45,3 +45,26 @@ describe('translate', () => {
     expect(translate('ko', 'offline.banner', { constructor: 'x' })).toBe('오프라인, 마지막 수집 시각 {time}');
   });
 });
+
+describe('forecast messages', () => {
+  const keys = (Object.keys(ko) as Array<keyof typeof ko>).filter((key) => key.startsWith('forecast.'));
+
+  it('never promise anything', () => {
+    expect(keys.length).toBeGreaterThan(40);
+    for (const key of keys) {
+      expect(ko[key], key).not.toMatch(/보장|확실|반드시/);
+      expect(en[key], key).not.toMatch(/guarantee|certain|definitely/i);
+    }
+  });
+  it('call a forecast value, a direction, an explanation and an advice an estimate', () => {
+    const named = ['forecast.lead', 'forecast.allEstimates', 'forecast.price', 'forecast.score', 'forecast.p50', 'forecast.dir.up', 'forecast.dir.flat', 'forecast.dir.down', 'forecast.explain', 'forecast.explain.advice', 'forecast.chart.price', 'forecast.chart.score'] as const;
+    for (const key of named) {
+      expect(ko[key], key).toContain('추정');
+      expect(en[key], key).toMatch(/estimate/i);
+    }
+  });
+  it('name the screen in the navigation', () => {
+    expect(ko['nav.forecast']).toBe('예측');
+    expect(en['nav.forecast']).toBe('Forecast');
+  });
+});

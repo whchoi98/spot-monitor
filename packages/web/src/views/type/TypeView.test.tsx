@@ -923,3 +923,19 @@ describe('TypeView closing', () => {
     expect(closed()).toBe(true);
   });
 });
+
+describe('TypeView forecast link', () => {
+  const link = () => view().querySelector('[data-forecast-link]');
+
+  it('leads to the forecast of the type in the Region on screen', async () => {
+    await mount({}, { type: 'g6e.xlarge', url: `/?open=g6e.xlarge&region=${B.short}` });
+    expect(link()?.textContent).toBe('예측 보기');
+    expect(link()?.getAttribute('href')).toBe(`/forecast?region=${B.code}&type=g6e.xlarge`);
+  });
+
+  it('leads to the home Region when every Region is on screen', async () => {
+    await mount({}, { type: 'c6g.large', url: '/?open=c6g.large&region=all' });
+    // the Region the app runs in
+    expect(link()?.getAttribute('href')).toBe('/forecast?region=ap-northeast-2&type=c6g.large');
+  });
+});

@@ -80,6 +80,15 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('link', { name: '현황' }));
     expect(document.querySelector('[data-view="gpu"]')).toBeNull();
   });
+  it('shows the forecast screen at its address only', async () => {
+    await mount('/forecast');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('예측');
+    expect(document.title).toBe('예측 - Spot Monitor');
+    expect(document.querySelector('[data-view="forecast"]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: '예측' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(screen.getByRole('link', { name: '현황' }));
+    expect(document.querySelector('[data-view="forecast"]')).toBeNull();
+  });
   it('follows the address to the collection status, with or without a trailing slash', async () => {
     await mount('/collect/');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('수집 상태');

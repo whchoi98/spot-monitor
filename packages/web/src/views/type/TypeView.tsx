@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { DAY_SEC, REGIONS, WEEK_SEC, type InstanceCatalog, type RegionSnapshot, type SeriesResponse } from '@spot-monitor/shared';
+import { DAY_SEC, HOME_REGION, REGIONS, WEEK_SEC, type InstanceCatalog, type RegionSnapshot, type SeriesResponse } from '@spot-monitor/shared';
 import { usePrefs } from '../../app/prefs.js';
 import { routeLink, useRoute } from '../../app/router.js';
 import { reloadResource, useResource } from '../../app/useResource.js';
@@ -167,6 +167,14 @@ export function TypeView({ type, catalog, filters, compact = false }: TypeViewPr
     <div className={styles.view} data-view="type">
       <div className={styles.bar}>
         {back}
+        {/* the forecast is of one Region: the home Region stands in for "every Region" */}
+        <a
+          className={styles.forecast}
+          data-forecast-link=""
+          {...routeLink(`/forecast?${new URLSearchParams({ region: selected === ALL_REGIONS ? HOME_REGION : region.code, type }).toString()}`)}
+        >
+          {t('forecast.open')}
+        </a>
         <Segmented
           legend={t('tools.region')}
           name="region"

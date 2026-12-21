@@ -383,3 +383,23 @@ describe('CollectView', () => {
     expect(scoreFact(container, 'interval')).toBe('30 minutes');
   });
 });
+
+describe('CollectView forecast', () => {
+  it('names the forecast job', async () => {
+    const { container } = await mount(status({ jobs: [job('forecast', A.code, { okAt: NOW - 60, count: 4400, expectedIntervalSec: 3600 })] }));
+    expect(group(container, 'forecast').textContent).toBe('예측 1시간마다');
+  });
+
+  it('counts the explanation calls of the day against the limit, with the forecast time of each Region', async () => {
+    const { container } = await mount(status({ forecast: { day: '2026-12-19', used: 12, limit: 300, generatedAt: { [A.code]: NOW - 1800, [B.code]: null } } }));
+    const panel = container.querySelector<HTMLElement>('[data-panel="forecast"]')!;
+    expect(panel.querySelector('[data-forecast-usage]')?.textContent).toBe('오늘 설명 호출 12 / 300');
+    expect(panel.querySelector(`[data-forecast-at="${A.code}"]`)?.textContent).not.toBe('-');
+    expect(panel.querySelector(`[data-forecast-at="${B.code}"]`)?.textContent).toBe('-');
+  });
+
+  it('shows no forecast panel for a server that sends no count', async () => {
+    const { container } = await mount(status());
+    expect(container.querySelector('[data-panel="forecast"]')).toBeNull();
+  });
+});

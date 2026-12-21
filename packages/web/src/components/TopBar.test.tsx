@@ -26,7 +26,7 @@ describe('TopBar', () => {
   it('lists the screens in the order of the work: the status, the finder, GPUs and models, the collection status', async () => {
     await mount('/find');
     const nav = screen.getByRole('navigation', { name: '화면 전환' });
-    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['현황', '조건 검색', 'GPU와 모델', '수집 상태']);
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['현황', '조건 검색', 'GPU와 모델', '예측', '수집 상태']);
     expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('조건 검색');
   });
   it('changes the screen without loading the page', async () => {
