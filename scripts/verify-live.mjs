@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chatProblems } from './verify-lib.mjs';
+import { chatRunOf } from './verify-lib.mjs';
 import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 // the names scripts/deploy.sh and scripts/preflight.sh use (scripts/infra.test.mjs compares them)
@@ -55,7 +56,10 @@ for (const name of ['KUBE_CONTEXT', 'VPC_ID', 'VPC_ORIGIN_SG_ID']) {
 // the limit of a day the manifest gives the API Pods: /api/status has to say the same
 const apiManifest = join(root, 'infra', 'k8s', 'api.yaml');
 if (!existsSync(apiManifest)) stop('infra/k8s/api.yaml is missing.');
-const CHAT_PER_DAY = Number(/\{ name: CHAT_PER_DAY, value: "(\d+)" \}/.exec(readFileSync(apiManifest, 'utf8'))?.[1]);
+const apiManifestText = readFileSync(apiManifest, 'utf8');
+const CHAT_PER_DAY = Number(/\{ name: CHAT_PER_DAY, value: "(\d+)" \}/.exec(apiManifestText)?.[1]);
+// The manifest turns the chat off with CHAT_ENABLED "0" (the rollback). Its checks are then left out and one line says so.
+const CHAT_OFF = /\{ name: CHAT_ENABLED, value: "0" \}/.test(apiManifestText);
 if (!Number.isSafeInteger(CHAT_PER_DAY)) stop('infra/k8s/api.yaml has no CHAT_PER_DAY.');
 
 // the header values the API sets, from the build of the same source that runs in the Pods
@@ -179,7 +183,8 @@ await check('the collection status names no account', async () => {
   return 'status 200, no account ID, no cookie';
 });
 
-await check('the collection status says the chat is on, with the limit of a day', async () => {
+if (CHAT_OFF) console.log('- [SKIP] the checks of the chat: infra/k8s/api.yaml sets CHAT_ENABLED to "0"');
+if (!CHAT_OFF) await check('the collection status says the chat is on, with the limit of a day', async () => {
   const response = await get('/api/status');
   expect(response.status === 200, `status ${response.status}`);
   const { chat } = await response.json();
@@ -189,7 +194,7 @@ await check('the collection status says the chat is on, with the limit of a day'
   return `on, ${chat.questions} of ${chat.limit} questions today, ${chat.calls} model calls`;
 });
 
-// One question to the chat: the time to its first event and to its first text, and the names of its events.
+// One question to the chat: the time to its first event and to the first text of the answer that stays, and the names of its events.
 async function chatRun(lang, question, headers) {
   const started = performance.now();
   const response = await ask('/api/chat', {
@@ -200,25 +205,27 @@ async function chatRun(lang, question, headers) {
   });
   expect(response.status === 200, `status ${response.status}`);
   expect((response.headers.get('content-type') ?? '').startsWith('text/event-stream'), 'the answer is not an event stream');
-  const run = { firstEventMs: Number.POSITIVE_INFINITY, firstTextMs: null, events: [] };
+  const seen = [];
   const decoder = new TextDecoder();
   let pending = '';
   for await (const chunk of response.body) {
     pending += decoder.decode(chunk, { stream: true });
     for (let end = pending.indexOf('\n\n'); end >= 0; end = pending.indexOf('\n\n')) {
-      const name = /^event: (\w+)$/m.exec(pending.slice(0, end))?.[1];
+      const block = pending.slice(0, end);
       pending = pending.slice(end + 2);
+      const name = /^event: (\w+)$/m.exec(block)?.[1];
       if (!name) continue; // a comment line that keeps the connection open
-      const at = performance.now() - started;
-      if (run.events.length === 0) run.firstEventMs = at;
-      if (name === 'delta' && run.firstTextMs === null) run.firstTextMs = at;
-      run.events.push(name);
+      // the phase of a status: `tool` says that the words before it were not the answer
+      const phase = name === 'status' ? /^data: .*"phase":"(\w+)"/m.exec(block)?.[1] : undefined;
+      seen.push({ name, phase, ms: performance.now() - started });
     }
   }
-  return run;
+  return chatRunOf(seen);
 }
 
-if (NO_CHAT) {
+if (CHAT_OFF) {
+  // said above, once for the three checks of the chat
+} else if (NO_CHAT) {
   console.log('- [SKIP] the chat answers three questions within its targets: --no-chat, no question was sent to the model');
 } else {
   await check('the chat answers three questions within its targets', async () => {
@@ -381,7 +388,7 @@ try {
     return `${catalog.models.length} models, ${Math.floor(Number(age) / 3600)} h old, ${left} repositories left out, no cookie`;
   });
 
-  await check('the chat panel opens from its button', async () => {
+  if (!CHAT_OFF) await check('the chat panel opens from its button', async () => {
     expect(page !== null, 'the page did not open');
     expect(new URL(page.url()).hostname === domain, 'the page is not on the site');
     await page.locator('[data-chat-open]').click({ timeout: 10_000 });

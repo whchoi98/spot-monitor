@@ -258,7 +258,7 @@ describe('ChatPanel', () => {
     expect(step()).toBe('질문 확인 중');
     chat.emit(0, { event: 'status', phase: 'tool', tool: 'search_instances' });
     expect(step()).toBe('조건에 맞는 타입 검색 중');
-    // the words before the first tool are not part of the answer
+    // the words before a tool are not part of the answer
     expect(messages('assistant')[0]!.textContent).not.toContain('찾아보겠습니다');
     chat.emit(0, { event: 'status', phase: 'tool' });
     expect(step()).toBe('데이터 조회 중');

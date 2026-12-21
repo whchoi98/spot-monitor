@@ -1,6 +1,7 @@
 // The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
 import { describe, expect, it } from 'vitest';
 import { chatProblems } from './verify-lib.mjs';
+import { chatRunOf } from './verify-lib.mjs';
 import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
@@ -278,5 +279,38 @@ describe('chatProblems', () => {
     ]);
     expect(chatProblems([])).toEqual(['no question was asked']);
     expect(chatProblems(null)).toEqual(['no question was asked']);
+  });
+});
+
+describe('chatRunOf', () => {
+  const at = (name, ms, phase) => ({ name, ms, ...(phase ? { phase } : {}) });
+
+  it('times the first text of the answer that stays: the words before a tool call are not it', () => {
+    const run = chatRunOf([at('delta', 400), at('status', 600, 'tool'), at('ref', 900), at('status', 950, 'answer'), at('delta', 1700), at('done', 2000)]);
+    expect(run).toEqual({ firstEventMs: 400, firstTextMs: 1700, events: ['delta', 'status', 'ref', 'status', 'delta', 'done'] });
+  });
+
+  it('starts over at every tool round', () => {
+    const run = chatRunOf([
+      at('status', 100, 'start'), at('delta', 500), at('status', 700, 'tool'), at('ref', 800), at('status', 850, 'answer'),
+      at('delta', 1300), at('status', 1500, 'tool'), at('ref', 1600), at('status', 1650, 'answer'), at('delta', 2200), at('delta', 2300), at('done', 2400),
+    ]);
+    expect(run.firstEventMs).toBe(100);
+    expect(run.firstTextMs).toBe(2200);
+  });
+
+  it('takes the first text of an answer without a tool', () => {
+    const run = chatRunOf([at('status', 80, 'start'), at('delta', 640), at('delta', 700), at('done', 900)]);
+    expect(run).toEqual({ firstEventMs: 80, firstTextMs: 640, events: ['status', 'delta', 'delta', 'done'] });
+  });
+
+  it('has no first text when the only words came before a tool call, which chatProblems reports', () => {
+    const run = chatRunOf([at('status', 80, 'start'), at('delta', 500), at('status', 700, 'tool'), at('error', 900)]);
+    expect(run.firstTextMs).toBeNull();
+    expect(chatProblems([run])).toEqual(['question 1 ended with an error', 'question 1 has no ref', 'question 1 wrote no text']);
+  });
+
+  it('has no times for a stream without an event', () => {
+    expect(chatRunOf([])).toEqual({ firstEventMs: Number.POSITIVE_INFINITY, firstTextMs: null, events: [] });
   });
 });

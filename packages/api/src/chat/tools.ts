@@ -147,6 +147,25 @@ function readSnapshots(data: ToolData, codes: readonly string[]): Read {
   return read;
 }
 
+/**
+ * What the model is told when a region it asked about has no snapshot: which regions, and that a
+ * list without them says nothing about their types. Undefined when every asked region was collected.
+ */
+function uncollectedNote(read: Read, codes: readonly string[]): string | undefined {
+  const missing = codes.filter((code) => read.snapshots[code] === undefined);
+  if (missing.length === 0) return undefined;
+  return missing.length === codes.length
+    ? `The status of ${missing.join(', ')} is not collected yet, so no instance type could be listed: this does not mean that no type matches. Tell the user the instance data is not available right now.`
+    : `The status of ${missing.join(', ')} is not collected yet: the result covers the other regions only. Say so in the answer.`;
+}
+/** True when none of the asked regions has a snapshot: a count of matches would be a 0 that nobody counted. */
+const noneCollected = (read: Read, codes: readonly string[]): boolean => codes.every((code) => read.snapshots[code] === undefined);
+/** The notes of a result as one field, or no field. */
+function noteField(...parts: Array<string | undefined>): { note?: string } {
+  const said = parts.filter((part): part is string => part !== undefined);
+  return said.length > 0 ? { note: said.join(' ') } : {};
+}
+
 const gib = (miB: number): number => rounded(miB / 1024, 2);
 const gpuLabel = (spec: InstanceSpec): string | null => (spec.gpu ? `${spec.gpu.count}x ${spec.gpu.name}, ${rounded(spec.gpu.memMiBTotal / 1024, 1)} GiB in all` : null);
 const specFields = (spec: InstanceSpec): Json => ({ vcpu: spec.vcpu, memGiB: gib(spec.memMiB), arch: spec.arch, gpu: gpuLabel(spec) });
@@ -224,7 +243,7 @@ function searchInstances(input: ToolInput<'search_instances'>, data: ToolData): 
     const od = snapshot ? typesOf(snapshot).get(c.spec.type)?.od : null;
     return { type: c.spec.type, region: c.region.code, vcpu: c.spec.vcpu, memGiB: gib(c.spec.memMiB), ...(mode === 'gpu' ? { gpu: gpuLabel(c.spec) } : {}), ...statusFields(od, c.summary) };
   });
-  const result: Json = { total: list.length, ...(note ? { note } : {}), rows, collected: read.collected, units: STATUS_UNITS };
+  const result: Json = { total: noneCollected(read, codes) ? null : list.length, ...noteField(note, uncollectedNote(read, codes)), rows, collected: read.collected, units: STATUS_UNITS };
   // the reference selects the rows the result holds; the conditions the finder does not have (family, GPU name, price) stay out of it
   return answer(result, 'rows', (kept) => (kept > 0 ? [{ kind: 'find', filters: { ...filters, sel: shown.slice(0, kept).map((c) => c.key) } }] : []), read.dataAt);
 }
@@ -439,8 +458,8 @@ function findGpuForModel(input: ToolInput<'find_gpu_for_model'>, data: ToolData)
     structureRead: model.arch != null,
     gated: model.gated,
     modelCollectedAt: iso(model.fetchedAt),
-    ...(longest != null && context > longest ? { note: `The context is longer than the ${longest} tokens the model's own configuration names.` } : {}),
-    total: fitting.length,
+    ...noteField(longest != null && context > longest ? `The context is longer than the ${longest} tokens the model's own configuration names.` : undefined, uncollectedNote(read, codes)),
+    total: noneCollected(read, codes) ? null : fitting.length,
     rows,
     collected: read.collected,
     units: GPU_UNITS,

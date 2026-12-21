@@ -116,6 +116,11 @@ export function registerChat(api: FastifyInstance, o: { limits: ChatLimits; pass
       const deadline = setTimeout(() => finish({ event: 'error', reason: 'timeout' }), CHAT.totalTimeoutSec * 1000);
       // the browser went away, or the answer was written to its end
       raw.on('close', () => finish());
+      // The listener hears nothing of a connection that closed before it was there (a browser that
+      // left while its question was being admitted): that one is ended here, before the model is called.
+      // The response and the socket say so; the request does not, it is destroyed as soon as its body is read.
+      if (raw.destroyed || request.raw.socket?.destroyed === true) finish();
+      const ended = (): boolean => end !== null;
 
       let settle = (): void => undefined;
       const stream: OpenStream = { finish, over: new Promise((resolve) => (settle = resolve)) };
@@ -123,21 +128,23 @@ export function registerChat(api: FastifyInstance, o: { limits: ChatLimits; pass
 
       let result: ChatResult = { calls: 0 };
       try {
-        // what the hooks of the app set for every answer (the security headers), then the headers of a stream
-        for (const [name, value] of Object.entries(reply.getHeaders())) if (value !== undefined) raw.setHeader(name, value);
-        for (const [name, value] of Object.entries(STREAM_HEADERS)) raw.setHeader(name, value);
-        raw.writeHead(200);
-        write(encodeEvent({ event: 'status', phase: 'start' }));
-        result = await runChat({
-          request: parsed,
-          model: o.model,
-          data: o.data,
-          address,
-          now: o.now,
-          signal: controller.signal,
-          // the event that ends the answer ends the response with it: nothing can be written after it
-          emit: (e) => (e.event === 'done' || e.event === 'error' ? finish(e) : write(encodeEvent(e))),
-        });
+        if (!ended()) {
+          // what the hooks of the app set for every answer (the security headers), then the headers of a stream
+          for (const [name, value] of Object.entries(reply.getHeaders())) if (value !== undefined) raw.setHeader(name, value);
+          for (const [name, value] of Object.entries(STREAM_HEADERS)) raw.setHeader(name, value);
+          raw.writeHead(200);
+          write(encodeEvent({ event: 'status', phase: 'start' }));
+          result = await runChat({
+            request: parsed,
+            model: o.model,
+            data: o.data,
+            address,
+            now: o.now,
+            signal: controller.signal,
+            // the event that ends the answer ends the response with it: nothing can be written after it
+            emit: (e) => (e.event === 'done' || e.event === 'error' ? finish(e) : write(encodeEvent(e))),
+          });
+        }
       } catch (err) {
         result = { calls: result.calls, failure: `route:${err instanceof Error ? err.name.replace(/[^\w.-]/g, '').slice(0, 40) : 'unknown'}` };
         finish({ event: 'error', reason: 'model' });

@@ -190,6 +190,38 @@ describe('search_instances', () => {
   });
 });
 
+describe('search_instances where a region was not collected', () => {
+  it('has no count, and says so, when no asked region was collected: an empty list is not "no type matches"', async () => {
+    const out = await runTool('search_instances', { regions: [TOKYO], sort: 'price' }, fake(), ctx);
+    expect(out.isError).toBe(false);
+    const result = body(out);
+    expect(result.total).toBeNull();
+    expect(result.rows).toEqual([]);
+    expect(result.note).toContain(TOKYO);
+    expect(result.note).toContain('not collected');
+    expect(result.collected).toEqual({ [TOKYO]: { reason: 'snapshot-missing' } });
+    expect(out.refs).toEqual([]);
+    expect(out.dataAt).toBeNull();
+  });
+  it('counts the regions that were collected and names the one that was not', async () => {
+    const result = body(await runTool('search_instances', { regions: [SEOUL, TOKYO], vcpuMin: 8, memGiBMin: 32, sort: 'price', limit: 3 }, fake(), ctx));
+    expect(result.total).toBe(4);
+    expect(result.rows).toHaveLength(3);
+    expect(result.note).toContain(TOKYO);
+    expect(result.note).not.toContain(SEOUL);
+  });
+  it('has no such note when every asked region was collected', async () => {
+    const result = body(await runTool('search_instances', { regions: [SEOUL], vcpuMin: 8, memGiBMin: 32, sort: 'price', limit: 3 }, fake(), ctx));
+    expect(result.total).toBe(4);
+    expect(result.note).toBeUndefined();
+  });
+  it('keeps the note about a score that was not applied next to it', async () => {
+    const result = body(await runTool('search_instances', { regions: [SEOUL, TOKYO], vcpuMin: 8, memGiBMin: 32, minScore: 5, sort: 'price' }, fake(), ctx));
+    expect(result.note).toContain(TOKYO);
+    if (String(result.note).includes('minimum placement score')) expect(result.note).toMatch(/minimum placement score was not applied.*not collected|not collected.*minimum placement score was not applied/s);
+  });
+});
+
 describe('get_instance', () => {
   it('gives the specification and the status of each region, the AZ prices cheapest first', async () => {
     const out = await runTool('get_instance', { type: 'g6e.xlarge' }, fake(), ctx);
@@ -374,6 +406,33 @@ describe('find_gpu_for_model', () => {
     const out = await runTool('find_gpu_for_model', { model: QWEN.id }, fake({ models: () => null }), ctx);
     expect(out.isError).toBe(true);
     expect(body(out).error).toBe('models-not-ready');
+  });
+});
+
+describe('find_gpu_for_model where a region was not collected', () => {
+  it('has no count, and says so, when no asked region was collected; the estimate of the memory stays', async () => {
+    const out = await runTool('find_gpu_for_model', { model: QWEN.id, regions: [TOKYO] }, fake(), ctx);
+    expect(out.isError).toBe(false);
+    const result = body(out);
+    expect(result.total).toBeNull();
+    expect(result.rows).toEqual([]);
+    expect(result.note).toContain(TOKYO);
+    expect(result.note).toContain('not collected');
+    expect(result.need).toMatchObject({ estimate: true });
+    expect(result.collected).toEqual({ [TOKYO]: { reason: 'snapshot-missing' } });
+    expect(out.dataAt).toBeNull();
+  });
+  it('counts the regions that were collected and names the one that was not', async () => {
+    const result = body(await runTool('find_gpu_for_model', { model: QWEN.id, regions: [SEOUL, TOKYO] }, fake(), ctx));
+    expect(result.total).toBeGreaterThan(0);
+    expect(result.rows[0]).toMatchObject({ type: 'g5.xlarge', region: SEOUL });
+    expect(result.note).toContain(TOKYO);
+    expect(result.note).not.toContain(SEOUL);
+  });
+  it('has no such note when the asked region was collected', async () => {
+    const result = body(await runTool('find_gpu_for_model', { model: QWEN.id, regions: [SEOUL] }, fake(), ctx));
+    expect(result.total).toBeGreaterThan(0);
+    expect(result.note).toBeUndefined();
   });
 });
 

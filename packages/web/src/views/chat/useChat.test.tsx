@@ -159,17 +159,25 @@ describe('useChat', () => {
     expect(chat.result.current.notice).toBeNull();
   });
 
-  it('drops the words written before the first tool of an answer and keeps those before a later tool', async () => {
+  it('drops the words written before every tool of an answer: what follows the last one is the answer', async () => {
     const chat = start();
     void chat.ask(QUESTION);
     chat.emit(0, { event: 'status', phase: 'start' }, { event: 'delta', text: '확인해 보겠습니다. ' });
     expect(chat.result.current.messages[1]!.text).toBe('확인해 보겠습니다. ');
     chat.emit(0, { event: 'status', phase: 'tool', tool: 'search_instances' });
     expect(chat.result.current.messages[1]!.text).toBe('');
-    chat.emit(0, { event: 'status', phase: 'answer' }, { event: 'delta', text: '첫 결과입니다. ' }, { event: 'status', phase: 'tool', tool: 'get_instance' });
-    expect(chat.result.current.messages[1]!.text).toBe('첫 결과입니다. ');
-    chat.emit(0, { event: 'status', phase: 'answer' }, { event: 'delta', text: '끝.' });
-    expect(chat.result.current.messages[1]!.text).toBe('첫 결과입니다. 끝.');
+    chat.emit(0, { event: 'ref', ref: REF }, { event: 'status', phase: 'answer' }, { event: 'delta', text: '하나 더 확인하겠습니다. ' });
+    expect(chat.result.current.messages[1]!.text).toBe('하나 더 확인하겠습니다. ');
+    chat.emit(0, { event: 'status', phase: 'tool', tool: 'get_instance' });
+    expect(chat.result.current.messages[1]!.text).toBe('');
+    chat.emit(0, { event: 'status', phase: 'answer' }, { event: 'delta', text: '끝.' }, { event: 'done', stop: 'end', dataAt: null, calls: 3 });
+    await chat.end(0, { ok: true });
+    // on the screen, in the tab's storage and in the earlier turns of the next question
+    expect(shape(chat.result.current.messages)).toEqual([['user', QUESTION, 'done'], ['assistant', '끝.', 'done']]);
+    expect(chat.result.current.messages[1]!.refs).toEqual([REF]);
+    expect(JSON.stringify(stored())).not.toContain('확인하겠습니다');
+    void chat.ask('다음 질문');
+    expect(chat.calls[1]!.request.turns).toEqual([{ role: 'user', text: QUESTION }, { role: 'assistant', text: '끝.' }, { role: 'user', text: '다음 질문' }]);
   });
 
   it('says what the answer waits for and nothing once it has ended', async () => {

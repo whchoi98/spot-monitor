@@ -227,8 +227,9 @@ function median(values) {
 }
 
 /**
- * The questions verify-live asked the chat. Each run has the time to its first event, the time to
- * its first text (null when it wrote none) and the names of its events in order. The times are
+ * The questions verify-live asked the chat. Each run (see `chatRunOf`) has the time to its first
+ * event, the time to the first text of the answer that stays (null when it wrote none) and the
+ * names of its events in order. The times are
  * judged at the median, so one slow question is not a problem; every question has to end with
  * `done`, write text and name a place on the screen (`ref`).
  */
@@ -250,4 +251,21 @@ export function chatProblems(runs) {
     if (run.firstTextMs == null) problems.push(`question ${i + 1} wrote no text`);
   });
   return problems;
+}
+
+/**
+ * What one question of verify-live took, from its events in order (`{ name, phase?, ms }`, ms since
+ * the request began). The first text is the first `delta` of the answer that stays: a `status` with
+ * the phase `tool` says that the words before it were not the answer (the screen drops them), so
+ * the time starts over there. This is the time `chatProblems` compares with its target.
+ */
+export function chatRunOf(events) {
+  const run = { firstEventMs: Number.POSITIVE_INFINITY, firstTextMs: null, events: [] };
+  for (const { name, phase, ms } of events) {
+    if (run.events.length === 0) run.firstEventMs = ms;
+    if (name === 'status' && phase === 'tool') run.firstTextMs = null;
+    else if (name === 'delta' && run.firstTextMs === null) run.firstTextMs = ms;
+    run.events.push(name);
+  }
+  return run;
 }

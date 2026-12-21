@@ -73,6 +73,9 @@ spec:
             - { name: ACCESS, value: "public" }
             # The chat: the questions a visitor and an address may ask in ten minutes and all visitors in a
             # day (UTC), and the effort and thinking the measurement chose (scripts/chat-measure.mjs).
+            # The switch of the chat: "0" turns it off (the rollback), and the checks of the chat in
+            # scripts/verify-live.mjs are then left out.
+            - { name: CHAT_ENABLED, value: "1" }
             - { name: CHAT_PER_VISITOR, value: "30" }
             - { name: CHAT_PER_ADDRESS, value: "90" }
             - { name: CHAT_PER_DAY, value: "2000" }

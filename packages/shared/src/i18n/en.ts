@@ -418,7 +418,7 @@ export const en: Record<keyof typeof ko, string> = {
   'chat.examples': 'Example questions',
   'chat.example.1': 'Three GPU types with the lowest Spot price in Seoul',
   'chat.example.2': 'Compare the Spot price and placement score of g6e.xlarge by region',
-  'chat.example.3': 'The open-weight models collected and the estimated GPU memory each one needs',
+  'chat.example.3': 'GPU types that fit openai/gpt-oss-20b and the memory it needs (estimate)',
   'chat.example.4': 'Recent price changes of m7g.large in Seoul',
   'chat.placeholder': 'Type a question',
   'chat.send': 'Send',

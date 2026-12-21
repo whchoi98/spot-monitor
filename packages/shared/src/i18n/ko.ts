@@ -416,7 +416,7 @@ export const ko = {
   'chat.examples': '예시 질문',
   'chat.example.1': '서울에서 Spot 가격이 가장 낮은 GPU 타입 3개',
   'chat.example.2': 'g6e.xlarge의 리전별 Spot 가격과 확보 점수 비교',
-  'chat.example.3': '수집한 오픈웨이트 모델 목록과 모델별 필요 GPU 메모리 추정값',
+  'chat.example.3': 'openai/gpt-oss-20b를 서빙할 GPU 타입과 필요 메모리(추정)',
   'chat.example.4': 'm7g.large의 서울 리전 최근 가격 변화',
   'chat.placeholder': '질문을 입력하세요',
   'chat.send': '전송',

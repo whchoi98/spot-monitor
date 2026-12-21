@@ -349,6 +349,37 @@ describe('POST /api/chat: a stream that is cut', () => {
     expect(next.statusCode).toBe(200);
     expect(kinds(parse(next.body))).toEqual(['status:start', 'delta', 'done:end']);
   });
+  it('begins no model call for a browser that left while its question was being admitted, and lets the visitor ask again at once', async () => {
+    const table = new MemoryTableStore();
+    const add = table.addToItem.bind(table);
+    // the count of the day takes 150 ms to write, and the browser leaves after 50 ms
+    table.addToItem = async (...args: Parameters<MemoryTableStore['addToItem']>) => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return add(...args);
+    };
+    const lines: string[] = [];
+    const { app, model, passOf, usage } = await setup({ table, logger: { write: (line) => void lines.push(line) }, steps: [{ text: ['next'] }] });
+    const url = await listen(app);
+    const browser = new AbortController();
+    const left = post(url, passOf(), browser.signal).then(
+      () => 'answered',
+      () => 'left',
+    );
+    setTimeout(() => browser.abort(), 50);
+    expect(await left).toBe('left');
+    const ended = (): string | undefined => lines.find((line) => line.includes('chat question ended'));
+    await vi.waitFor(() => expect(ended()).toBeDefined(), { timeout: 3000 });
+
+    expect(model.calls).toHaveLength(0);
+    expect(JSON.parse(ended()!)).toMatchObject({ end: 'closed', calls: 0 });
+    // the question was admitted, so it is counted; its place is free again
+    expect(await usage()).toMatchObject({ questions: 1 });
+    table.addToItem = add;
+    const next = await ask(app, { pass: passOf() });
+    expect(next.statusCode).toBe(200);
+    expect(kinds(parse(next.body))).toEqual(['status:start', 'delta', 'done:end']);
+    expect(model.calls).toHaveLength(1);
+  });
   it('tells an open stream that the app restarts, and closes within a second', async () => {
     const { app, model, passOf, usage } = await setup({ steps: [{ delayMs: 60_000, text: ['never'] }] });
     const url = await listen(app);

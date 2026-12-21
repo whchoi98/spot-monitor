@@ -347,6 +347,8 @@ describe('infra/k8s', () => {
       CHAT_PER_DAY: '2000',
       CHAT_EFFORT: 'medium',
       CHAT_THINKING: 'disabled',
+      // the switch of the chat: "1" as shipped, "0" is the rollback
+      CHAT_ENABLED: expect.stringMatching(/^[01]$/),
     });
     // the scripted model is for a local run: no manifest names it
     for (const name of readdirSync(join(root, 'infra', 'k8s'))) expect(readFileSync(join(root, 'infra', 'k8s', name), 'utf8'), name).not.toContain('CHAT_FAKE_MODEL');

@@ -44,7 +44,6 @@ interface Run {
   /** the server began the answer: its first event came */
   began: boolean;
   /** the answer called a tool already */
-  usedTool: boolean;
 }
 
 let serial = 0;
@@ -88,7 +87,7 @@ export function useChat(lang: Lang, ask: AskFn = askChat): Chat {
       const turns = turnsFor(list.current, question);
       const asked: ChatMessage = { id: newId(), role: 'user', text: question, refs: [], dataAt: null, state: 'done' };
       const answer: ChatMessage = { id: newId(), role: 'assistant', text: '', refs: [], dataAt: null, state: 'streaming' };
-      const mine: Run = { controller: new AbortController(), answerId: answer.id, began: false, usedTool: false };
+      const mine: Run = { controller: new AbortController(), answerId: answer.id, began: false };
       run.current = mine;
       commit([...list.current, asked, answer], true);
       setBusy(true);
@@ -111,11 +110,8 @@ export function useChat(lang: Lang, ask: AskFn = askChat): Chat {
             switch (e.event) {
               case 'status':
                 setStep({ phase: e.phase, tool: e.tool ?? null });
-                // the few words a model writes before it looks something up are not the answer
-                if (e.phase === 'tool' && !mine.usedTool) {
-                  mine.usedTool = true;
-                  change((m) => ({ ...m, text: '' }));
-                }
+                // the words a model writes before it looks something up are not the answer, in any round
+                if (e.phase === 'tool') change((m) => ({ ...m, text: '' }));
                 break;
               case 'delta':
                 change((m) => ({ ...m, text: m.text + e.text }));

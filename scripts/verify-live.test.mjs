@@ -175,6 +175,18 @@ describe('scripts/verify-live.mjs', () => {
     expect(out).toContain('[FAIL] the chat panel opens from its button');
   });
 
+  it('leaves the checks of the chat out, with one line, when the manifest turns the chat off', { timeout: 120_000 }, async () => {
+    const manifest = join(work, 'infra', 'k8s', 'api.yaml');
+    const shipped = readFileSync(manifest, 'utf8');
+    expect(shipped).toContain('{ name: CHAT_ENABLED, value: "1" }');
+    writeFileSync(manifest, shipped.replace('{ name: CHAT_ENABLED, value: "1" }', '{ name: CHAT_ENABLED, value: "0" }'));
+    const { code, out } = await verify();
+    expect(code).toBe(1); // the app of this test does not answer: the other checks still fail
+    expect(out.split('\n').filter((line) => line.includes('[SKIP]'))).toEqual(['- [SKIP] the checks of the chat: infra/k8s/api.yaml sets CHAT_ENABLED to "0"']);
+    for (const name of ['the collection status says the chat is on', 'the chat answers three questions', 'the chat panel opens from its button']) expect(out).not.toContain(name);
+    expect(out).toContain('[FAIL] the page counts this browser as a visitor');
+  });
+
   it('reports a second way into the ALB and a subnet with a route to an internet gateway', { timeout: 120_000 }, async () => {
     const open = { RouteTables: [{ Routes: [{ GatewayId: 'local' }, { GatewayId: 'igw-1', DestinationCidrBlock: '0.0.0.0/0' }] }] };
     writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(fixture({ rules: { SecurityGroupRules: [inbound(ORIGIN_GROUP), inbound(id('sg', 5))] }, routes: open })));
