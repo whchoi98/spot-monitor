@@ -4,7 +4,9 @@ import { z } from 'zod';
 
 // The seven tools of the chat, twice: as the definitions the model is given and as the schemas
 // that check what the model sends back. Strict tool use takes a JSON Schema without numeric or
-// length limits, so the definitions say the limits in words and the schemas enforce them.
+// length limits, so the definitions say the limits in words and the schemas enforce them. A tool
+// with more than one optional parameter is not strict (see `tool`): its input is checked by the
+// schemas alone, and an input they refuse goes back to the model as an error it can correct.
 
 const REGION_CODES = REGIONS.map((r) => r.code);
 const DEFAULT_ROWS = 10;
@@ -88,11 +90,20 @@ const regionList = (description: string): Property => ({ type: 'array', items: {
 const TYPE = 'Instance type in lower case as family.size, for example g6.xlarge.';
 const ROWS = `Rows to return, a whole number from 1 to ${CHAT.maxRows}. Default ${DEFAULT_ROWS}.`;
 
+/**
+ * One tool definition. strict makes the model's input always fit the schema, so a call is never
+ * lost to a malformed input, and it also fixes the order of the keys: the required ones first,
+ * then the optional ones in the order of the schema. A model that has written a later optional key
+ * cannot go back to an earlier one, so with two optional conditions one is lost. Measured on
+ * 2026-12-21 with a search for GPU types in Seoul: `mode` came and `regions` never did with strict
+ * (0 of 6 inputs), both came without it (6 of 6). So a tool is strict only while it has at most one
+ * optional parameter; the others are sent without the key, and TOOL_INPUT is their check.
+ * The sort order and the period stay required: each has a natural value its description names.
+ */
 function tool(name: ToolName, description: string, properties: Record<string, Property>, required: string[]): Anthropic.Tool {
-  // strict: the model's input always has this shape, so a call is never lost to a malformed input.
-  // Optional parameters are counted over all strict tools of a request and 24 is the limit: two
-  // that have a natural value (the sort order, the period) are required to stay under it.
-  return { name, description, strict: true, input_schema: { type: 'object', properties, required, additionalProperties: false } };
+  const input_schema = { type: 'object' as const, properties, required, additionalProperties: false };
+  const optional = Object.keys(properties).length - required.length;
+  return optional > 1 ? { name, description, input_schema } : { name, description, strict: true, input_schema };
 }
 
 /**

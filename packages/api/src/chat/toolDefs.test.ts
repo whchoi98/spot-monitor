@@ -11,6 +11,12 @@ function walk(schema: Schema, visit: (s: Schema) => void): void {
   if (schema.items) walk(schema.items, visit);
 }
 
+/** the parameters of a tool that an input may leave out, in the order of the schema */
+function optionalOf(tool: { input_schema: unknown }): string[] {
+  const schema = tool.input_schema as Schema;
+  return Object.keys(schema.properties ?? {}).filter((name) => !(schema.required ?? []).includes(name));
+}
+
 const REGION = REGIONS[2]?.code ?? '';
 /** an input every schema accepts, for the tools that need one */
 const VALID: Record<ToolName, Record<string, unknown>> = {
@@ -31,9 +37,32 @@ describe('toolDefinitions', () => {
     expect(JSON.stringify(toolDefinitions())).toBe(JSON.stringify(toolDefinitions()));
     expect(toolDefinitions()).not.toBe(toolDefinitions());
   });
-  it('marks every tool strict, with closed objects and required names that exist', () => {
+  it('marks a tool strict only while it has at most one optional parameter', () => {
+    // Strict output writes the keys in the order of the schema, the required ones first. A model that
+    // has written a later optional key cannot go back to an earlier one, so a second condition of the
+    // question is lost. Measured on 2026-12-21 with a search for GPU types in Seoul: mode came and
+    // regions never did with strict (0 of 6), both came without it (6 of 6).
     for (const tool of toolDefinitions()) {
-      expect(tool.strict, tool.name).toBe(true);
+      expect(tool.strict === true, tool.name).toBe(optionalOf(tool).length <= 1);
+      // a tool that is not strict has no strict key at all: that is the definition the measurement ran on
+      if (tool.strict !== true) expect(tool, tool.name).not.toHaveProperty('strict');
+    }
+    expect(toolDefinitions().filter((t) => t.strict !== true).map((t) => t.name)).toEqual(['search_instances', 'find_gpu_for_model']);
+  });
+  it('requires the parameters it required before: the sort order and the period stay required', () => {
+    // the definitions the measurement ran on had them required, and each has a natural value the description names
+    expect(Object.fromEntries(toolDefinitions().map((t) => [t.name, (t.input_schema as Schema).required]))).toEqual({
+      search_instances: ['sort'],
+      get_instance: ['type'],
+      compare_instances: ['types'],
+      get_history: ['type', 'region', 'metric', 'days'],
+      find_gpu_for_model: ['model'],
+      list_models: [],
+      get_forecast: ['type', 'region'],
+    });
+  });
+  it('closes every object and requires only names that exist', () => {
+    for (const tool of toolDefinitions()) {
       walk(tool.input_schema as Schema, (s) => {
         if (s.type !== 'object') return;
         expect(s.additionalProperties, tool.name).toBe(false);
@@ -42,7 +71,7 @@ describe('toolDefinitions', () => {
       });
     }
   });
-  it('uses only the schema keywords strict tool use accepts', () => {
+  it('uses only the schema keywords strict tool use accepts, also in a tool that is not strict: its limits stay in words and in TOOL_INPUT', () => {
     const refused = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength', 'maxLength', 'maxItems', 'uniqueItems', 'oneOf', 'not', 'anyOf'];
     for (const tool of toolDefinitions()) {
       walk(tool.input_schema as Schema, (s) => {
@@ -52,13 +81,10 @@ describe('toolDefinitions', () => {
       });
     }
   });
-  it('stays within 24 optional parameters over all tools, the limit of strict tool use', () => {
-    let optional = 0;
-    for (const tool of toolDefinitions()) {
-      const schema = tool.input_schema as Schema;
-      optional += Object.keys(schema.properties ?? {}).filter((name) => !(schema.required ?? []).includes(name)).length;
-    }
-    expect(optional).toBeLessThanOrEqual(24);
+  it('stays within 24 optional parameters over the strict tools, the limit of strict tool use', () => {
+    const optional = toolDefinitions().filter((t) => t.strict === true).flatMap(optionalOf);
+    expect(optional.length).toBeLessThanOrEqual(24);
+    expect(optional).toEqual(['regions', 'region', 'query']);
   });
   it('describes every tool and every parameter in English', () => {
     for (const tool of toolDefinitions()) {

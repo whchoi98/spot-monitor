@@ -554,6 +554,44 @@ describe('runTool', () => {
     expect(out.content).toContain('limit');
     expect(out.content).toContain('maxInterruption');
   });
+  it('refuses what a tool that is not strict can be sent (a field it does not know, a number out of range, a wrong type), names the field and reads nothing', async () => {
+    // search_instances and find_gpu_for_model are not strict tools: the model's input is checked here and nowhere else
+    let reads = 0;
+    const counted = <T,>(value: T) => (): T => {
+      reads++;
+      return value;
+    };
+    const data = fake({ catalog: counted(catalog), snapshot: counted(seoul), models: counted(models) });
+    const model = 'Qwen/Qwen2.5-7B-Instruct';
+    const inputs: Array<[string, unknown, string]> = [
+      ['search_instances', { sort: 'price', regions: [SEOUL], zone: 'ap-northeast-2a' }, 'zone'],
+      ['search_instances', { sort: 'price', limit: 1000 }, 'limit'],
+      ['search_instances', { sort: 'price', limit: '3' }, 'limit'],
+      ['search_instances', { sort: 'price', regions: SEOUL }, 'regions'],
+      ['search_instances', { sort: 'price', vcpuMin: '8' }, 'vcpuMin'],
+      ['search_instances', { sort: 'price', mode: ['gpu'] }, 'mode'],
+      ['search_instances', { sort: 'price', maxPrice: '0.2' }, 'maxPrice'],
+      ['search_instances', '{"sort":"price"}', 'input'],
+      ['search_instances', [{ sort: 'price' }], 'input'],
+      ['find_gpu_for_model', { model, quantization: 'awq' }, 'quantization'],
+      ['find_gpu_for_model', { model, limit: 1000 }, 'limit'],
+      ['find_gpu_for_model', { model, context: '8192' }, 'context'],
+      ['find_gpu_for_model', { model, regions: SEOUL }, 'regions'],
+      ['find_gpu_for_model', { model, onlyFit: 'true' }, 'onlyFit'],
+      ['find_gpu_for_model', { variant: 'awq' }, 'model'],
+      ['find_gpu_for_model', model, 'input'],
+    ];
+    for (const [name, input, field] of inputs) {
+      const out = await runTool(name, input, data, ctx);
+      const what = `${name} ${JSON.stringify(input)}`;
+      expect(out.isError, what).toBe(true);
+      expect(body(out).error, what).toBe('bad-input');
+      expect(body(out).message, what).toContain(field);
+      expect(out.refs, what).toEqual([]);
+    }
+    expect(reads).toBe(0);
+    expect(data.seriesCalls).toEqual([]);
+  });
   it('never throws: a failure while reading is an error result', async () => {
     const broken = fake({
       snapshot: () => {
