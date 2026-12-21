@@ -182,7 +182,7 @@ export function toolDefinitions(): Anthropic.Tool[] {
         'call again with the exact repository ID.',
       {
         model: text('Repository ID of the model, for example Qwen/Qwen2.5-7B-Instruct, or a part of it.'),
-        variant: text('ID of a quantization as list_models returns it. Leave out for the original weights.'),
+        variant: text('ID of a quantization as list_models returns it. Leave out for the original model files, without quantization.'),
         context: whole('Context length in tokens, a whole number from 256 to 1048576. Default 8192.'),
         concurrency: whole('Number of requests served at the same time, a whole number from 1 to 64. Default 1.'),
         regions: regionList('Regions to read prices in. Leave out to read all four.'),

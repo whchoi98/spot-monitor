@@ -44,16 +44,18 @@ const STATUS_UNITS =
 const CHANGE_UNITS = ' change1dPct and change7dPct compare the cheapest price with the one 24 hours and 7 days earlier; null when no earlier price is collected. azPrices lists the cheapest Availability Zones.';
 const COMPARE_UNITS = ' Without a region each type is read in the region where its Spot price is lowest.';
 const GPU_UNITS =
-  'need is an estimate of GPU memory: weights, 10% overhead and the KV cache; when structureRead is false the KV cache is taken as a fifth of the weights. ' +
-  'verdict ok means the need stays within 90% of the GPU memory, tight means only the weights fit, no means the weights do not fit. ' +
+  'need is an estimate of GPU memory: model files, 10% overhead and the KV cache; when structureRead is false the KV cache is taken as a fifth of the model files. ' +
+  'verdict ok means the need stays within 90% of the GPU memory, tight means only the model files fit, no means the model files do not fit. ' +
   'spot is USD per hour in the cheapest Availability Zone (az) of the cheapest region; score and interruption are for that whole region.';
 const HISTORY_UNITS = {
   price:
     'Values are the Spot price in USD per hour of one Availability Zone (az). first is the value in effect when the period began and last the newest one; ' +
-    'avg is weighted by time; changePct is last against first. points is the cheapest AZ, thinned, as [time, value].',
+    'avg is weighted by time; changePct is last against first. points is the cheapest AZ, thinned, as [time, value]. ' +
+    'lastPointAt is the time of the newest point of the series: no value after that time has been collected.',
   score:
     'Values are the placement score of the whole region, 1 to 10; az holds the region code. first is the value in effect when the period began and last the newest one; ' +
-    'avg is weighted by time; changePct is last against first. points is the series, thinned, as [time, value].',
+    'avg is weighted by time; changePct is last against first. points is the series, thinned, as [time, value]. ' +
+    'lastPointAt is the time of the newest point of the series: no value after that time has been collected.',
 } as const;
 
 const FAILURES = {
@@ -320,6 +322,8 @@ interface Line {
   az: string;
   /** ascending; the first point is at the start of the period when it lay before it */
   points: SeriesPoint[];
+  /** when the newest point was collected: its own time, also when it lies before the period */
+  newest: number;
   summary: Json;
   last: number;
 }
@@ -327,8 +331,10 @@ interface Line {
 /** One series as numbers the model can quote. Null when it has no point up to `now`. */
 function lineOf(entry: SeriesEntry, start: number, now: number, digits: number): Line | null {
   const points: SeriesPoint[] = [];
+  let newest = Number.NEGATIVE_INFINITY;
   for (const [time, value] of entry.points) {
     if (!Number.isFinite(time) || !Number.isFinite(value) || time > now) continue;
+    newest = Math.max(newest, time);
     // a point before the period is the value in effect when it began
     const at = Math.max(time, start);
     const previous = points[points.length - 1];
@@ -352,6 +358,7 @@ function lineOf(entry: SeriesEntry, start: number, now: number, digits: number):
   return {
     az: entry.az,
     points,
+    newest,
     last,
     summary: {
       az: entry.az,
@@ -380,7 +387,12 @@ async function getHistory(input: ToolInput<'get_history'>, data: ToolData, addre
     .sort((a, b) => a.last - b.last)
     .slice(0, MAX_AZS);
   const cheapest = lines[0];
-  const result: Json = { type, region, metric, days, series: lines.map((line) => line.summary) };
+  // The rules ask every answer for a collection time. Without one in the result the model gave the
+  // current time (measured on 2026-12-21), so the result says when its newest point was collected.
+  const newest = lines.reduce<number | null>((latest, line) => (latest === null || line.newest > latest ? line.newest : latest), null);
+  const result: Json = { type, region, metric, days, lastPointAt: iso(newest) };
+  if (newest === null) result['lastPointAtReason'] = 'no-history';
+  result['series'] = lines.map((line) => line.summary);
   if (cheapest) result['points'] = { az: cheapest.az, values: reduceSeries(cheapest.points, MAX_POINTS).map(([time, value]) => [iso(time), value]) };
   else result['reason'] = 'no-history';
   result['units'] = HISTORY_UNITS[metric];
@@ -454,7 +466,7 @@ function findGpuForModel(input: ToolInput<'find_gpu_for_model'>, data: ToolData)
     variant: variant.id,
     context,
     concurrency,
-    need: { totalGiB: gibOf(need.totalBytes), weightsGiB: gibOf(need.fileBytes), overheadGiB: gibOf(need.overheadBytes), kvCacheGiB: gibOf(need.kvBytes), estimate: true },
+    need: { totalGiB: gibOf(need.totalBytes), modelFilesGiB: gibOf(need.fileBytes), overheadGiB: gibOf(need.overheadBytes), kvCacheGiB: gibOf(need.kvBytes), estimate: true },
     structureRead: model.arch != null,
     gated: model.gated,
     modelCollectedAt: iso(model.fetchedAt),

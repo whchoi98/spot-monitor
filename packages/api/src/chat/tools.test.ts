@@ -316,6 +316,35 @@ describe('get_history', () => {
     expect(result.points.values.at(-1)).toEqual(['2026-12-19T00:05:00Z', 0.3]);
     expect(out.refs).toEqual([{ kind: 'type', type: 'm7g.2xlarge', region: 'icn' }]);
   });
+  it('says when the newest point of the series it returns was collected, so that an answer has a collection time to give', async () => {
+    const data = fake({
+      series: async () =>
+        priceSeries([
+          { az: 'ap-northeast-2a', azId: 'a', points: [[NOW - 10 * DAY, 0.4], [NOW - 4 * DAY, 0.1], [NOW - 2 * DAY, 0.3]] },
+          { az: 'ap-northeast-2b', azId: 'b', points: [[NOW - 3 * DAY, 0.4], [NOW - 3600, 0.41]] },
+        ]),
+    });
+    const price = body(await runTool('get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'price' }, data, ctx));
+    // the newest point of any AZ of the result: one hour ago, in ap-northeast-2b, which is not the cheapest AZ
+    expect(price.points.az).toBe('ap-northeast-2a');
+    expect(price.lastPointAt).toBe('2026-12-20T23:05:00Z');
+    expect(price).not.toHaveProperty('lastPointAtReason');
+    expect(price.units).toContain('lastPointAt is the time of the newest point');
+    expect(price.units).toContain('no value after that time has been collected');
+    const scores = fake({ series: async () => ({ kind: 'score' as const, region: SEOUL, config: 't:g6e.xlarge', days: 7, series: [{ az: SEOUL, azId: SEOUL, points: [[NOW - 5 * DAY, 6], [NOW - DAY, 8]] }] }) });
+    const score = body(await runTool('get_history', { type: 'g6e.xlarge', region: SEOUL, metric: 'score' }, scores, ctx));
+    expect(score.lastPointAt).toBe('2026-12-20T00:05:00Z');
+    expect(score.units).toContain('no value after that time has been collected');
+  });
+  it('dates the newest point at its own time when the value was set before the period, and never after now', async () => {
+    const before = fake({ series: async () => priceSeries([{ az: 'ap-northeast-2a', azId: 'a', points: [[NOW - 10 * DAY, 0.4]] }]) });
+    const old = body(await runTool('get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'price' }, before, ctx));
+    // the series dates the value at the start of the week; it was collected ten days ago
+    expect(old.points.values).toEqual([['2026-12-14T00:05:00Z', 0.4]]);
+    expect(old.lastPointAt).toBe('2026-12-11T00:05:00Z');
+    const ahead = fake({ series: async () => priceSeries([{ az: 'ap-northeast-2a', azId: 'a', points: [[NOW - DAY, 0.2], [NOW + 3600, 0.9]] }]) });
+    expect(body(await runTool('get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'price' }, ahead, ctx)).lastPointAt).toBe('2026-12-20T00:05:00Z');
+  });
   it('thins a long series to 16 points at most', async () => {
     const data = fake({ series: async () => priceSeries([{ az: 'ap-northeast-2a', azId: 'a', points: points(Array.from({ length: 100 }, (_, i) => 0.1 + i / 1000), NOW - 6 * DAY, 3600) }]) });
     const result = body(await runTool('get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'price', days: 7 }, data, ctx));
@@ -344,7 +373,7 @@ describe('get_history', () => {
   it('says that no history is collected instead of inventing values', async () => {
     const out = await runTool('get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'price' }, fake({ series: async () => priceSeries([]) }), ctx);
     expect(out.isError).toBe(false);
-    expect(body(out)).toMatchObject({ series: [], reason: 'no-history' });
+    expect(body(out)).toMatchObject({ series: [], reason: 'no-history', lastPointAt: null, lastPointAtReason: 'no-history' });
   });
   it('does not read the table for a type the catalog does not have', async () => {
     const data = fake();
@@ -362,7 +391,7 @@ describe('find_gpu_for_model', () => {
     const need = memoryNeed({ bytes: 15_231_271_888, arch: QWEN.arch, context: 8192, concurrency: 1 });
     expect(result.need).toEqual({
       totalGiB: Number((need.totalBytes / GIB).toFixed(2)),
-      weightsGiB: Number((need.fileBytes / GIB).toFixed(2)),
+      modelFilesGiB: Number((need.fileBytes / GIB).toFixed(2)),
       overheadGiB: Number((need.overheadBytes / GIB).toFixed(2)),
       kvCacheGiB: Number((need.kvBytes / GIB).toFixed(2)),
       estimate: true,
@@ -406,6 +435,38 @@ describe('find_gpu_for_model', () => {
     const out = await runTool('find_gpu_for_model', { model: QWEN.id }, fake({ models: () => null }), ctx);
     expect(out.isError).toBe(true);
     expect(body(out).error).toBe('models-not-ready');
+  });
+});
+
+describe('the words of a result', () => {
+  it('calls the files of a model model files and never weights: a Korean answer translates the word the result uses', async () => {
+    const out = await runTool('find_gpu_for_model', { model: 'Qwen/Qwen2.5-7B-Instruct' }, fake(), ctx);
+    expect(Object.keys(body(out).need)).toEqual(['totalGiB', 'modelFilesGiB', 'overheadGiB', 'kvCacheGiB', 'estimate']);
+    expect(body(out).units).toContain('model files, 10% overhead and the KV cache');
+    expect(body(out).units).toContain('tight means only the model files fit');
+  });
+  it('has the word weights in no result and in no error of any tool', async () => {
+    const history = fake({ series: async () => ({ kind: 'price' as const, region: SEOUL, type: 'm7g.2xlarge', days: 7, series: [{ az: 'ap-northeast-2a', azId: 'a', points: [[NOW - 86_400, 0.2]] }] }) });
+    const calls: Array<[string, unknown, ToolData]> = [
+      ['search_instances', { mode: 'gpu' }, fake()],
+      ['get_instance', { type: 'g6e.xlarge' }, fake()],
+      ['compare_instances', { types: ['g6e.xlarge', 'g5.xlarge'] }, fake()],
+      ['get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'price' }, history],
+      ['get_history', { type: 'm7g.2xlarge', region: SEOUL, metric: 'score' }, history],
+      ['find_gpu_for_model', { model: QWEN.id }, fake()],
+      ['find_gpu_for_model', { model: QWEN.id, variant: 'awq', onlyFit: false }, fake()],
+      ['find_gpu_for_model', { model: 'Qwen' }, fake()],
+      ['find_gpu_for_model', { model: QWEN.id, variant: 'zz' }, fake()],
+      ['find_gpu_for_model', { model: 'none/none' }, fake()],
+      ['find_gpu_for_model', { model: QWEN.id }, fake({ models: () => null })],
+      ['list_models', {}, fake()],
+      ['get_forecast', { type: 'g6e.xlarge', region: SEOUL }, fake()],
+    ];
+    for (const [name, input, data] of calls) {
+      const out = await runTool(name, input, data, ctx);
+      // open-weight is the name of the kind of model and stays; weighted (an average) is another word
+      expect(out.content.replace(/open-weight/gi, ''), `${name} ${JSON.stringify(input)}`).not.toMatch(/\bweights?\b/i);
+    }
   });
 });
 

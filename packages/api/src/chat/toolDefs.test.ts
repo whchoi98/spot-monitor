@@ -118,6 +118,12 @@ describe('toolDefinitions', () => {
       }
     }
   });
+  it('says model files and never weights in what the model reads: a Korean answer translates the word', () => {
+    // open-weight is the name of the kind of model and stays
+    expect(JSON.stringify(toolDefinitions()).replace(/open-weight/gi, '')).not.toMatch(/\bweights?\b/i);
+    const find = toolDefinitions().find((t) => t.name === 'find_gpu_for_model');
+    expect(((find?.input_schema ?? {}) as Schema).properties?.['variant']?.description).toContain('Leave out for the original model files');
+  });
   it('tells the model to leave a condition out instead of sending a placeholder', () => {
     const search = toolDefinitions().find((t) => t.name === 'search_instances');
     expect(search?.description).toContain('Send only the conditions the question states');

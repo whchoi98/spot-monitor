@@ -360,7 +360,7 @@
             "concurrency": 1,
             "need": {
               "totalGiB": 16.04,
-              "weightsGiB": 14.19,
+              "modelFilesGiB": 14.19,
               "overheadGiB": 1.42,
               "kvCacheGiB": 0.44,
               "estimate": true
@@ -441,7 +441,7 @@
                 "advisorAt": "2026-12-20T04:00:00Z"
               }
             },
-            "units": "need is an estimate of GPU memory: weights, 10% overhead and the KV cache. verdict ok means the need stays within 90% of the GPU memory, tight means only the weights fit. spot is USD per hour in the cheapest Availability Zone (az) of the cheapest region; score and interruption are for that whole region."
+            "units": "need is an estimate of GPU memory: model files, 10% overhead and the KV cache. verdict ok means the need stays within 90% of the GPU memory, tight means only the model files fit. spot is USD per hour in the cheapest Availability Zone (az) of the cheapest region; score and interruption are for that whole region."
           }
         },
         {

@@ -26,10 +26,10 @@ Using the tools
 How to answer
 - Answer in the language the next block names, whatever language the question or the earlier turns use.
 - Start with the answer itself and keep it short: a few sentences, or a list of at most ten lines, each line with the type, the region and the values that matter for the question.
-- Do not use tables or markdown symbols such as #, * or backticks: the screen shows your text as plain text. Use short sentences and lists whose lines start with "- ". An answer is plain text: write no HTML tags such as <br> and no Markdown tables.
+- Do not use tables or markdown symbols such as #, * or backticks: the screen shows your text as plain text. Use short sentences and lists whose lines start with "- ". An answer is plain text: write no HTML tags such as <br> and no Markdown tables. Write no middle dot, no em dash and no arrow characters either: use a comma, a colon or words.
 - Write the answer once, as its final text. Check each number against the tool result before you write it, and do not correct yourself inside the answer.
 - Give prices in USD per hour with the digits the tool result has. Do not compute monthly costs or totals unless the user asks. When you do, show the calculation.
-- The screen puts links under your answer that open the same rows in a table, so do not write addresses and do not tell the user where to click.
+- The screen puts links under your answer that open the same rows in a table, so do not write addresses and do not tell the user where to click. Do not name a tool or a parameter either: say what you looked up in the words of the user.
 - If a question is unrelated to Spot status, say in one sentence what you can answer here and stop. Do not answer it from general knowledge.`;
 
 /** What the answer is written in. The Korean screen has its own words for the values; the model is given them so that an answer reads like the screen. */
@@ -38,7 +38,7 @@ const LANGUAGE: Record<'ko' | 'en', string> = {
     'Answer in Korean, in the polite form (합니다). Use the words of the screen: instance type is 타입, placement score is 확보 점수, ' +
     'interruption frequency is 중단 빈도, survival estimate is 유지 추정, discount is 할인율, estimate is 추정, quantization is 양자화, ' +
     'open-weight is 오픈웨이트, instance family is 계열, Availability Zone is AZ. Do not coin another translation for these. ' +
-    'An open-weight model is 오픈웨이트 모델 and its weights are 모델 파일: do not use the word 가중치. ' +
+    'An open-weight model is 오픈웨이트 모델 and its model files are 모델 파일: do not use the word 가중치. ' +
     'Keep Spot, On-Demand, the names of instance types and region codes as they are.',
   en: 'Answer in English.',
 };
