@@ -1,5 +1,6 @@
 // The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
 import { describe, expect, it } from 'vitest';
+import { chatProblems } from './verify-lib.mjs';
 import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
@@ -233,5 +234,49 @@ describe('readScoreCells', () => {
     const page = fakePage({ cells: ['9'], panel: '  GPU 모델별 확보 점수\n  불러오는 중 ', arrive: false });
     expect(await readScoreCells(page, 10)).toEqual({ cells: [], panel: 'GPU 모델별 확보 점수 불러오는 중' });
     expect(await readScoreCells(fakePage({ cells: [], panel: null, arrive: false }), 10)).toEqual({ cells: [], panel: '' });
+  });
+});
+
+describe('chatProblems', () => {
+  const EVENTS = ['status', 'status', 'ref', 'status', 'delta', 'delta', 'done'];
+  const run = (over = {}) => ({ firstEventMs: 120, firstTextMs: 1800, events: EVENTS, ...over });
+
+  it('accepts three questions that begin, write and end within the targets', () => {
+    expect(chatProblems([run(), run({ firstEventMs: 300, firstTextMs: 2500 }), run({ firstEventMs: 90, firstTextMs: 900 })])).toEqual([]);
+  });
+
+  it('names a first event that takes more than 300 ms at the median, once', () => {
+    expect(chatProblems([run({ firstEventMs: 301 }), run({ firstEventMs: 900 }), run()])).toEqual(['the first event took 301 ms at the median (target 300)']);
+    // one slow question is not the median
+    expect(chatProblems([run({ firstEventMs: 5000 }), run(), run()])).toEqual([]);
+    // of two, the median is between them
+    expect(chatProblems([run({ firstEventMs: 200 }), run({ firstEventMs: 420 })])).toEqual(['the first event took 310 ms at the median (target 300)']);
+  });
+
+  it('names a first text that takes more than 2,500 ms at the median, once', () => {
+    expect(chatProblems([run({ firstTextMs: 2501 }), run({ firstTextMs: 4000 }), run()])).toEqual(['the first text took 2501 ms at the median (target 2500)']);
+    expect(chatProblems([run({ firstTextMs: 9000 }), run(), run()])).toEqual([]);
+  });
+
+  it('names a question that did not end with done, and one that ended with an error', () => {
+    expect(chatProblems([run(), run({ events: ['status', 'ref', 'delta'] }), run()])).toEqual(['question 2 did not end with done']);
+    expect(chatProblems([run({ events: ['status', 'ref', 'error'] }), run(), run()])).toEqual(['question 1 ended with an error']);
+  });
+
+  it('names a question without a reference and one that wrote no text', () => {
+    expect(chatProblems([run(), run(), run({ events: ['status', 'delta', 'done'] })])).toEqual(['question 3 has no ref']);
+    expect(chatProblems([run({ firstTextMs: null, events: ['status', 'ref', 'done'] }), run(), run()])).toEqual(['question 1 wrote no text']);
+  });
+
+  it('names every problem of a run and says so when nothing was asked', () => {
+    const slow = run({ firstEventMs: 800, firstTextMs: 6000 });
+    expect(chatProblems([slow, slow, run({ firstEventMs: 700, firstTextMs: 5000, events: ['status', 'delta'] })])).toEqual([
+      'the first event took 800 ms at the median (target 300)',
+      'the first text took 6000 ms at the median (target 2500)',
+      'question 3 did not end with done',
+      'question 3 has no ref',
+    ]);
+    expect(chatProblems([])).toEqual(['no question was asked']);
+    expect(chatProblems(null)).toEqual(['no question was asked']);
   });
 });

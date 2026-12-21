@@ -2,6 +2,7 @@
 // templates and the Kubernetes manifests: names of parameters, outputs and substitution variables,
 // the permissions of each role, and the settings every Pod template must carry.
 import { existsSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -340,7 +341,15 @@ describe('infra/k8s', () => {
       PUBLIC_BASE_URL: 'https://app.example',
       // anyone reads the site; 'login' with the values above brings the sign-in back
       ACCESS: 'public',
+      // the chat: the limits a visitor, an address and a day have, and the pair the measurement chose
+      CHAT_PER_VISITOR: '30',
+      CHAT_PER_ADDRESS: '90',
+      CHAT_PER_DAY: '2000',
+      CHAT_EFFORT: 'medium',
+      CHAT_THINKING: 'disabled',
     });
+    // the scripted model is for a local run: no manifest names it
+    for (const name of readdirSync(join(root, 'infra', 'k8s'))) expect(readFileSync(join(root, 'infra', 'k8s', name), 'utf8'), name).not.toContain('CHAT_FAKE_MODEL');
     // a Pod that is told to stop keeps answering while the ALB takes it out
     expect(container.lifecycle.preStop.sleep.seconds).toBeLessThan(spec.terminationGracePeriodSeconds);
     expect(deployment.spec.strategy.rollingUpdate).toEqual({ maxUnavailable: 0, maxSurge: 1 });

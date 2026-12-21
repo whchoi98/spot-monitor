@@ -95,6 +95,8 @@ beforeEach(() => {
   writeFileSync(join(work, 'packages', 'api', 'dist', 'plugins', 'headers.js'), "export const SECURITY_HEADERS = { 'content-security-policy': \"default-src 'self'\" };\n");
   symlinkSync(join(root, 'node_modules'), join(work, 'node_modules')); // for @playwright/test
   writeFileSync(join(work, 'infra', 'env.local.sh'), envFile(HOME_REGION));
+  mkdirSync(join(work, 'infra', 'k8s'));
+  cpSync(join(root, 'infra', 'k8s', 'api.yaml'), join(work, 'infra', 'k8s', 'api.yaml')); // the chat's limit of a day is read from it
   for (const [name, text] of [['aws', FAKE_AWS], ['kubectl', FAKE_KUBECTL]]) {
     writeFileSync(join(work, 'bin', name), text);
     chmodSync(join(work, 'bin', name), 0o755);
@@ -103,10 +105,10 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(work, { recursive: true, force: true }));
 
-function verify(extra = {}) {
+function verify(extra = {}, args = []) {
   return new Promise((done) => {
     const env = { ...process.env, PATH: `${join(work, 'bin')}:${process.env.PATH}`, FAKE_DIR: fake(), ...extra };
-    const child = spawn(process.execPath, [join(work, 'scripts', 'verify-live.mjs')], { env });
+    const child = spawn(process.execPath, [join(work, 'scripts', 'verify-live.mjs'), ...args], { env });
     let out = '';
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (out += chunk));
@@ -138,6 +140,9 @@ describe('scripts/verify-live.mjs', () => {
     expect(out).toContain('[FAIL] the GPU screen gives a verdict for GPU types');
     expect(out).toContain('[FAIL] the model catalog answers with models collected in the last two days');
     expect(out).toContain('[FAIL] the page counts this browser as a visitor');
+    expect(out).toContain('[FAIL] the collection status says the chat is on, with the limit of a day');
+    expect(out).toContain('[FAIL] the chat answers three questions within its targets');
+    expect(out).toContain('[FAIL] the chat panel opens from its button');
     expect(out).toContain(`[FAIL] the snapshot of ${HOME_REGION} answers without a login`);
     expect(out).toContain('[PASS] the ALB is internal and lets in only the CloudFront VPC origins on port 80: internal, 1 inbound rule over 2 security group(s): tcp 80 from the VPC origin group; 2 private subnets');
     expect(out).toContain('[PASS] every Pod is on a general node in a private subnet, the API Pods in two zones: 3 Pods on 2 node(s) in 2 private subnet(s); API Pods in zone-a and zone-b');
@@ -158,6 +163,16 @@ describe('scripts/verify-live.mjs', () => {
     const kubectl = log.filter((line) => line.startsWith('kubectl '));
     expect(kubectl.length).toBe(2);
     for (const line of kubectl) expect(line.startsWith('kubectl ["--context","icn-eks-01",')).toBe(true);
+  });
+
+  it('sends no question to the model with --no-chat and says so', { timeout: 120_000 }, async () => {
+    const { code, out } = await verify({}, ['--no-chat']);
+    expect(code).toBe(1);
+    expect(out).toContain('[SKIP] the chat answers three questions within its targets: --no-chat, no question was sent to the model');
+    expect(out).not.toContain('[FAIL] the chat answers three questions within its targets');
+    // the other checks of the chat stay
+    expect(out).toContain('[FAIL] the collection status says the chat is on, with the limit of a day');
+    expect(out).toContain('[FAIL] the chat panel opens from its button');
   });
 
   it('reports a second way into the ALB and a subnet with a route to an internet gateway', { timeout: 120_000 }, async () => {

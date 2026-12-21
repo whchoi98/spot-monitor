@@ -28,7 +28,9 @@ import {
   runScores, toInstanceSpec,
 } from '@spot-monitor/collector';
 import { REGIONS } from '@spot-monitor/shared';
+import { dayKey } from '@spot-monitor/shared';
 import { FileObjectStore, MemoryTableStore } from '@spot-monitor/store';
+import { PK_CHAT_USAGE, chatUsageSk } from '@spot-monitor/store';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = join(ROOT, 'fixtures');
@@ -297,6 +299,10 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
   for (let minutes = 41; minutes >= 1; minutes -= 10) {
     await at(now - minutes * MINUTE, () => runPerRegion(deps, 'prices', (region) => runPrices(deps, region)));
   }
+
+  // The chat was used today: three questions that took five model calls.
+  await table.addToItem(PK_CHAT_USAGE, chatUsageSk(dayKey(now)), 'questions', 3);
+  await table.addToItem(PK_CHAT_USAGE, chatUsageSk(dayKey(now)), 'calls', 5);
 
   clock.now = now;
   table.save(join(outDir, 'table.json'));

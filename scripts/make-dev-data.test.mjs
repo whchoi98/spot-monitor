@@ -6,6 +6,7 @@ import {
   FileObjectStore, INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, collectSk, priceSeriesPk, readJsonGz, scoreConfigSk,
   snapshotKey,
 } from '@spot-monitor/store';
+import { PK_CHAT_USAGE, chatUsageSk } from '@spot-monitor/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeDevData } from './make-dev-data.mjs';
 
@@ -37,6 +38,11 @@ afterAll(() => {
 const collect = (job, region) => table.getItem(PK_COLLECT, collectSk(job, region));
 
 describe('makeDevData', () => {
+  it('has the use of the chat of today: three questions and five model calls', async () => {
+    expect(await table.getItem(PK_CHAT_USAGE, chatUsageSk(dayKey(NOW)))).toMatchObject({ questions: 3, calls: 5 });
+    expect(await table.getItem(PK_CHAT_USAGE, chatUsageSk(dayKey(NOW - DAY)))).toBeNull();
+  });
+
   it('writes the catalog, a snapshot of every region and the table', async () => {
     expect(await readJsonGz(objects, INSTANCE_CATALOG_KEY)).not.toBeNull();
     for (const code of codes) expect(await readJsonGz(objects, snapshotKey(code)), code).not.toBeNull();
