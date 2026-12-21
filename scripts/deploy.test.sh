@@ -465,7 +465,7 @@ fresh; with_image; run deploy.sh manifests
 applied=$(state applied.yaml)
 if [ "$code" = 0 ] && [ "$(called '^kubectl ')" -gt 0 ] && [ "$(called '^kubectl ')" = "$(called "^kubectl --context $CONTEXT ")" ] \
     && ! echo "$applied" | grep -v '^ *#' | grep -q '\${' \
-    && [ "$(echo "$applied" | grep -c '^kind: ')" = 12 ] && ! echo "$applied" | grep -q '^kind: Job' \
+    && [ "$(echo "$applied" | grep -c '^kind: ')" = 13 ] && ! echo "$applied" | grep -q '^kind: Job' \
     && echo "$applied" | grep -q "image: registry.test/spot-monitor:[0-9a-f]\{12\}$" \
     && echo "$applied" | grep -q "\"values\":\[\"$SECRET_VALUE\"\]" \
     && echo "$applied" | grep -q "subnets: subnet-la,subnet-lb" && echo "$applied" | grep -q "security-groups: 'sg-alb,sg-backend'" \
@@ -481,8 +481,30 @@ fresh; with_image; with_price_state; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="manifests keeps the prices job suspended while a pause is on"
-fresh; with_image; with_price_state; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh manifests
+fresh; with_image; with_price_state; with_cluster; with_chronos; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests without the serving Deployment says to run forecast first and applies nothing"
+fresh; with_image; with_cluster; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "deploy.sh forecast first"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="manifests applies the forecast job once the serving Deployment exists, at 0 Pods as well"
+fresh; with_image; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run deploy.sh manifests
+if [ "$code" = 0 ] && [ "$(called 'apply -f -')" = 1 ] && grep -q "name: spot-monitor-forecast" "$root/state/applied.yaml" \
+    && grep -q 'CHRONOS_URL, value: "http://spot-monitor-chronos.spot-monitor.svc:8080"' "$root/state/applied.yaml"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="the first manifests of an installation applies, and says that forecast comes next"
+fresh; with_image; run deploy.sh manifests
+if [ "$code" = 0 ] && [ "$(called 'apply -f -')" = 1 ] && echo "$out" | grep -q "deploy.sh forecast next"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a cluster that cannot be asked about the serving Deployment stops manifests"
+fresh; with_image; with_cluster; with_chronos; echo "get deployment" > "$root/state/broken"; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "could not be asked about the Deployment"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="a cluster that cannot be asked about the namespace stops manifests: it is never taken for a first installation"
+fresh; with_image; with_cluster; with_chronos; echo "get namespace" > "$root/state/broken"; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "could not be asked about the namespace" \
+    && ! echo "$out" | grep -q "first installation"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="manifests stops with a message when the core outputs are missing, and applies nothing"
 fresh; with_image; echo '[]' > "$root/state/outputs-spot-monitor-core.json"
@@ -569,7 +591,7 @@ fresh; run deploy.sh edge
 if [ "$code" != 0 ] && [ "$(called create-change-set)" = 0 ] && echo "$out" | grep -q "deploy.sh manifests"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="callback gives core the CloudFront address and applies the manifests with it"
-fresh; with_image; with_cluster; with_edge; run deploy.sh callback
+fresh; with_image; with_cluster; with_chronos; with_edge; run deploy.sh callback
 params=$(state changeset-spot-monitor-core.json)
 if [ "$code" = 0 ] && [ "$(echo "$params" | jq -r '.[] | select(.ParameterKey == "PublicBaseUrl") | .ParameterValue')" = "https://$ADDRESS" ] \
     && grep -q "PUBLIC_BASE_URL, value: \"https://$ADDRESS\"" "$root/state/applied.yaml" && ! grep -q "pending.invalid" "$root/state/applied.yaml"; then ok "$name"; else no "$name" "$(report)"; fi

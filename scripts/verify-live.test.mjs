@@ -49,18 +49,22 @@ const fixture = JSON.parse(fs.readFileSync(dir + '/fixture.json', 'utf8'));
 const rest = args.slice(2).join(' ');
 if (rest === '-n spot-monitor get pods -o json') process.stdout.write(JSON.stringify(fixture.pods));
 else if (rest === 'get nodes -o json') process.stdout.write(JSON.stringify(fixture.nodes));
+else if (rest === '-n spot-monitor get cronjob spot-monitor-forecast -o json') process.stdout.write(JSON.stringify(fixture.cronjob));
 else { process.stderr.write('fake kubectl: no answer for ' + rest); process.exit(2); }
 `;
 
-const pod = (name, app, nodeName, phase = 'Running') => ({
+const pod = (name, app, nodeName, phase = 'Running', selector = { 'karpenter.sh/nodepool': 'general' }) => ({
   metadata: { name, labels: { 'app.kubernetes.io/name': app } },
-  spec: { nodeName, nodeSelector: { 'karpenter.sh/nodepool': 'general' }, containers: [{ name: 'main', env: [{ name: 'TABLE_NAME', value: 't' }] }] },
-  status: { phase },
+  spec: { nodeName, nodeSelector: selector, containers: [{ name: 'main', env: [{ name: 'TABLE_NAME', value: 't' }] }] },
+  status: { phase, conditions: [{ type: 'Ready', status: phase === 'Running' ? 'True' : 'False' }] },
 });
-const node = (name, zone, n) => ({
-  metadata: { name, labels: { 'karpenter.sh/nodepool': 'general', 'topology.kubernetes.io/zone': zone } },
+const node = (name, zone, n, pool = 'general') => ({
+  metadata: { name, labels: { 'karpenter.sh/nodepool': pool, 'karpenter.sh/capacity-type': 'on-demand', 'topology.kubernetes.io/zone': zone } },
   spec: { providerID: `aws:///${zone}/${id('i', n)}` },
 });
+/** the serving Pod of the forecasts, on its GPU node */
+const servingPod = () => pod('chronos-1', 'spot-monitor-chronos', 'n3', 'Running', { 'node-pool': 'gpu', 'karpenter.sh/capacity-type': 'on-demand' });
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const inbound = (group) => ({ IsEgress: false, IpProtocol: 'tcp', FromPort: 80, ToPort: 80, ReferencedGroupInfo: { GroupId: group } });
 
 function fixture(change = {}) {
@@ -75,9 +79,10 @@ function fixture(change = {}) {
     alb: { LoadBalancers: [{ DNSName: ALB_DNS, Scheme: 'internal', SecurityGroups: [id('sg', 1), id('sg', 2)], AvailabilityZones: [{ SubnetId: id('subnet', 1) }, { SubnetId: id('subnet', 2) }] }] },
     rules: { SecurityGroupRules: [inbound(ORIGIN_GROUP), { IsEgress: true, IpProtocol: '-1', FromPort: -1, ToPort: -1, CidrIpv4: '0.0.0.0/0' }] },
     routes: { RouteTables: [{ Routes: [{ GatewayId: 'local' }, { NatGatewayId: 'nat-1', DestinationCidrBlock: '0.0.0.0/0' }] }] },
-    instances: { Reservations: [{ Instances: [{ SubnetId: id('subnet', 3) }, { SubnetId: id('subnet', 4) }] }] },
-    pods: { items: [pod('api-1', 'spot-monitor-api', 'n1'), pod('api-2', 'spot-monitor-api', 'n2'), pod('prices-1', 'spot-monitor-prices', 'n1', 'Succeeded')] },
-    nodes: { items: [node('n1', 'zone-a', 1), node('n2', 'zone-b', 2)] },
+    instances: { Reservations: [{ Instances: [{ SubnetId: id('subnet', 3) }, { SubnetId: id('subnet', 4) }, { SubnetId: id('subnet', 5) }] }] },
+    pods: { items: [pod('api-1', 'spot-monitor-api', 'n1'), pod('api-2', 'spot-monitor-api', 'n2'), pod('prices-1', 'spot-monitor-prices', 'n1', 'Succeeded'), servingPod()] },
+    nodes: { items: [node('n1', 'zone-a', 1), node('n2', 'zone-b', 2), node('n3', 'zone-a', 3, 'gpu')] },
+    cronjob: { metadata: { name: 'spot-monitor-forecast' }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(10) } },
     ...change,
   };
 }
@@ -140,8 +145,12 @@ describe('scripts/verify-live.mjs', () => {
     expect(out).toContain('[FAIL] the page counts this browser as a visitor');
     expect(out).toContain(`[FAIL] the snapshot of ${HOME_REGION} answers without a login`);
     expect(out).toContain('[PASS] the ALB is internal and lets in only the CloudFront VPC origins on port 80: internal, 1 inbound rule over 2 security group(s): tcp 80 from the VPC origin group; 2 private subnets');
-    expect(out).toContain('[PASS] every Pod is on a general node in a private subnet, the API Pods in two zones: 3 Pods on 2 node(s) in 2 private subnet(s); API Pods in zone-a and zone-b');
-    expect(out).toContain('[PASS] no Pod carries injected instrumentation: 3 Pods with one container each and no init container');
+    expect(out).toContain('[FAIL] the forecast of the first GPU type of the home Region has two horizons for every AZ');
+    expect(out).toContain('[FAIL] an explanation is refused without a visitor pass, and from another site');
+    expect(out).toContain('[FAIL] the forecast screen shows the estimates of both horizons');
+    expect(out).toContain('[PASS] every Pod is on a general node, the serving Pod on an On-Demand gpu node, all in private subnets, the API Pods in two zones: 4 Pods on 3 node(s) in 3 private subnet(s); API Pods in zone-a and zone-b; 1 serving Pod ready');
+    expect(out).toContain('[PASS] no Pod carries injected instrumentation: 4 Pods with one container each and no init container');
+    expect(out).toContain('[PASS] the last run of the forecast job succeeded: 10 min ago');
     expect(out).toMatch(/Result: \d+ check\(s\) failed\./);
 
     // the site is open: the user pool is never asked and no user is made
@@ -156,7 +165,7 @@ describe('scripts/verify-live.mjs', () => {
 
     // kubectl names the context every time
     const kubectl = log.filter((line) => line.startsWith('kubectl '));
-    expect(kubectl.length).toBe(2);
+    expect(kubectl.length).toBe(3);
     for (const line of kubectl) expect(line.startsWith('kubectl ["--context","icn-eks-01",')).toBe(true);
   });
 
@@ -166,6 +175,19 @@ describe('scripts/verify-live.mjs', () => {
     const { code, out } = await verify();
     expect(code).toBe(1);
     expect(out).toContain('[FAIL] the ALB is internal and lets in only the CloudFront VPC origins on port 80: 2 inbound rules (want 1)');
-    expect(out).toContain('[FAIL] every Pod is on a general node in a private subnet, the API Pods in two zones: 2 node subnet(s) have a route to an internet gateway');
+    expect(out).toContain('[FAIL] every Pod is on a general node, the serving Pod on an On-Demand gpu node, all in private subnets, the API Pods in two zones: 3 node subnet(s) have a route to an internet gateway');
+  });
+
+  it('reports a serving Pod that is missing and a forecast job whose last run did not succeed', { timeout: 120_000 }, async () => {
+    const base = fixture();
+    const change = {
+      pods: { items: base.pods.items.filter((item) => item.metadata.name !== 'chronos-1') },
+      cronjob: { metadata: { name: 'spot-monitor-forecast' }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(75) } },
+    };
+    writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(fixture(change)));
+    const { code, out } = await verify();
+    expect(code).toBe(1);
+    expect(out).toContain('[FAIL] every Pod is on a general node, the serving Pod on an On-Demand gpu node, all in private subnets, the API Pods in two zones: 0 serving Pod(s) ready (need 1)');
+    expect(out).toContain('[FAIL] the last run of the forecast job succeeded: the last run did not succeed: the last success is 75 min old');
   });
 });

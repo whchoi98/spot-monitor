@@ -93,6 +93,23 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'forecast without a watched type',
+    path: '/forecast',
+    ready: async (page) => {
+      await expect(page.locator('[data-view="forecast"] [data-empty]')).toBeVisible();
+    },
+  },
+  {
+    name: 'forecast of a type',
+    path: '/forecast?type=g6e.4xlarge',
+    ready: async (page) => {
+      const card = page.locator('[data-card="g6e.4xlarge"]');
+      await expect(card.locator('[data-price] svg').first()).toBeVisible();
+      await expect(card.locator('[data-profile] svg').first()).toBeVisible();
+      await expect(card.locator('[data-explanation] [data-summary]')).toBeVisible();
+    },
+  },
+  {
     name: 'collection status',
     path: '/collect',
     ready: async (page) => {

@@ -5,6 +5,9 @@
 export const NODEPOOL_LABEL = 'karpenter.sh/nodepool';
 export const ZONE_LABEL = 'topology.kubernetes.io/zone';
 export const APP_LABEL = 'app.kubernetes.io/name';
+export const CAPACITY_LABEL = 'karpenter.sh/capacity-type';
+/** A forecast older than this is shown as old: the forecast job runs once an hour. */
+export const MAX_FORECAST_AGE_SEC = 3 * 3600;
 export const MAX_PRICE_AGE_SEC = 30 * 60;
 export const MIN_TYPES = 500;
 // the models job runs once a day: two days leave room for one failed run
@@ -98,20 +101,40 @@ const FINISHED = new Set(['Succeeded', 'Failed']);
  * Where the namespace's Pods run: every Pod selects the node pool and sits on one of its nodes, and
  * the running API Pods are spread over two or more zones. A finished job Pod whose node Karpenter
  * has already removed is counted, not failed. `nodeNames` are the nodes to check the subnets of.
+ *
+ * `serving` names the one Deployment that runs elsewhere: its Pod asks for On-Demand capacity and
+ * sits on an On-Demand node of the pool `serving.nodepool`, and exactly one such Pod is ready.
  */
-export function placementProblems(pods, nodes, { nodepool, apiName }) {
+export function placementProblems(pods, nodes, { nodepool, apiName, serving }) {
   const byName = new Map(nodes.map((node) => [node.metadata.name, node]));
   const problems = [];
   const nodeNames = new Set();
   const apiZones = [];
   let goneNodes = 0;
   let apiRunning = 0;
+  let servingReady = 0;
 
   for (const pod of pods) {
     const name = pod.metadata.name;
     const phase = pod.status?.phase;
     const isApi = pod.metadata.labels?.[APP_LABEL] === apiName && phase === 'Running';
     if (isApi) apiRunning += 1;
+    if (serving && pod.metadata.labels?.[APP_LABEL] === serving.name) {
+      // the serving Pod names its pool by a label of the shared node pool: what is checked is the node it got
+      if (pod.spec.nodeSelector?.[CAPACITY_LABEL] !== 'on-demand') problems.push(`Pod ${name} does not select On-Demand capacity`);
+      const node = pod.spec.nodeName ? byName.get(pod.spec.nodeName) : undefined;
+      if (!node) {
+        if (pod.spec.nodeName && !FINISHED.has(phase)) problems.push(`the node of Pod ${name} is not in the node list`);
+        continue;
+      }
+      nodeNames.add(node.metadata.name);
+      const pool = node.metadata.labels?.[NODEPOOL_LABEL];
+      const capacity = node.metadata.labels?.[CAPACITY_LABEL];
+      if (pool !== serving.nodepool) problems.push(`Pod ${name} runs on a node of the pool ${pool ?? 'none'}`);
+      else if (capacity !== 'on-demand') problems.push(`Pod ${name} runs on a ${capacity ?? 'unknown'} node (need on-demand)`);
+      if (phase === 'Running' && (pod.status?.conditions ?? []).some((condition) => condition.type === 'Ready' && condition.status === 'True')) servingReady += 1;
+      continue;
+    }
     if (pod.spec.nodeSelector?.[NODEPOOL_LABEL] !== nodepool) problems.push(`Pod ${name} does not select the node pool ${nodepool}`);
     if (!pod.spec.nodeName) continue;
     const node = byName.get(pod.spec.nodeName);
@@ -130,8 +153,9 @@ export function placementProblems(pods, nodes, { nodepool, apiName }) {
   if (apiRunning < 2) problems.push(`${apiRunning} API Pod(s) running (need 2 or more)`);
   else if (apiZones.length < 2) problems.push(`${apiZones.length} API Pod(s) on a known node (need 2 or more)`);
   else if (zones.length < 2) problems.push(`the ${apiZones.length} running API Pods are in ${zones.length} zone(s)`);
+  if (serving && servingReady !== 1) problems.push(`${servingReady} serving Pod(s) ready (need 1)`);
 
-  return { problems, nodeNames: [...nodeNames].sort(), apiZones: zones, goneNodes };
+  return { problems, nodeNames: [...nodeNames].sort(), apiZones: zones, goneNodes, servingReady };
 }
 
 /**
@@ -208,6 +232,52 @@ export function presenceProblems(body) {
   if (!time(body.asOf)) problems.push('asOf is not a time');
   if (body.since !== null && !time(body.since)) problems.push('since is neither a time nor null');
   return problems;
+}
+
+/** P10, P50 and P90 of the horizons of one series, each in order; `name` is what the series is called in a problem. */
+function horizonProblems(name, horizons) {
+  const list = Array.isArray(horizons) ? horizons : [];
+  if (list.length !== 2) return [`${name} has ${list.length} horizon(s) (want 2)`];
+  const ordered = (h) => [h.low, h.mid, h.high].every((value) => typeof value === 'number' && Number.isFinite(value)) && h.low <= h.mid && h.mid <= h.high;
+  // the score is named without "has": "score 24h", "AZ zone-a 24h"
+  const label = name.replace(/^the /, '');
+  return list.filter((h) => !ordered(h)).map((h) => `${label} ${h.horizon}: P10, P50 and P90 are out of order`);
+}
+
+/**
+ * The forecast of one type as /api/forecast answers it: there is one, it is three hours old at
+ * most, every AZ has both horizons with P10 <= P50 <= P90, and the placement score has a
+ * forecast or the reason why it has none.
+ */
+export function forecastProblems(body, { now }) {
+  if (!body || typeof body !== 'object') return ['the answer is not an object'];
+  const forecast = body.forecast;
+  if (!forecast || typeof forecast !== 'object') return ['there is no forecast'];
+  const problems = [];
+  if (typeof forecast.generatedAt !== 'number' || !Number.isFinite(forecast.generatedAt)) problems.push('generatedAt is not a time');
+  else if (now - forecast.generatedAt > MAX_FORECAST_AGE_SEC) problems.push(`the forecast is ${Math.floor((now - forecast.generatedAt) / 60)} min old (3 hours at most)`);
+  const azs = Array.isArray(forecast.price?.azs) ? forecast.price.azs : [];
+  if (azs.length === 0) problems.push('there is no price forecast');
+  for (const az of azs) problems.push(...horizonProblems(`AZ ${az.az}`, az.horizons));
+  if (forecast.score) problems.push(...horizonProblems('the score', forecast.score.horizons));
+  else if (forecast.scoreMissing == null) problems.push('there is neither a score forecast nor a reason for none');
+  return problems;
+}
+
+/**
+ * Whether the last run of a CronJob succeeded, from its status: the last success is not older
+ * than the last start, or a run is going on after one that succeeded.
+ */
+export function cronJobProblems(cronjob, { now }) {
+  if (!cronjob || typeof cronjob !== 'object') return ['the CronJob was not found'];
+  const status = cronjob.status ?? {};
+  const seconds = (text) => (typeof text === 'string' ? Math.floor(Date.parse(text) / 1000) : Number.NaN);
+  const started = seconds(status.lastScheduleTime);
+  const succeeded = seconds(status.lastSuccessfulTime);
+  if (!Number.isFinite(started)) return ['the job has not run yet'];
+  if (!Number.isFinite(succeeded)) return ['no run of the job has succeeded'];
+  if (succeeded >= started || (status.active ?? []).length > 0) return [];
+  return [`the last run did not succeed: the last success is ${Math.floor((now - succeeded) / 60)} min old`];
 }
 
 /** What in a public answer has the form of an AWS account ID. The numbers themselves are not repeated. */

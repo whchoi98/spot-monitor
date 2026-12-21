@@ -1,6 +1,6 @@
 // The judgements scripts/verify-live.mjs makes on what the deployed app, the ALB and the cluster answer.
 import { describe, expect, it } from 'vitest';
-import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, cronJobProblems, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
   it('reads the export lines of the local env file and nothing else', () => {
@@ -233,5 +233,110 @@ describe('readScoreCells', () => {
     const page = fakePage({ cells: ['9'], panel: '  GPU 모델별 확보 점수\n  불러오는 중 ', arrive: false });
     expect(await readScoreCells(page, 10)).toEqual({ cells: [], panel: 'GPU 모델별 확보 점수 불러오는 중' });
     expect(await readScoreCells(fakePage({ cells: [], panel: null, arrive: false }), 10)).toEqual({ cells: [], panel: '' });
+  });
+});
+
+describe('placementProblems with a serving Pod', () => {
+  const node = (name, zone, pool = 'general', capacity = 'on-demand') => ({
+    metadata: { name, labels: { 'karpenter.sh/nodepool': pool, 'topology.kubernetes.io/zone': zone, 'karpenter.sh/capacity-type': capacity } },
+  });
+  const pod = (name, nodeName, over = {}) => ({
+    metadata: { name, labels: { 'app.kubernetes.io/name': over.app ?? 'spot-monitor-api' } },
+    spec: { nodeName, nodeSelector: over.selector ?? { 'karpenter.sh/nodepool': 'general' }, containers: [{ name: 'main' }] },
+    status: { phase: over.phase ?? 'Running', conditions: [{ type: 'Ready', status: over.ready === false ? 'False' : 'True' }] },
+  });
+  const serving = (nodeName, over = {}) => pod(over.name ?? 'chronos', nodeName, { app: 'spot-monitor-chronos', selector: { 'node-pool': 'gpu', 'karpenter.sh/capacity-type': 'on-demand' }, ...over });
+  const nodes = [node('n1', 'zone-a'), node('n2', 'zone-b'), node('g1', 'zone-a', 'gpu'), node('g2', 'zone-b', 'gpu', 'spot')];
+  const plain = { nodepool: 'general', apiName: 'spot-monitor-api' };
+  const options = { ...plain, serving: { name: 'spot-monitor-chronos', nodepool: 'gpu' } };
+  const api = [pod('a', 'n1'), pod('b', 'n2')];
+
+  it('lets the serving Pod, and no other, run on an On-Demand node of the gpu pool', () => {
+    const found = placementProblems([...api, serving('g1')], nodes, options);
+    expect(found.problems).toEqual([]);
+    expect(found.nodeNames).toEqual(['g1', 'n1', 'n2']);
+    expect(found.servingReady).toBe(1);
+    expect(placementProblems([...api, serving('g1'), pod('job', 'g1', { app: 'spot-monitor-forecast' })], nodes, options).problems).toEqual(['Pod job runs on a node of the pool gpu']);
+  });
+
+  it('names a serving Pod on a general node, on a Spot node, and one that does not ask for On-Demand', () => {
+    expect(placementProblems([...api, serving('n1')], nodes, options).problems).toEqual(['Pod chronos runs on a node of the pool general']);
+    expect(placementProblems([...api, serving('g2')], nodes, options).problems).toEqual(['Pod chronos runs on a spot node (need on-demand)']);
+    expect(placementProblems([...api, serving('g1', { selector: { 'node-pool': 'gpu' } })], nodes, options).problems).toEqual(['Pod chronos does not select On-Demand capacity']);
+  });
+
+  it('wants exactly one serving Pod that is ready', () => {
+    expect(placementProblems(api, nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
+    expect(placementProblems([...api, serving('g1', { ready: false })], nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
+    // a Pod that has ended can still carry the condition of its last moment
+    expect(placementProblems([...api, serving('g1', { phase: 'Failed' })], nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
+    expect(placementProblems([...api, serving('g1'), serving('g1', { name: 'chronos-2' })], nodes, options).problems).toEqual(['2 serving Pod(s) ready (need 1)']);
+  });
+
+  it('asks nothing about a serving Pod when none is named: a Pod on the gpu pool is then a problem', () => {
+    const found = placementProblems([...api, serving('g1')], nodes, plain);
+    expect(found.problems).toEqual(['Pod chronos does not select the node pool general', 'Pod chronos runs on a node of the pool gpu']);
+    expect(found.servingReady).toBe(0);
+  });
+});
+
+describe('forecastProblems', () => {
+  const NOW = 1_797_700_000;
+  const horizons = (low, mid, high) => [{ horizon: '24h', low, mid, high }, { horizon: '7d', low, mid, high }];
+  const body = (over = {}) => ({
+    forecast: {
+      type: 'g6e.4xlarge', generatedAt: NOW - 1800,
+      price: { azs: [{ az: 'zone-a', horizons: horizons(0.9, 1, 1.1) }, { az: 'zone-c', horizons: horizons(0.8, 0.8, 0.8) }], lowestAz: 'zone-c', skipped: [] },
+      score: { horizons: horizons(5, 6, 8) }, scoreMissing: null,
+      ...over,
+    },
+    usage: { day: '2026-12-19', used: 0, limit: 300 },
+    profile: null,
+  });
+  const problems = (over) => forecastProblems(body(over), { now: NOW });
+
+  it('accepts a forecast of the last three hours with two ordered horizons for every AZ, with a score or the reason for none', () => {
+    expect(problems()).toEqual([]);
+    expect(problems({ generatedAt: NOW - 3 * 3600 })).toEqual([]);
+    expect(problems({ score: null, scoreMissing: 'no-config' })).toEqual([]);
+  });
+
+  it('names an answer without a forecast', () => {
+    expect(forecastProblems(null, { now: NOW })).toEqual(['the answer is not an object']);
+    expect(forecastProblems({ forecast: null }, { now: NOW })).toEqual(['there is no forecast']);
+  });
+
+  it('names an old forecast, a missing horizon, a range out of order and a missing price forecast', () => {
+    expect(problems({ generatedAt: NOW - 3 * 3600 - 1 })).toEqual(['the forecast is 180 min old (3 hours at most)']);
+    expect(problems({ generatedAt: 'now' })).toEqual(['generatedAt is not a time']);
+    expect(problems({ price: { azs: [{ az: 'zone-a', horizons: horizons(0.9, 1, 1.1).slice(0, 1) }] } })).toEqual(['AZ zone-a has 1 horizon(s) (want 2)']);
+    expect(problems({ price: { azs: [{ az: 'zone-a', horizons: horizons(1.2, 1, 1.1) }] } })).toEqual(['AZ zone-a 24h: P10, P50 and P90 are out of order', 'AZ zone-a 7d: P10, P50 and P90 are out of order']);
+    expect(problems({ price: { azs: [{ az: 'zone-a', horizons: horizons(0.9, 1, Number.NaN) }] } })).toEqual(['AZ zone-a 24h: P10, P50 and P90 are out of order', 'AZ zone-a 7d: P10, P50 and P90 are out of order']);
+    expect(problems({ price: null })).toEqual(['there is no price forecast']);
+    expect(problems({ price: { azs: [] } })).toEqual(['there is no price forecast']);
+  });
+
+  it('names a score that is missing without a reason and a score range out of order', () => {
+    expect(problems({ score: null, scoreMissing: null })).toEqual(['there is neither a score forecast nor a reason for none']);
+    expect(problems({ score: { horizons: horizons(9, 6, 8) } })).toEqual(['score 24h: P10, P50 and P90 are out of order', 'score 7d: P10, P50 and P90 are out of order']);
+    expect(problems({ score: { horizons: [] } })).toEqual(['the score has 0 horizon(s) (want 2)']);
+  });
+});
+
+describe('cronJobProblems', () => {
+  const NOW = Date.parse('2026-12-21T10:40:00Z') / 1000;
+  const job = (status) => ({ metadata: { name: 'spot-monitor-forecast' }, status });
+
+  it('accepts a job whose last run succeeded, and one that runs now after a run that succeeded', () => {
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T10:31:00Z' }), { now: NOW })).toEqual([]);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:31:00Z', active: [{ name: 'run' }] }), { now: NOW })).toEqual([]);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T10:25:00Z' }), { now: NOW })).toEqual([]);
+  });
+
+  it('names a job that is not there, has not run, has never succeeded, or whose last run did not succeed', () => {
+    expect(cronJobProblems(null, { now: NOW })).toEqual(['the CronJob was not found']);
+    expect(cronJobProblems(job({}), { now: NOW })).toEqual(['the job has not run yet']);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z' }), { now: NOW })).toEqual(['no run of the job has succeeded']);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:31:00Z' }), { now: NOW })).toEqual(['the last run did not succeed: the last success is 69 min old']);
   });
 });

@@ -63,6 +63,9 @@ describe('runtimeCaching', () => {
       expect(rule === undefined || rule.handler === 'NetworkOnly').toBe(true);
     },
   );
+  it.each(['/api/forecast/explain', '/api/presence/pass'])('has no rule for %s: what a visitor asks for with a pass is never answered from a cache', (path) => {
+    expect(ruleFor(path)).toBeUndefined();
+  });
   it('does not touch a request to another origin', () => {
     expect(ruleFor('/api/snapshot/us-east-1', false)).toBeUndefined();
   });

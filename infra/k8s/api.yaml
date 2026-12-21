@@ -71,6 +71,9 @@ spec:
             - { name: PUBLIC_BASE_URL, value: "${PUBLIC_BASE_URL}" }
             # Anyone reads the site. "login" brings the Cognito sign-in back with the values above.
             - { name: ACCESS, value: "public" }
+            # How hard Sonnet 5.5 works on an explanation a visitor asks for. The numbers of a forecast
+            # come from the object the forecast job writes: the API holds no address of the model server.
+            - { name: FORECAST_EFFORT, value: "low" }
           resources:
             requests:
               cpu: 100m

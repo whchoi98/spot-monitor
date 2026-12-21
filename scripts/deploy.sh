@@ -423,6 +423,28 @@ require_image() {
   return 1
 }
 
+# serving_ready: the forecast CronJob of the manifests has a serving Deployment to call. On a
+# first installation there is no namespace yet and the forecast step needs one, so the manifests
+# go first there; in a namespace that exists they wait for the forecast step.
+serving_ready() {
+  local out
+  if ! out=$(kube get namespace "$NAMESPACE" 2>&1); then
+    if echo "$out" | grep -q "NotFound"; then
+      echo "first installation: run scripts/deploy.sh forecast next. The forecast job fails until the Deployment $CHRONOS_NAME exists."
+      return 0
+    fi
+    echo "the cluster could not be asked about the namespace $NAMESPACE. Nothing was applied." >&2
+    return 1
+  fi
+  if out=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o name 2>&1); then return 0; fi
+  if echo "$out" | grep -q "NotFound"; then
+    echo "run scripts/deploy.sh forecast first: the Deployment $CHRONOS_NAME does not exist, and the forecast job of the manifests calls it. Nothing was applied." >&2
+  else
+    echo "the cluster could not be asked about the Deployment $CHRONOS_NAME. Nothing was applied." >&2
+  fi
+  return 1
+}
+
 # Applies the namespace, the API, the Ingress and the CronJobs, then waits for the Pods and
 # the ALB.
 #
@@ -447,6 +469,7 @@ cmd_manifests() {
   fi
 
   require_image || return 1
+  serving_ready || return 1
   # shellcheck disable=SC2086
   if ! render $MANIFEST_FILES | kube apply -f -; then
     echo "the manifests were not applied: the cluster keeps what it had" >&2

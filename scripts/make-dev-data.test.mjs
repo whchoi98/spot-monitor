@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { REGIONS, dayKey } from '@spot-monitor/shared';
+import { HOME_REGION, REGIONS, REGION_SCORE_KEY, dayKey, scoreSeriesId } from '@spot-monitor/shared';
 import {
-  FileObjectStore, INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_ROLLOUT, collectSk, priceSeriesPk, readJsonGz, scoreConfigSk,
-  snapshotKey,
+  FORECAST_ACCURACY_KEY, FORECAST_BACKTEST_KEY, FileObjectStore, INSTANCE_CATALOG_KEY, MODEL_CATALOG_KEY, MemoryTableStore, PK_COLLECT, PK_SCORE_CONFIG, SK_EXPLAIN, SK_ROLLOUT,
+  collectSk, forecastHistoryKey, forecastLatestKey, forecastPk, priceSeriesPk, readJsonGz, scoreConfigSk, scoreSeriesPk, snapshotKey,
 } from '@spot-monitor/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeDevData } from './make-dev-data.mjs';
@@ -168,6 +168,65 @@ describe('makeDevData', () => {
     expect(status.errAt).toBeNull();
   });
 
+  it('forecast: every region has a forecast of the current hour made without a model, the copy of the day, the backtest and the errors', async () => {
+    const asOf = Math.floor(NOW / HOUR) * HOUR;
+    for (const code of codes) {
+      const forecast = await readJsonGz(objects, forecastLatestKey(code));
+      expect(forecast.generatedAt, code).toBe(asOf);
+      expect(forecast.model, code).toBe('chronos-3-base@test');
+      const azs = Object.values(forecast.prices['g6e.4xlarge'] ?? {});
+      expect(azs.length, code).toBeGreaterThan(0);
+      for (const series of azs) {
+        expect(series.q).toHaveLength(9);
+        expect(series.q.every(([low, mid, high]) => low <= mid && mid <= high)).toBe(true);
+      }
+      expect(await readJsonGz(objects, forecastHistoryKey(dayKey(NOW), code)), code).toEqual(forecast);
+    }
+    expect(await readJsonGz(objects, FORECAST_BACKTEST_KEY)).not.toBeNull();
+    const accuracy = await readJsonGz(objects, FORECAST_ACCURACY_KEY);
+    expect(accuracy.price.gpu['24h'].n).toBeGreaterThan(0);
+    expect(accuracy.price.general['24h'].n).toBeGreaterThan(0);
+    const status = await collect('forecast', 'all');
+    expect(status.okAt).toBe(NOW);
+    expect(status.errAt).toBeNull();
+    expect(status.count).toBeGreaterThan(0);
+  });
+
+  it('forecast: the score history is 15 days for one type, 2 days for another and 3 hours for a third, which gets no forecast', async () => {
+    const forecast = await readJsonGz(objects, forecastLatestKey(first));
+    expect(forecast.scores['t:g6e.4xlarge'].days).toBe(15);
+    expect(forecast.scores['t:g5.12xlarge'].days).toBe(2);
+    expect(forecast.scores['t:g7e.2xlarge']).toBeUndefined();
+    expect(forecast.skipped[scoreSeriesId(first, 't:g7e.2xlarge')]).toBe('short');
+    const days = await table.queryDays(scoreSeriesPk(first, 't:g7e.2xlarge', REGION_SCORE_KEY), dayKey(NOW - 30 * DAY), dayKey(NOW));
+    const points = days.flatMap((d) => d.points);
+    expect(points.length).toBeGreaterThan(0);
+    expect(points[0][0]).toBeGreaterThanOrEqual(NOW - 3 * HOUR);
+    // the type still has its score on the status screen
+    const snapshot = await readJsonGz(objects, snapshotKey(first));
+    expect(snapshot.types.find((t) => t.type === 'g7e.2xlarge').score).not.toBeNull();
+  });
+
+  it('forecast: a type whose price has not changed for 90 days keeps its price and gets no price forecast', async () => {
+    const snapshot = await readJsonGz(objects, snapshotKey(first));
+    expect(snapshot.types.find((t) => t.type === 'm7g.xlarge').azs.some((az) => az.spot != null)).toBe(true);
+    const catalog = await readJsonGz(objects, INSTANCE_CATALOG_KEY);
+    const az = catalog.regions[first].azs[catalog.regions[first].offerings['m7g.xlarge'][0]];
+    const days = await table.queryDays(priceSeriesPk(first, 'm7g.xlarge', az), dayKey(NOW - 200 * DAY), dayKey(NOW));
+    const points = days.flatMap((d) => d.points);
+    expect(points.length).toBeGreaterThan(0);
+    expect(points.every(([at]) => at <= NOW - 90 * DAY)).toBe(true);
+    expect(new Set(points.map(([, price]) => price)).size).toBe(1);
+    const forecast = await readJsonGz(objects, forecastLatestKey(first));
+    expect(forecast.prices['m7g.xlarge']).toBeUndefined();
+  });
+
+  it('forecast: the pairs of the daily list have an explanation, the others none', async () => {
+    expect(await table.getItem(forecastPk(HOME_REGION, 'g6e.4xlarge'), SK_EXPLAIN)).toBeTruthy();
+    expect(await table.getItem(forecastPk(first, 'm7g.large'), SK_EXPLAIN)).toBeTruthy();
+    expect(await table.getItem(forecastPk(HOME_REGION, 'g5.12xlarge'), SK_EXPLAIN)).toBeFalsy();
+  });
+
   it('gives the same data for the same time', async () => {
     const again = join(root, 'again');
     await makeDevData({ outDir: again, now: NOW });
@@ -176,6 +235,9 @@ describe('makeDevData', () => {
       expect(await readJsonGz(new FileObjectStore(again), snapshotKey(code))).toEqual(await readJsonGz(objects, snapshotKey(code)));
     }
     expect(await readJsonGz(new FileObjectStore(again), MODEL_CATALOG_KEY)).toEqual(await readJsonGz(objects, MODEL_CATALOG_KEY));
+    for (const code of codes) {
+      expect(await readJsonGz(new FileObjectStore(again), forecastLatestKey(code))).toEqual(await readJsonGz(objects, forecastLatestKey(code)));
+    }
   });
 
   it('replaces a folder it made and refuses a folder it did not make', async () => {

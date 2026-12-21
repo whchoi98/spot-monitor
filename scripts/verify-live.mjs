@@ -6,7 +6,9 @@
 // It reads infra/env.local.sh and the edge stack, asks the app as anyone on the internet does
 // (the page, the data, the visitor count, the old sign-in path), opens the status screen, the
 // finder and the GPU screen in a browser, reads the snapshot of every Region and the model catalog,
-// and then looks at the ALB, the Pods and their nodes. Nobody signs in and no user is created. The browser of a run counts as one visit.
+// reads the forecast of one GPU type and opens the forecast screen (no explanation is asked for:
+// a request without a pass must be refused), and then looks at the ALB, the Pods, their nodes and
+// the forecast job. Nobody signs in and no user is created. The browser of a run counts as one visit.
 // The CloudFront address and every identifier are masked in everything it prints.
 //
 // Exit code: 0 when every check passes, 1 when one fails, 2 when the checks could not start.
@@ -14,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { accountProblems, assetPaths, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, cronJobProblems, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 // the names scripts/deploy.sh and scripts/preflight.sh use (scripts/infra.test.mjs compares them)
 const EDGE_STACK = 'spot-monitor-edge';
@@ -22,6 +24,9 @@ const NAMESPACE = 'spot-monitor';
 const ALB_NAME = 'spot-monitor-icn-private';
 const API_NAME = 'spot-monitor-api';
 const NODEPOOL = 'general';
+/** The serving Deployment of the forecasts: the one Pod that runs on a GPU node, On-Demand. */
+const SERVING = { name: 'spot-monitor-chronos', nodepool: 'gpu' };
+const FORECAST_JOB = 'spot-monitor-forecast';
 const VISITOR_COOKIE = 'sm_visitor';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -333,6 +338,47 @@ try {
     });
   }
 
+  // -------------------------------------------------------------- the forecasts
+  let forecastType = null;
+  await check('the forecast of the first GPU type of the home Region has two horizons for every AZ', async () => {
+    const [snapshot, catalog] = await Promise.all([get(`/api/snapshot/${REGION}`).then((r) => r.json()), get('/api/catalog/instances').then((r) => r.json())]);
+    const type = (snapshot?.types ?? []).map((entry) => entry.type).find((name) => catalog?.specs?.[name]?.gpu != null);
+    expect(type !== undefined, 'the snapshot of the home Region has no GPU type');
+    const response = await get(`/api/forecast?${new URLSearchParams({ type, region: REGION })}`);
+    expect(response.status === 200, `status ${response.status}`);
+    expect(response.headers.get('set-cookie') === null, 'the answer sets a cookie');
+    const body = await response.json().catch(() => null);
+    const now = Math.floor(Date.now() / 1000);
+    const problems = forecastProblems(body, { now });
+    expect(problems.length === 0, problems.slice(0, 4).join('; '));
+    forecastType = type;
+    const { forecast } = body;
+    const score = forecast.score ? 'a score forecast' : `no score forecast (${forecast.scoreMissing})`;
+    return `${type}: ${forecast.price.azs.length} AZs, ${Math.floor((now - forecast.generatedAt) / 60)} min old, ${score}, model ${forecast.model}`;
+  });
+
+  await check('an explanation is refused without a visitor pass, and from another site', async () => {
+    // neither request reaches the model: the first carries no pass, the second not the header of the app's own pages
+    const body = JSON.stringify({ type: forecastType ?? 'g6e.xlarge', region: REGION });
+    const own = await ask('/api/forecast/explain', { method: 'POST', headers: { 'content-type': 'application/json', 'x-spot-monitor': '1' }, body });
+    expect(own.status === 401, `status ${own.status} without a pass (want 401)`);
+    const other = await ask('/api/forecast/explain', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    expect(other.status === 403, `status ${other.status} without the header of the app (want 403)`);
+    return '401 without a pass, 403 without the header of the app';
+  });
+
+  await check('the forecast screen shows the estimates of both horizons', async () => {
+    expect(page !== null, 'the page did not open');
+    expect(forecastType !== null, 'no type with a forecast was found');
+    await page.goto(`${base}/forecast?${new URLSearchParams({ region: REGION, type: forecastType })}`);
+    const price = page.locator(`[data-card="${forecastType}"] [data-price]`);
+    const mid = (horizon) => price.locator(`[data-horizon="${horizon}"] [data-mid]`);
+    await mid('24h').waitFor({ timeout: 30_000 });
+    const [day, week] = [flat(await mid('24h').textContent()), flat(await mid('7d').textContent())];
+    expect(day !== '' && day !== '-' && week !== '' && week !== '-', `the estimates read "${day}" and "${week}"`);
+    return `${forecastType}: ${day} in 24 hours, ${week} in 7 days (estimates)`;
+  });
+
   // -------------------------------------------------------------- the ALB, the Pods, the nodes
   await check('the ALB is internal and lets in only the CloudFront VPC origins on port 80', async () => {
     const alb = (await aws(['elbv2', 'describe-load-balancers', '--names', ALB_NAME]))?.LoadBalancers?.[0];
@@ -351,11 +397,11 @@ try {
     return `internal, 1 inbound rule over ${groups.length} security group(s): tcp 80 from the VPC origin group; ${subnets.length} private subnets`;
   });
 
-  await check(`every Pod is on a ${NODEPOOL} node in a private subnet, the API Pods in two zones`, async () => {
+  await check(`every Pod is on a ${NODEPOOL} node, the serving Pod on an On-Demand ${SERVING.nodepool} node, all in private subnets, the API Pods in two zones`, async () => {
     pods = (await kube(['-n', NAMESPACE, 'get', 'pods']))?.items ?? [];
     expect(pods.length > 0, `the namespace ${NAMESPACE} has no Pod`);
     const nodes = (await kube(['get', 'nodes']))?.items ?? [];
-    const placed = placementProblems(pods, nodes, { nodepool: NODEPOOL, apiName: API_NAME });
+    const placed = placementProblems(pods, nodes, { nodepool: NODEPOOL, apiName: API_NAME, serving: SERVING });
     expect(placed.problems.length === 0, placed.problems.slice(0, 4).join('; '));
     expect(placed.nodeNames.length > 0, 'no Pod is on a node');
     const instances = placed.nodeNames.map((name) => nodes.find((node) => node.metadata.name === name)?.spec?.providerID?.split('/').pop() ?? '');
@@ -366,7 +412,15 @@ try {
     const open = await publicSubnets(subnets);
     expect(open.length === 0, `${open.length} node subnet(s) have a route to an internet gateway`);
     const gone = placed.goneNodes ? `; ${placed.goneNodes} finished Pod(s) whose node is gone` : '';
-    return `${pods.length} Pods on ${placed.nodeNames.length} node(s) in ${new Set(subnets).size} private subnet(s); API Pods in ${placed.apiZones.join(' and ')}${gone}`;
+    return `${pods.length} Pods on ${placed.nodeNames.length} node(s) in ${new Set(subnets).size} private subnet(s); API Pods in ${placed.apiZones.join(' and ')}; ${placed.servingReady} serving Pod ready${gone}`;
+  });
+
+  await check('the last run of the forecast job succeeded', async () => {
+    const cronjob = await kube(['-n', NAMESPACE, 'get', 'cronjob', FORECAST_JOB]);
+    const now = Math.floor(Date.now() / 1000);
+    const problems = cronJobProblems(cronjob, { now });
+    expect(problems.length === 0, problems.join('; '));
+    return `${Math.floor((now - Date.parse(cronjob.status.lastSuccessfulTime) / 1000) / 60)} min ago`;
   });
 
   await check('no Pod carries injected instrumentation', async () => {

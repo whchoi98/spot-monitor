@@ -20,15 +20,19 @@
 // after a limit error, a type without a score in one region, a small family and an old generation
 // left out of the scores, a type without an On-Demand price, a model whose structure was read, a
 // model behind a gate, and a quantized repository the models job could not find.
+// The forecast job runs last, with a model that repeats the last value and an explanation put
+// together without a model. For it the data also holds a score history of 15 days for one GPU
+// type, of 2 days for another and of 3 hours for a third, and a type whose price last changed
+// 100 days ago.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  DEFAULT_SCORE_OPTS, HfError, parseHfModel, parseModelConfig, parseOnDemandPrice, runAdvisor, runBackfill, runCatalog, runModels, runOnce, runPerRegion, runPrices,
-  runScores, toInstanceSpec,
+  DEFAULT_SCORE_OPTS, HfError, localDeps, parseForecastConfig, parseHfModel, parseModelConfig, parseOnDemandPrice, runAdvisor, runBackfill, runCatalog, runForecast, runModels,
+  runOnce, runPerRegion, runPrices, runScores, toInstanceSpec,
 } from '@spot-monitor/collector';
-import { REGIONS } from '@spot-monitor/shared';
-import { FileObjectStore, MemoryTableStore } from '@spot-monitor/store';
+import { HOME_REGION, REGIONS, REGION_SCORE_KEY, dayKey } from '@spot-monitor/shared';
+import { FileObjectStore, MemoryTableStore, scoreSeriesPk } from '@spot-monitor/store';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = join(ROOT, 'fixtures');
@@ -43,6 +47,26 @@ const HISTORY_DAYS = 14;
 const SCORE_SLOT_SEC = DEFAULT_SCORE_OPTS.baseIntervalSec;
 /** how far back the score runs start: long enough for every GPU type and for the family request to hit the limit twice, a day apart */
 const SCORE_HOURS = 40;
+/** The GPU types whose score history starts before the score runs: [type, how far back in seconds]. */
+const SCORE_HISTORY = [
+  ['g6e.4xlarge', 15 * DAY + HOUR],
+  ['g5.12xlarge', 2 * DAY + 2 * HOUR],
+];
+/** The GPU type the service has answered for only this long: too short a history for a forecast. */
+const SCORE_NEW_TYPE = 'g7e.2xlarge';
+const SCORE_NEW_SEC = 3 * HOUR;
+/** The type whose price last changed this long ago: nothing of it lies in the 90 days a forecast reads. */
+const FLAT_TYPE = 'm7g.xlarge';
+const FLAT_SEC = 100 * DAY;
+/** What the forecast job of the local data runs with: two pairs get an explanation, the others get one on request. */
+const DEV_FORECAST = parseForecastConfig({
+  chunk: 256,
+  generalGroups: 1,
+  explain: [
+    { type: 'g6e.4xlarge', region: HOME_REGION },
+    { type: 'm7g.large', region: REGIONS[0].code },
+  ],
+});
 /** price level of each repeated block of recorded days, so the copies are not identical */
 const WOBBLE = [0, 0.02, -0.01, 0.03, -0.02];
 
@@ -94,6 +118,13 @@ function hash(text) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return h;
+}
+
+/** A made-up placement score of a type in a region at a time: a level by region and type that moves by one every six hours. */
+function madeUpScore(region, type, at) {
+  const base = 2 + (hash(`${region}|${type}`) % 8);
+  const drift = (hash(`${region}|${type}|${Math.floor(at / (6 * HOUR))}`) % 3) - 1;
+  return Math.min(10, Math.max(1, base + drift));
 }
 
 function awsError(name, message, status) {
@@ -154,6 +185,11 @@ function loadRegions(now) {
       for (const r of raw) prices.push({ type: r.type, az: r.az, ts: r.ts + shift - k * period, price: round6(r.price * level) });
     }
     prices.sort((a, b) => a.ts - b.ts || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || (a.az < b.az ? -1 : 1));
+    // one type has not changed its price for 100 days: each of its AZs keeps the oldest price it has here
+    const flat = new Map();
+    for (const r of prices) if (r.type === FLAT_TYPE && !flat.has(r.az)) flat.set(r.az, r.price);
+    const flatPrices = [...flat].sort(([a], [b]) => (a < b ? -1 : 1)).map(([az, price]) => ({ type: FLAT_TYPE, az, ts: now - FLAT_SEC, price }));
+    prices.splice(0, prices.length, ...flatPrices, ...prices.filter((r) => r.type !== FLAT_TYPE));
 
     const onDemand = {};
     for (const [type, usd] of Object.entries(ON_DEMAND_APPROX)) onDemand[type] = usd;
@@ -228,15 +264,12 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
       if (types.length > 1) {
         throw awsError('MaxConfigLimitExceeded', 'dev data: the limit of placement score configurations is reached', 400);
       }
-      const step = Math.floor(clock.now / (6 * HOUR));
+      // one type is new to the service: it has had an answer for three hours only
+      if (types[0] === SCORE_NEW_TYPE && clock.now < now - SCORE_NEW_SEC) return [];
       return names
         // the service can leave a region out of its answer: one type has no score in one region
         .filter((region) => !(region === pricesFailRegion && types[0] === 'p5.48xlarge'))
-        .map((region) => {
-          const base = 2 + (hash(`${region}|${types[0]}`) % 8);
-          const drift = (hash(`${region}|${types[0]}|${step}`) % 3) - 1;
-          return { region, score: Math.min(10, Math.max(1, base + drift)) };
-        });
+        .map((region) => ({ region, score: madeUpScore(region, types[0], clock.now) }));
     },
     async instanceTypes(region) {
       if (region === catalogErrRegion && clock.now < catalogErrUntil) throw awsError('TimeoutError', 'The operation was aborted due to timeout');
@@ -279,6 +312,20 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
   // The model catalog is there before the first score run: the scores read it to put the GPU types that can serve a model first.
   const runDevModels = () => runOnce(deps, 'models', () => runModels(deps, { config: DEV_MODELS, spacingMs: 0 }));
   await at(lastSlot - (SCORE_HOURS + 1) * HOUR, runDevModels);
+  // Two GPU types have a score history from before these runs, written as the scores job writes
+  // it: a point when the score changes and at the first run of a day.
+  const firstScoreRun = lastSlot - SCORE_HOURS * HOUR + 20;
+  for (const [type, back] of SCORE_HISTORY) {
+    for (const region of codes) {
+      let prev = null;
+      for (let at = lastSlot - back + 20; at < firstScoreRun; at += SCORE_SLOT_SEC) {
+        const score = madeUpScore(region, type, at);
+        if (prev && prev.score === score && dayKey(prev.at) === dayKey(at)) continue;
+        await table.appendPoints(scoreSeriesPk(region, `t:${type}`, REGION_SCORE_KEY), dayKey(at), [[at, score]]);
+        prev = { at, score };
+      }
+    }
+  }
   let scoreRuns = 0;
   for (let slot = lastSlot - SCORE_HOURS * HOUR; slot <= lastSlot; slot += SCORE_SLOT_SEC) {
     await at(slot + 20, () => runOnce(deps, 'scores', () => runScores(deps, scoreOpts)));
@@ -297,6 +344,11 @@ export async function makeDevData({ outDir = DEFAULT_OUT, now = Math.floor(Date.
   for (let minutes = 41; minutes >= 1; minutes -= 10) {
     await at(now - minutes * MINUTE, () => runPerRegion(deps, 'prices', (region) => runPrices(deps, region)));
   }
+
+  // The forecast of this hour, as the forecast job makes it: a model that repeats the last value
+  // and an explanation put together without a model, so nothing is called.
+  const { engine, explainer, explainPerDay } = localDeps(outDir);
+  await at(now, () => runOnce(deps, 'forecast', () => runForecast({ ...deps, engine, explainer, explainPerDay }, { config: DEV_FORECAST })));
 
   clock.now = now;
   table.save(join(outDir, 'table.json'));
