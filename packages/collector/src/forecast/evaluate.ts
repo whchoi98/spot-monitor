@@ -12,10 +12,7 @@ export const BACKTEST_CUT_SEC = 604_800;
 /** Days of evaluated forecasts the errors are read from. */
 const ACCURACY_DAYS = 90;
 
-/** The key of the price samples of a type in a region (all its AZs together). */
-export const pairKey = (region: string, type: string): string => `${region}|${type}`;
-/** The key of the score samples of a score configuration in a region. */
-export const configKey = (region: string, configId: string): string => `${region}|${configId}`;
+export { configKey, pairKey } from '@spot-monitor/shared';
 
 export type Sample = { actual: number; low: number; mid: number; high: number; last: number; avg7: number };
 

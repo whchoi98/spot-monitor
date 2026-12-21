@@ -9,8 +9,7 @@ const RETENTION_DAYS = 90;
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export const priceSeriesId = (region: string, type: string, az: string): string => `p|${region}|${type}|${az}`;
-export const scoreSeriesId = (region: string, configId: string): string => `s|${region}|${configId}`;
+export { priceSeriesId, scoreSeriesId } from '@spot-monitor/shared';
 
 /**
  * The stored points of a series from 90 days before `asOf`, ascending by time; a time stored twice

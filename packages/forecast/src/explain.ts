@@ -17,6 +17,15 @@ export const EXPLAIN_TIMEOUT_MS = 40_000;
 export const SUMMARY_MAX = 120;
 export const RATIONALE_MAX = 400;
 export type Effort = 'low' | 'medium' | 'high';
+/** What the measurement chose: the lowest level whose answers passed every check and agreed with the input. */
+export const DEFAULT_EFFORT: Effort = 'low';
+
+/** The effort FORECAST_EFFORT names, the default when it is not set. Throws on any other value. */
+export function effortOf(value: string | undefined): Effort {
+  if (value === undefined || value === '') return DEFAULT_EFFORT;
+  if (value === 'low' || value === 'medium' || value === 'high') return value;
+  throw new Error(`FORECAST_EFFORT must be low, medium or high, not ${JSON.stringify(value.slice(0, 20))}`);
+}
 
 const Text = z.object({ ko: z.string(), en: z.string() });
 export const ExplanationSchema = z.object({

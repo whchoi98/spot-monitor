@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { InstanceTypeInfo } from '@aws-sdk/client-ec2';
+import { fixedExplainer } from '@spot-monitor/forecast';
+import type { Explainer } from '@spot-monitor/forecast';
 import { PATH_STEPS } from '@spot-monitor/shared';
 import type { InstanceCatalog } from '@spot-monitor/shared';
 import { INSTANCE_CATALOG_KEY, MemoryObjectStore, MemoryTableStore, writeJsonGz } from '@spot-monitor/store';
@@ -80,7 +82,10 @@ const NO_HF: HfApi = {
 };
 
 export function fakeDeps(
-  o: { regions?: string[]; now?: number; ec2?: Partial<Ec2Api>; pricing?: PricingApi; hf?: HfApi; fetchJson?: Deps['fetchJson'] } = {},
+  o: {
+    regions?: string[]; now?: number; ec2?: Partial<Ec2Api>; pricing?: PricingApi; hf?: HfApi; fetchJson?: Deps['fetchJson'];
+    engine?: ForecastEngine; explainer?: Explainer; explainPerDay?: number;
+  } = {},
 ): FakeDeps {
   const clock = { now: o.now ?? 1_797_700_000 };
   const logs: object[] = [];
@@ -96,6 +101,9 @@ export function fakeDeps(
     regions: o.regions ?? FIXTURE_REGIONS,
     logs,
     clock,
+    engine: o.engine ?? fakeEngine(),
+    explainer: o.explainer ?? fixedExplainer(),
+    explainPerDay: o.explainPerDay ?? 300,
   };
 }
 

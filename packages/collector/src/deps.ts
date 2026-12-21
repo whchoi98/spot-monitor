@@ -1,12 +1,18 @@
 import { join } from 'node:path';
+import { effortOf, fixedExplainer, makeBedrockExplainer } from '@spot-monitor/forecast';
+import type { Explainer } from '@spot-monitor/forecast';
 import { HOME_REGION, REGIONS } from '@spot-monitor/shared';
 import type { InstanceSpec } from '@spot-monitor/shared';
 import { FileObjectStore, MemoryTableStore, awsStores } from '@spot-monitor/store';
 import type { ObjectStore, TableStore } from '@spot-monitor/store';
 import { makeEc2Api } from './aws/ec2.js';
 import { makePricingApi } from './aws/pricing.js';
+import { EngineError } from './forecast/engine.js';
+import type { ForecastEngine } from './forecast/engine.js';
+import { makeHttpEngine } from './forecast/http.js';
 import { makeHfApi } from './hf.js';
 import type { HfApi } from './hf.js';
+import { fakeEngine } from './testing/fakes.js';
 
 export interface SpotPriceRecord {
   type: string;
@@ -48,6 +54,44 @@ export interface Deps {
   now(): number;
   log(line: object): void;
   regions: string[];
+  /** the model the forecast job sends its series to */
+  engine: ForecastEngine;
+  /** writes the explanation of a forecast */
+  explainer: Explainer;
+  /** how many explanations may be made in a UTC day, by the job and the visitors together */
+  explainPerDay: number;
+}
+
+/** The daily limit of explanations when FORECAST_PER_DAY is not set. */
+export const DEFAULT_EXPLAIN_PER_DAY = 300;
+
+/**
+ * What only the forecast job uses, from the environment. Nothing is called or checked before the
+ * job uses it: without CHRONOS_URL the engine fails at its start, before any request; a wrong
+ * FORECAST_EFFORT fails the first explanation.
+ */
+export function forecastDeps(env: NodeJS.ProcessEnv): Pick<Deps, 'engine' | 'explainer' | 'explainPerDay'> {
+  const url = env['CHRONOS_URL'];
+  const noServer: ForecastEngine = {
+    start: async () => {
+      throw new EngineError('unavailable', 'CHRONOS_URL is not set');
+    },
+    predict: async () => {
+      throw new EngineError('unavailable', 'CHRONOS_URL is not set');
+    },
+  };
+  let explainer: Explainer | null = null;
+  const perDay = Number(env['FORECAST_PER_DAY']);
+  return {
+    engine: url ? makeHttpEngine({ url }) : noServer,
+    explainer: {
+      explain: async (input) => {
+        explainer ??= makeBedrockExplainer({ region: env['AWS_REGION'] ?? HOME_REGION, effort: effortOf(env['FORECAST_EFFORT']) });
+        return explainer.explain(input);
+      },
+    },
+    explainPerDay: Number.isInteger(perDay) && perDay >= 0 ? perDay : DEFAULT_EXPLAIN_PER_DAY,
+  };
 }
 
 async function fetchJson(url: string): Promise<unknown> {
@@ -73,12 +117,18 @@ export function liveDeps(env: NodeJS.ProcessEnv): Deps {
   const bucket = env['BUCKET_NAME'];
   const table = env['TABLE_NAME'];
   if (!bucket || !table) throw new Error('BUCKET_NAME and TABLE_NAME must be set (or pass --data-dir for a local run)');
-  return { ...common(), ...awsStores({ region: env['AWS_REGION'] ?? HOME_REGION, bucket, table }) };
+  return { ...common(), ...awsStores({ region: env['AWS_REGION'] ?? HOME_REGION, bucket, table }), ...forecastDeps(env) };
 }
 
-/** Dependencies of a local run: files under dataDir instead of S3 and DynamoDB, live EC2 reads. */
+/**
+ * Dependencies of a local run: files under dataDir instead of S3 and DynamoDB, live EC2 reads.
+ * The forecast job gets the engine and the explainer that call no model.
+ */
 export function localDeps(dataDir: string): Deps & { flush(): void } {
   const tablePath = join(dataDir, 'table.json');
   const table = MemoryTableStore.load(tablePath);
-  return { ...common(), objects: new FileObjectStore(dataDir), table, flush: () => table.save(tablePath) };
+  return {
+    ...common(), objects: new FileObjectStore(dataDir), table, flush: () => table.save(tablePath),
+    engine: fakeEngine(), explainer: fixedExplainer(), explainPerDay: DEFAULT_EXPLAIN_PER_DAY,
+  };
 }

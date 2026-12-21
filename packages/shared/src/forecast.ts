@@ -174,6 +174,15 @@ export interface AccuracyFile {
   advice: Partial<Record<Horizon, AdviceCell>>;
 }
 
+/** The id of a price series: what a request to the model names it and the key of `skipped`. */
+export const priceSeriesId = (region: string, type: string, az: string): string => `p|${region}|${type}|${az}`;
+/** The id of the score series of a score configuration in a region. */
+export const scoreSeriesId = (region: string, configId: string): string => `s|${region}|${configId}`;
+/** The key of the price samples of a type in a region (all its AZs together). */
+export const pairKey = (region: string, type: string): string => `${region}|${type}`;
+/** The key of the score samples of a score configuration in a region. */
+export const configKey = (region: string, configId: string): string => `${region}|${configId}`;
+
 const round6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 
 /** The last full hour at or before `now`: where a history ends and its forecast starts. */

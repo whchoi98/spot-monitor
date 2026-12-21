@@ -1,6 +1,6 @@
 import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import { describe, expect, it } from 'vitest';
-import { EXPLAIN_MODEL, ExplanationSchema, checkExplanation, fixedExplainer, makeBedrockExplainer, noteSent } from './explain.js';
+import { DEFAULT_EFFORT, EXPLAIN_MODEL, ExplanationSchema, checkExplanation, effortOf, fixedExplainer, makeBedrockExplainer, noteSent } from './explain.js';
 import type { ExplainResult } from './explain.js';
 import { buildExplainInput } from './input.js';
 import { SPEC, summaryOf } from './testing/fixtures.js';
@@ -183,5 +183,18 @@ describe('fixedExplainer', () => {
   });
   it('fails without an AZ to recommend', async () => {
     expect(await fixedExplainer().explain({ ...input, azs: [] })).toEqual({ ok: false, reason: 'az', billed: false });
+  });
+});
+
+describe('effortOf', () => {
+  it('reads the three levels and falls back to the measured choice when nothing is set', () => {
+    expect(DEFAULT_EFFORT).toBe('low');
+    expect(effortOf(undefined)).toBe('low');
+    expect(effortOf('')).toBe('low');
+    expect(['low', 'medium', 'high'].map((e) => effortOf(e))).toEqual(['low', 'medium', 'high']);
+  });
+  it('refuses any other value', () => {
+    expect(() => effortOf('max')).toThrow(/FORECAST_EFFORT/);
+    expect(() => effortOf('Low')).toThrow(/FORECAST_EFFORT/);
   });
 });

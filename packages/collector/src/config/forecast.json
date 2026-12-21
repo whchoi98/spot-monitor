@@ -1,0 +1,14 @@
+{
+  "chunk": 1024,
+  "generalGroups": 1,
+  "explain": [
+    { "type": "g6e.xlarge", "region": "us-east-1" },
+    { "type": "m7g.large", "region": "us-east-1" },
+    { "type": "g6.xlarge", "region": "us-west-2" },
+    { "type": "c7i.xlarge", "region": "us-west-2" },
+    { "type": "g5.xlarge", "region": "ap-northeast-1" },
+    { "type": "m7i.large", "region": "ap-northeast-1" },
+    { "type": "g6.xlarge", "region": "ap-northeast-2" },
+    { "type": "g6e.xlarge", "region": "ap-northeast-2" }
+  ]
+}

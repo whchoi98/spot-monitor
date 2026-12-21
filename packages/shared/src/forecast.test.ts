@@ -304,3 +304,13 @@ describe('adviceHit, isStale', () => {
     expect(isStale(G, G + 10_801)).toBe(true);
   });
 });
+
+describe('series ids and sample keys', () => {
+  it('names a series by region, type and AZ, or by region and score configuration', async () => {
+    const { configKey, pairKey, priceSeriesId, scoreSeriesId } = await import('./forecast.js');
+    expect(priceSeriesId('us-east-1', 'g6.xlarge', 'us-east-1a')).toBe('p|us-east-1|g6.xlarge|us-east-1a');
+    expect(scoreSeriesId('us-east-1', 't:g6.xlarge')).toBe('s|us-east-1|t:g6.xlarge');
+    expect(pairKey('us-east-1', 'g6.xlarge')).toBe('us-east-1|g6.xlarge');
+    expect(configKey('us-east-1', 't:g6.xlarge')).toBe('us-east-1|t:g6.xlarge');
+  });
+});
