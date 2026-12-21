@@ -489,6 +489,7 @@ export const ko = {
   'forecast.accuracy.backtest': '{horizon}: 백테스트 표본 {n}개 포함',
   'chat.ref.table': '표에서 보기',
   'chat.ref.type': '{type} 타입 화면',
+  'chat.ref.forecast': '{type} 예측 화면',
   'chat.open': '챗봇 열기',
   'chat.close': '챗봇 닫기',
   'chat.title': '챗봇',

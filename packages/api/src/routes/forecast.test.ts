@@ -8,6 +8,8 @@ import type { ExplainResponse, ForecastResponse, RegionForecast, RegionSnapshot,
 import { PK_COLLECT, PK_FORECAST_USE, SK_EXPLAIN, forecastDaySk, forecastPk, priceSeriesPk, scoreSeriesPk, snapshotKey, writeJsonGz } from '@spot-monitor/store';
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
+import { fakeModel } from '../chat/fakeModel.js';
+import type { FakeModel } from '../chat/fakeModel.js';
 import type { Config } from '../config.js';
 import { createVisitorPass } from '../data/visitorPass.js';
 import { G, GENERAL, GPU, NOTHING, NOW, NO_SCORE, R, TODAY, config, forecastStores, regionForecast } from '../testing/forecast.js';
@@ -24,13 +26,14 @@ const old = {
   summary: { ko: '이전 추정입니다.', en: 'An earlier estimate.' }, rationale: { ko: '이전 추정의 근거입니다.', en: 'The grounds of the earlier estimate.' },
 };
 
-async function setup(o: { limits?: Partial<Config['forecast']>; explain?: Explainer['explain']; forecast?: RegionForecast; dataDir?: string; noExplainer?: boolean } = {}) {
+async function setup(o: { limits?: Partial<Config['forecast']>; explain?: Explainer['explain']; forecast?: RegionForecast; dataDir?: string; noExplainer?: boolean; chatModel?: FakeModel } = {}) {
   const stores = await forecastStores(o.forecast ? { forecast: o.forecast } : {});
   const explain = vi.fn(o.explain ?? fixedExplainer().explain);
   const app = await buildApp({
     config: config({ forecast: { ...config().forecast, ...o.limits }, dataDir: o.dataDir ?? null }),
     objects: stores.objects, table: stores.table, cookieKey: KEY, now: () => stores.clock.now, cache: stores.cache,
     ...(o.noExplainer ? {} : { explainer: { explain } }),
+    ...(o.chatModel ? { chatModel: o.chatModel } : {}),
   });
   const passes = createVisitorPass({ key: KEY, now: () => stores.clock.now });
   const used = async (): Promise<number> => (await stores.table.getItem<{ n?: number }>(PK_FORECAST_USE, forecastDaySk(TODAY)))?.n ?? 0;
@@ -281,6 +284,26 @@ describe('the forecasts in /api/status', () => {
     expect(body.jobs.find((job) => job.job === 'forecast')).toMatchObject({ region: R, okAt: NOW - 60 });
     expect(body.chat).toMatchObject({ questions: 0, calls: 0 });
     expect(body.scores).toMatchObject({ total: 0 });
+  });
+});
+
+describe('the forecast in the chat', () => {
+  type Block = { type: string; content?: unknown };
+  it('answers get_forecast from the stored forecast, with a reference to the forecast screen, and asks for no explanation', async () => {
+    const model = fakeModel([{ tools: [{ name: 'get_forecast', input: { type: GPU, region: R } }] }, { text: ['An ', 'estimate.'] }]);
+    const { app, explain, passOf, used } = await setup({ chatModel: model });
+    const res = await app.inject({ method: 'POST', url: '/api/chat', headers: own(passOf(VISITOR)), payload: { lang: 'en', turns: [{ role: 'user', text: `the forecast of ${GPU} in Seoul` }] } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain(`event: ref\ndata: ${JSON.stringify({ ref: { kind: 'forecast', type: GPU, region: 'icn' } })}`);
+    // the second call of the model reads what the tool returned: the stored forecast of the API
+    const last = model.calls[1]?.params.messages.at(-1);
+    const result = (last?.content as Block[]).find((block) => block.type === 'tool_result');
+    const read = JSON.parse(String(result?.content)) as { available: boolean; estimate: boolean; madeAt: string; price: { lowestAz: string; azs: unknown[] } | null };
+    expect(read).toMatchObject({ available: true, estimate: true, madeAt: new Date(G * 1000).toISOString().replace('.000Z', 'Z') });
+    expect(read.price?.azs.length).toBeGreaterThan(0);
+    // reading a forecast is no explanation: Sonnet is not asked and the count of the day stays
+    expect(explain).not.toHaveBeenCalled();
+    expect(await used()).toBe(0);
   });
 });
 

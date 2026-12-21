@@ -1,6 +1,7 @@
-import { DEFAULT_FIND, type ChatRef, type FindFilters } from '@spot-monitor/shared';
+import { DEFAULT_FIND, translate, type ChatRef, type FindFilters } from '@spot-monitor/shared';
 import { describe, expect, it } from 'vitest';
 import { parseFind } from '../find/finder.js';
+import { forecastRegion } from '../forecast/cards.js';
 import { parseGpu } from '../gpu/gpuState.js';
 import { isChatRef, refHref, refLabel } from './chatRefs.js';
 
@@ -62,8 +63,27 @@ describe('refHref', () => {
       expect(refHref(ref as unknown as ChatRef), JSON.stringify(ref)).toBeNull();
     }
   });
-  it('is no link for a forecast yet', () => {
-    expect(refHref({ kind: 'forecast', type: 'g6.xlarge', region: 'icn' })).toBeNull();
+  it('opens the forecast screen with the type first, in the Region of the forecast', () => {
+    expect(refHref({ kind: 'forecast', type: 'g6.xlarge', region: 'icn' })).toBe('/forecast?type=g6.xlarge&region=ap-northeast-2');
+    const href = refHref({ kind: 'forecast', type: 'p5.48xlarge', region: 'iad' });
+    expect(href).toBe('/forecast?type=p5.48xlarge&region=us-east-1');
+    // as the forecast screen reads an address
+    const query = new URLSearchParams(href!.split('?')[1]);
+    expect(forecastRegion(query)).toBe('us-east-1');
+    expect(query.get('type')).toBe('p5.48xlarge');
+  });
+  it('is no link for a forecast of a type or a Region that is not one', () => {
+    for (const ref of [
+      { kind: 'forecast', type: 'g6.xlarge', region: 'zz' },
+      { kind: 'forecast', type: 'g6.xlarge', region: 'all' },
+      { kind: 'forecast', type: 'g6.xlarge', region: 'ap-northeast-2' },
+      { kind: 'forecast', type: 'G6.XLARGE', region: 'icn' },
+      { kind: 'forecast', type: 'g6.xlarge&region=us-east-1', region: 'icn' },
+      { kind: 'forecast', type: '../x', region: 'icn' },
+      { kind: 'forecast', type: 'g6.xlarge', region: null },
+    ]) {
+      expect(refHref(ref as unknown as ChatRef), JSON.stringify(ref)).toBeNull();
+    }
   });
   it('never throws, whatever it is given', () => {
     for (const ref of [null, undefined, 7, 'find', {}, { kind: 'find' }, { kind: 'gpu' }, { kind: 'type' }, { kind: 'page', url: 'javascript:alert(1)' }]) {
@@ -77,7 +97,12 @@ describe('refLabel', () => {
     expect(refLabel(find({}))).toEqual({ key: 'chat.ref.table' });
     expect(refLabel(gpu())).toEqual({ key: 'chat.ref.table' });
     expect(refLabel({ kind: 'type', type: 'g6.xlarge', region: 'icn' })).toEqual({ key: 'chat.ref.type', vars: { type: 'g6.xlarge' } });
-    expect(refLabel({ kind: 'forecast', type: 'g6.xlarge', region: 'icn' })).toEqual({ key: 'chat.ref.type', vars: { type: 'g6.xlarge' } });
+  });
+  it('names the forecast screen of the type for a forecast', () => {
+    const label = refLabel({ kind: 'forecast', type: 'g6.xlarge', region: 'icn' });
+    expect(label).toEqual({ key: 'chat.ref.forecast', vars: { type: 'g6.xlarge' } });
+    expect(translate('ko', label.key, label.vars)).toBe('g6.xlarge 예측 화면');
+    expect(translate('en', label.key, label.vars)).toBe('Forecast of g6.xlarge');
   });
 });
 

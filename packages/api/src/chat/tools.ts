@@ -1,8 +1,8 @@
 import {
-  BAND_LIMITS, CHAT, DEFAULT_FIND, FIT, INTERRUPTION_LABELS, REGIONS, TOOL_NAMES,
+  BAND_LIMITS, CHAT, DEFAULT_FIND, FIT, FORECAST_HORIZONS, INTERRUPTION_LABELS, REGIONS, TOOL_NAMES,
   applyScore, buildCandidates, buildFitRows, hasScores, memoryNeed, reduceSeries, sortCandidates, sortFitRows, summariesOf, survivalText,
-  type ChatRef, type FindFilters, type InstanceCatalog, type InstanceSpec, type ModelEntry, type ModelVariant, type RegionSnapshot, type RegionSummary,
-  type SeriesEntry, type SeriesPoint, type ToolName, type TypeStatus,
+  type ChatRef, type FindFilters, type ForecastAccuracy, type ForecastSummary, type InstanceCatalog, type InstanceSpec, type ModelEntry, type ModelVariant, type RegionSnapshot, type RegionSummary,
+  type SeriesEntry, type SeriesForecast, type SeriesPoint, type ToolName, type TypeStatus,
 } from '@spot-monitor/shared';
 import type { ToolData } from './toolData.js';
 import { TOOL_INPUT, type ToolInput } from './toolDefs.js';
@@ -493,21 +493,94 @@ function listModels(input: ToolInput<'list_models'>, data: ToolData): ToolOutcom
   return answer(result, 'models', () => [], models.builtAt);
 }
 
+const FORECAST_UNITS =
+  'Every value is an estimate. price is the Spot price in USD per hour by Availability Zone (az), the AZ with the lowest p50 in 24 hours first; lowestAz names it. ' +
+  'atForecastTime is the value when the forecast was made (madeAt) and avg7d the average of the 7 days before it. ' +
+  'p10, p50 and p90 are the estimated range and its middle at the time at; direction compares p50 with atForecastTime. ' +
+  'score is the placement score of the whole region, 1 to 10, in the same form. historyDays is how many days of history the forecast read: under 14 it is for reference only. ' +
+  'accuracy is how earlier forecasts did: errorPct is the mean error of p50 in percent of the actual value, rangeHitPct the share of actual values inside p10 to p90 (80 is expected); ' +
+  'scope own means the samples are of this series, group of all series of its kind. ' +
+  'explanation is the stored reading of the price forecast: the AZ it recommends by price and its confidence. A part that is null has no forecast: scoreMissing and noForecast say why.';
+// A stored name or reason goes to the model only when it is one this app writes: an AZ name, the name the serving server gives its model, a word of a fixed list.
+const AZ_NAME = /^[a-z0-9-]{4,32}$/;
+const FORECAST_MODEL = /^[\w.@-]{1,64}$/;
+const SKIP_REASONS: readonly string[] = ['short', 'value', 'engine'];
+const SCORE_MISSING: readonly string[] = ['no-config', ...SKIP_REASONS];
+const CONFIDENCES: readonly string[] = ['high', 'medium', 'low'];
+const DIRECTIONS: readonly string[] = ['up', 'flat', 'down'];
+const HORIZON_NAMES: readonly string[] = FORECAST_HORIZONS;
+const PRICE_DIGITS = 4;
+const SCORE_DIGITS = 1;
+
+/** One series of a forecast: the value at the forecast time and the range at each horizon. The path of the chart is left out. Throws for a series that is not one. */
+function seriesJson(series: SeriesForecast, digits: number): Json {
+  if (!finite(series.last)) throw new Error('the series has no value at the forecast time');
+  const horizons = series.horizons.map((h): Json => {
+    if (!HORIZON_NAMES.includes(h.horizon) || !finite(h.low) || !finite(h.mid) || !finite(h.high)) throw new Error('a horizon of the series cannot be read');
+    return { horizon: h.horizon, at: iso(h.targetAt), p10: rounded(h.low, digits), p50: rounded(h.mid, digits), p90: rounded(h.high, digits), direction: DIRECTIONS.includes(h.direction) ? h.direction : null };
+  });
+  return { atForecastTime: rounded(series.last, digits), avg7d: finite(series.avg7) ? rounded(series.avg7, digits) : null, historyDays: finite(series.historyDays) ? series.historyDays : null, horizons };
+}
+
+const accuracyJson = (rows: readonly ForecastAccuracy[]): Json[] =>
+  rows
+    .filter((row) => HORIZON_NAMES.includes(row.horizon) && finite(row.n) && finite(row.mape) && finite(row.hitRate))
+    .slice(0, HORIZON_NAMES.length)
+    .map((row): Json => ({ horizon: row.horizon, scope: row.scope === 'own' ? 'own' : 'group', samples: row.n, errorPct: rounded(row.mape, 1), rangeHitPct: rounded(row.hitRate * 100, 0) }));
+
+/**
+ * A stored forecast as the model reads it: the numbers of the summary, when it was made and that
+ * every value is an estimate. Of the explanation only the AZ and the confidence: its sentences
+ * were written by another model. Throws for a value that is not a forecast.
+ */
+function forecastJson(forecast: ForecastSummary): Json {
+  const madeAt = iso(forecast.generatedAt);
+  if (madeAt === null) throw new Error('the forecast has no time');
+  let price: Json | null = null;
+  if (forecast.price) {
+    const mid24 = (az: SeriesForecast): number => az.horizons.find((h) => h.horizon === '24h')?.mid ?? az.last;
+    const azs = forecast.price.azs.filter((az) => AZ_NAME.test(az.az)).sort((a, b) => mid24(a) - mid24(b));
+    const shown = azs.slice(0, MAX_AZS).map((az): Json => ({ az: az.az, ...seriesJson(az, PRICE_DIGITS) }));
+    price = {
+      lowestAz: AZ_NAME.test(forecast.price.lowestAz) ? forecast.price.lowestAz : null,
+      azs: shown,
+      ...(azs.length > shown.length ? { azsLeftOut: azs.length - shown.length } : {}),
+      noForecast: forecast.price.skipped.filter((s) => AZ_NAME.test(s.az) && SKIP_REASONS.includes(s.reason)).slice(0, MAX_AZS).map((s): Json => ({ az: s.az, reason: s.reason })),
+    };
+  }
+  const score: Json | null = forecast.score ? { scope: 'region', config: forecast.score.kind === 'family' ? 'family' : 'type', ...seriesJson(forecast.score, SCORE_DIGITS) } : null;
+  const told = forecast.explanation;
+  return {
+    available: true,
+    estimate: true,
+    madeAt,
+    model: FORECAST_MODEL.test(forecast.model) ? forecast.model : null,
+    price,
+    score,
+    scoreMissing: forecast.scoreMissing != null && SCORE_MISSING.includes(forecast.scoreMissing) ? forecast.scoreMissing : null,
+    explanation: told ? { madeAt: iso(told.madeAt), recommendedAz: AZ_NAME.test(told.recommendedAz) ? told.recommendedAz : null, confidence: CONFIDENCES.includes(told.confidence) ? told.confidence : null } : null,
+    accuracy: { price: accuracyJson(forecast.accuracy.price), score: accuracyJson(forecast.accuracy.score) },
+    units: FORECAST_UNITS,
+  };
+}
+
+/** Reads the stored forecast. It runs no forecast and asks for no explanation: the lookup is the only thing it calls. */
 async function getForecast(input: ToolInput<'get_forecast'>, data: ToolData): Promise<ToolOutcome> {
   const lookup = data.forecast;
   if (!lookup) return answer({ available: false, reason: 'not-connected' }, null, () => [], null);
   const catalog = data.catalog();
   if (!catalog) return failed('catalog-not-ready');
   if (!specOf(catalog, input.type)) return noType(input.type);
-  let forecast: unknown;
+  let result: Json;
   try {
-    forecast = await lookup(input.type, input.region);
+    const forecast = await lookup(input.type, input.region);
+    result = forecast == null ? { available: false, reason: 'not-run' } : forecastJson(forecast);
   } catch {
     return failed('forecast-unavailable');
   }
   const region = shortOf(input.region);
   const refs: ChatRef[] = region === null ? [] : [{ kind: 'forecast', type: input.type, region }];
-  return answer(forecast == null ? { available: false, reason: 'not-run' } : { available: true, forecast }, null, () => refs, null);
+  return answer(result, null, () => refs, null);
 }
 
 const isToolName = (name: string): name is ToolName => (TOOL_NAMES as readonly string[]).includes(name);

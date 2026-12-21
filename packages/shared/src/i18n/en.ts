@@ -491,6 +491,7 @@ export const en: Record<keyof typeof ko, string> = {
   'forecast.accuracy.backtest': '{horizon}: includes {n} backtest samples',
   'chat.ref.table': 'Show in the table',
   'chat.ref.type': 'Screen of {type}',
+  'chat.ref.forecast': 'Forecast of {type}',
   'chat.open': 'Open chatbot',
   'chat.close': 'Close chatbot',
   'chat.title': 'Chatbot',

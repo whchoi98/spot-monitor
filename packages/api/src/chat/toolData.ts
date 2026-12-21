@@ -1,12 +1,15 @@
 import { scoreConfigIdFor } from '@spot-monitor/shared';
-import type { InstanceCatalog, ModelCatalog, RegionSnapshot, SeriesResponse } from '@spot-monitor/shared';
+import type { ForecastSummary, InstanceCatalog, ModelCatalog, RegionSnapshot, SeriesResponse } from '@spot-monitor/shared';
 import type { ObjectCache } from '../data/objectCache.js';
 
 // What the tools of the chat read. The tools get this interface and nothing else: no table, no
 // object store and no request, so a tool cannot read more than a screen of the app can.
 
-/** The stored forecast of one type in one region, or null when none was run. Plan 3 supplies it. */
-export type ForecastLookup = (type: string, region: string) => Promise<unknown | null>;
+/**
+ * The stored forecast of one type in one region as the forecast screen reads it, or null when the
+ * forecast job has made none. A lookup only reads: it runs no forecast and asks for no explanation.
+ */
+export type ForecastLookup = (type: string, region: string) => Promise<ForecastSummary | null>;
 
 export interface HistoryQuery {
   type: string;

@@ -143,12 +143,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }), pass });
       registerForecast(api, { ...data, forecast, limits: forecastLimits, explainer, pass, cacheSec: config.forecast.cacheSec });
       const chatModel = deps.chatModel ?? (config.chat.fakeModel ? fakeModel() : bedrockModel({ region: config.region, chat: config.chat }));
-      // the history tool asks this app's own series route, so that route's read limits hold for the chat
+      // the history tool asks this app's own series route, so that route's read limits hold for the chat;
+      // the forecast tool reads the stored forecast as the forecast screen does, and never the explainer
       const inject = async (url: string, headers: Record<string, string>): Promise<{ statusCode: number; body: string }> => {
         const res = await app.inject({ method: 'GET', url, headers });
         return { statusCode: res.statusCode, body: res.body };
       };
-      registerChat(api, { limits, pass, model: chatModel, data: toolData({ cache, inject, now: deps.now }), chat: config.chat, now: deps.now });
+      registerChat(api, { limits, pass, model: chatModel, data: toolData({ cache, inject, forecast: (type, region) => forecast.readForecast(type, region), now: deps.now }), chat: config.chat, now: deps.now });
     },
     { prefix: '/api' },
   );
