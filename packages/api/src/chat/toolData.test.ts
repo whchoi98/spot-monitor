@@ -27,7 +27,7 @@ const snapshot: RegionSnapshot = { region: R, builtAt: NOW - 120, pricesAt: NOW 
 const models: ModelCatalog = { builtAt: NOW - 900, models: [], skipped: [] };
 const config: Config = {
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
-  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS,
+  publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS,
 };
 
 async function cacheWith(catalog: InstanceCatalog | null = catalogOf(2)) {

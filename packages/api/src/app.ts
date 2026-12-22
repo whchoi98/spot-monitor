@@ -141,7 +141,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerStatus(api, { ...data, open, forecastUsage: () => forecastLimits.usage(), chatUsage: () => limits.usage() });
       const pass = createVisitorPass({ key: deps.cookieKey, now: deps.now });
       registerPresence(api, { presence: createPresence({ table: deps.table, key: deps.cookieKey, now: deps.now }), pass });
-      registerForecast(api, { ...data, forecast, limits: forecastLimits, explainer, pass, cacheSec: config.forecast.cacheSec });
+      registerForecast(api, { ...data, forecast, limits: forecastLimits, explainer, pass, cacheSec: config.forecast.cacheSec, perAddressDay: config.forecast.perAddressDay });
       const chatModel = deps.chatModel ?? (config.chat.fakeModel ? fakeModel() : bedrockModel({ region: config.region, chat: config.chat }));
       // the history tool asks this app's own series route, so that route's read limits hold for the chat;
       // the forecast tool reads the stored forecast as the forecast screen does, and never the explainer

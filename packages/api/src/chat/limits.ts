@@ -10,13 +10,15 @@ import { RateWindow } from '../plugins/rateLimit.js';
 const BUSY_RETRY_SEC = 5;
 const UNAVAILABLE_RETRY_SEC = 30;
 const DAY_SEC = 86_400;
+/** The item of a day is kept this long and then dropped by the table: nothing reads a day that old. */
+const USAGE_TTL_SEC = 90 * DAY_SEC;
 
 export interface Refusal {
   ok: false;
   /**
    * busy: this visitor has a question open, or the Pod streams as many answers as it may;
-   * rate-limited: the visitor or the address used up its window; daily-limit: the day's questions
-   * are used up; unavailable: the count of the day could not be written.
+   * rate-limited: the visitor or the address used up its window; daily-limit: the questions of the
+   * day are used up, the site's or this address's; unavailable: the count of the day could not be written.
    */
   reason: 'busy' | 'rate-limited' | 'daily-limit' | 'unavailable';
   retryAfterSec: number;
@@ -38,14 +40,19 @@ export interface ChatLimits {
 /**
  * The limits of the chat, in the order they are checked: one open question per visitor and
  * `maxConcurrent` open streams in this Pod, the window of the visitor, the window of the address,
- * and the questions of the UTC day. The day is counted in the table with an atomic add, so
- * several Pods share one count and no more than the limit pass; the windows and the open streams
- * are this Pod's own. A question refused by an earlier check is not counted by a later one.
+ * the questions of the address in the UTC day, and the questions of the site in the UTC day. The
+ * site's day is counted in the table with an atomic add, so several Pods share one count and no
+ * more than the limit pass; the windows, the day of an address and the open streams are this
+ * Pod's own, so an address reaches `perAddressDay` once in every Pod and starts again when a Pod
+ * restarts. The address is kept in memory only. A question refused by an earlier check is not
+ * counted by a later one.
  */
 export function createChatLimits(o: { table: TableStore; chat: Config['chat']; now(): number }): ChatLimits {
   const { chat } = o;
   const visitors = new RateWindow({ limit: chat.perVisitor, windowSec: chat.windowSec, now: o.now });
   const addresses = new RateWindow({ limit: chat.perAddress, windowSec: chat.windowSec, now: o.now });
+  /** the questions an address was admitted with in the UTC day: without it one address could use up the site's day in two hours */
+  const addressDays = new RateWindow({ limit: chat.perAddressDay, windowSec: DAY_SEC, now: o.now });
   /** visitors with an open question: one stream each, so its size is the number of open streams */
   const open = new Set<string>();
   /** the day whose limit this Pod has seen reached: until it ends, a question is refused without a write */
@@ -58,19 +65,24 @@ export function createChatLimits(o: { table: TableStore; chat: Config['chat']; n
     const now = o.now();
     if (open.has(visitor) || open.size >= chat.maxConcurrent) return { ok: false, reason: 'busy', retryAfterSec: BUSY_RETRY_SEC };
     if (visitors.full(visitor) || addresses.full(address)) return { ok: false, reason: 'rate-limited', retryAfterSec: windowEnd(now) };
+    // the same answer as the site's day: the visitor waits until midnight UTC in both cases
+    if (addressDays.full(address)) return { ok: false, reason: 'daily-limit', retryAfterSec: dayEnd(now) };
     const day = dayKey(now);
     if (fullDay === day) return { ok: false, reason: 'daily-limit', retryAfterSec: dayEnd(now) };
 
     // from here on the question is counted: a visitor who keeps asking while the table fails uses up the window
     visitors.hit(visitor);
     addresses.hit(address);
+    addressDays.hit(address);
     // taken before the table is asked, so a second request of the visitor that arrives meanwhile is busy
     open.add(visitor);
     let count: number;
     try {
-      count = await o.table.addToItem(PK_CHAT_USAGE, chatUsageSk(day), 'questions', 1);
+      count = await o.table.addToItem(PK_CHAT_USAGE, chatUsageSk(day), 'questions', 1, { ttl: now + USAGE_TTL_SEC });
     } catch {
       open.delete(visitor);
+      // the short windows keep the hit; the day of the address does not, or an outage would lock the address out until midnight
+      addressDays.release(address, now);
       return { ok: false, reason: 'unavailable', retryAfterSec: UNAVAILABLE_RETRY_SEC };
     }
     if (count >= chat.perDay) fullDay = day;
@@ -89,7 +101,7 @@ export function createChatLimits(o: { table: TableStore; chat: Config['chat']; n
         if (!(calls > 0)) return;
         try {
           // on the day the question was admitted, so questions and calls of a day belong together
-          await o.table.addToItem(PK_CHAT_USAGE, chatUsageSk(day), 'calls', calls);
+          await o.table.addToItem(PK_CHAT_USAGE, chatUsageSk(day), 'calls', calls, { ttl: now + USAGE_TTL_SEC });
         } catch {
           // a count that is lost changes no limit: the questions are what is limited
         }

@@ -114,6 +114,17 @@ describe('turnsFor', () => {
     const turns = turnsFor(pair('q', 'x'.repeat(4000)), 'new');
     expect(turns[1]?.text).toHaveLength(1500);
   });
+  it('never ends a cut answer or question in half a character', () => {
+    // the emoji is two UTF-16 units: unit 1,500 of the answer is its first half
+    const answer = `${'x'.repeat(1499)}😀${'y'.repeat(100)}`;
+    const turns = turnsFor(pair('q', answer), 'new');
+    expect(turns[1]?.text).toBe('x'.repeat(1499));
+    expect(JSON.parse(JSON.stringify(turns[1]?.text))).toBe(turns[1]?.text);
+    const question = `${'q'.repeat(CHAT.maxQuestionChars - 1)}😀 more`;
+    expect(turnsFor(pair(question, 'a'), 'new')[0]?.text).toBe('q'.repeat(CHAT.maxQuestionChars - 1));
+    // a pair that fits is kept whole
+    expect(turnsFor(pair('q', `${'x'.repeat(1498)}😀`), 'new')[1]?.text).toBe(`${'x'.repeat(1498)}😀`);
+  });
   it('drops the oldest turns until the earlier ones have 4,000 characters at most', () => {
     const list = [...pair('a'.repeat(500), 'b'.repeat(1500)), ...pair('c'.repeat(500), 'd'.repeat(1500)), ...pair('e'.repeat(400), 'f'.repeat(1500))];
     const turns = turnsFor(list, 'new');

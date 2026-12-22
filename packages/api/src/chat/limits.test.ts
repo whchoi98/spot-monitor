@@ -42,6 +42,47 @@ describe('createChatLimits', () => {
     if (!refused.ok) expect(refused.retryAfterSec).toBeGreaterThanOrEqual(1);
     expect(await ask(limits, 'v91', '203.0.113.9')).toBe('ok');
   });
+  it('refuses a question of an address that asked its questions of the UTC day, whoever asks it, without a write', async () => {
+    const { limits, table, clock } = setup({ perAddressDay: 3 });
+    const add = vi.spyOn(table, 'addToItem');
+    for (let i = 1; i <= 3; i++) expect(await ask(limits, `v${i}`), `question ${i}`).toBe('ok');
+    const writes = add.mock.calls.length;
+    const refused = await limits.admit('v4', ADDRESS);
+    // the words of the day limit and the time until midnight UTC: 12 hours from noon
+    expect(refused).toEqual({ ok: false, reason: 'daily-limit', retryAfterSec: 12 * 3600 });
+    expect(add.mock.calls.length).toBe(writes);
+    expect((await limits.usage()).questions).toBe(3);
+    // another address is not refused for it, and the site's day is not marked as full
+    expect(await ask(limits, 'v4', '203.0.113.9')).toBe('ok');
+    // ten minutes later the short window is new and the day is not
+    clock.now += 600;
+    expect(await ask(limits, 'v5')).toBe('daily-limit');
+    clock.now = DAY19 + 86_400;
+    expect(await ask(limits, 'v5')).toBe('ok');
+  });
+  it('says rate-limited while the short window of the address is full, and daily-limit after it', async () => {
+    const { limits, clock } = setup({ perAddress: 2, perAddressDay: 2 });
+    expect(await ask(limits, 'v1')).toBe('ok');
+    expect(await ask(limits, 'v2')).toBe('ok');
+    expect(await ask(limits, 'v3')).toBe('rate-limited');
+    clock.now += 600;
+    expect(await ask(limits, 'v3')).toBe('daily-limit');
+  });
+  it('tells an address refused one second before midnight UTC to wait one second', async () => {
+    const { limits, clock } = setup({ perAddressDay: 1 });
+    clock.now = DAY19 + 86_399;
+    expect(await ask(limits, 'v1')).toBe('ok');
+    expect(await limits.admit('v2', ADDRESS)).toEqual({ ok: false, reason: 'daily-limit', retryAfterSec: 1 });
+    clock.now = DAY19 + 86_400;
+    expect(await ask(limits, 'v2')).toBe('ok');
+  });
+  it('does not count on the day of an address a question the failing table refused', async () => {
+    const { limits, table } = setup({ perAddressDay: 1 });
+    vi.spyOn(table, 'addToItem').mockRejectedValueOnce(new Error('table down'));
+    expect(await ask(limits, 'v1')).toBe('unavailable');
+    expect(await ask(limits, 'v1')).toBe('ok');
+    expect(await ask(limits, 'v2')).toBe('daily-limit');
+  });
   it('answers one question of a visitor at a time', async () => {
     const { limits } = setup();
     const first = await limits.admit('v1', ADDRESS);
@@ -103,6 +144,14 @@ describe('createChatLimits', () => {
     expect(await ask(limits, 'v3')).toBe('ok');
     expect(questions()).toBe(3);
     expect(add.mock.calls.at(-2)?.slice(0, 4)).toEqual([PK_CHAT_USAGE, chatUsageSk('2026-12-20'), 'questions', 1]);
+  });
+  it('gives the item of a day an end 90 days later, so the table drops it by itself', async () => {
+    const { limits, table } = setup();
+    const add = vi.spyOn(table, 'addToItem');
+    expect(await ask(limits, 'v1', ADDRESS, 2)).toBe('ok');
+    expect(add.mock.calls[0]).toEqual([PK_CHAT_USAGE, chatUsageSk('2026-12-19'), 'questions', 1, { ttl: NOON + 90 * 86_400 }]);
+    expect(add.mock.calls[1]).toEqual([PK_CHAT_USAGE, chatUsageSk('2026-12-19'), 'calls', 2, { ttl: NOON + 90 * 86_400 }]);
+    expect(await table.getItem<{ ttl?: number }>(PK_CHAT_USAGE, chatUsageSk('2026-12-19'))).toMatchObject({ questions: 1, calls: 2, ttl: NOON + 90 * 86_400 });
   });
   it('refuses when the counter cannot be written, and holds no stream for it', async () => {
     const { limits, table } = setup();

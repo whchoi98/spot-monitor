@@ -31,15 +31,15 @@ describe('loadConfig', () => {
   it('accepts only 1 as a DEV_AUTH value', () => {
     expect(() => loadConfig({ DEV_AUTH: 'true', DATA_DIR: 'd' })).toThrow(ConfigError);
   });
-  it('lets 300 explanations be made a day and 10 by one visitor an hour, keeps one for 12 hours and asks with low effort, unless the environment says otherwise', () => {
-    expect(loadConfig(live).forecast).toEqual({ perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' });
-    expect(loadConfig({ ...live, FORECAST_PER_DAY: '50', FORECAST_PER_VISITOR_HOUR: '3', FORECAST_CACHE_HOURS: '6', FORECAST_EFFORT: 'medium' }).forecast).toEqual({
-      perDay: 50, perVisitorHour: 3, cacheSec: 21_600, effort: 'medium',
+  it('lets 300 explanations be made a day, 10 by one visitor an hour and 20 by one address a day, keeps one for 12 hours and asks with low effort, unless the environment says otherwise', () => {
+    expect(loadConfig(live).forecast).toEqual({ perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'low' });
+    expect(loadConfig({ ...live, FORECAST_PER_DAY: '50', FORECAST_PER_VISITOR_HOUR: '3', FORECAST_PER_ADDRESS_DAY: '5', FORECAST_CACHE_HOURS: '6', FORECAST_EFFORT: 'medium' }).forecast).toEqual({
+      perDay: 50, perVisitorHour: 3, perAddressDay: 5, cacheSec: 21_600, effort: 'medium',
     });
     expect(loadConfig({ ...live, FORECAST_PER_DAY: '0', FORECAST_PER_VISITOR_HOUR: '0' }).forecast).toMatchObject({ perDay: 0, perVisitorHour: 0 });
   });
   it('refuses a forecast limit that is not a whole number in its range and an effort it does not know, by name', () => {
-    const wrong = [['FORECAST_PER_DAY', '-1'], ['FORECAST_PER_DAY', '1.5'], ['FORECAST_PER_DAY', '100001'], ['FORECAST_PER_VISITOR_HOUR', 'x'], ['FORECAST_CACHE_HOURS', '0'], ['FORECAST_CACHE_HOURS', '721'], ['FORECAST_EFFORT', 'max']] as const;
+    const wrong = [['FORECAST_PER_DAY', '-1'], ['FORECAST_PER_DAY', '1.5'], ['FORECAST_PER_DAY', '100001'], ['FORECAST_PER_VISITOR_HOUR', 'x'], ['FORECAST_PER_ADDRESS_DAY', '0'], ['FORECAST_PER_ADDRESS_DAY', '100001'], ['FORECAST_PER_ADDRESS_DAY', '2.5'], ['FORECAST_CACHE_HOURS', '0'], ['FORECAST_CACHE_HOURS', '721'], ['FORECAST_EFFORT', 'max']] as const;
     for (const [name, value] of wrong) {
       expect(() => loadConfig({ ...live, [name]: value }), `${name}=${value}`).toThrow(ConfigError);
       expect(() => loadConfig({ ...live, [name]: value }), `${name}=${value}`).toThrow(name);
@@ -99,24 +99,24 @@ describe('loadConfig: the chat', () => {
 
   it('is on with the limits of the plan and the model settings the measurement chose', () => {
     expect(loadConfig(live).chat).toEqual({
-      enabled: true, perVisitor: 30, perAddress: 90, windowSec: 600, perDay: 2000, maxConcurrent: 8,
+      enabled: true, perVisitor: 30, perAddress: 90, windowSec: 600, perAddressDay: 200, perDay: 2000, maxConcurrent: 8,
       model: 'global.anthropic.claude-haiku-5-5', effort: 'medium', thinking: 'disabled', fakeModel: false,
     });
     expect(loadConfig(live).chat).toEqual(CHAT_DEFAULTS);
   });
   it('reads every value from the environment', () => {
     const chat = loadConfig({
-      ...live, CHAT_ENABLED: '0', CHAT_PER_VISITOR: '5', CHAT_PER_ADDRESS: '9', CHAT_WINDOW_SEC: '60', CHAT_PER_DAY: '100', CHAT_MAX_CONCURRENT: '2',
+      ...live, CHAT_ENABLED: '0', CHAT_PER_VISITOR: '5', CHAT_PER_ADDRESS: '9', CHAT_WINDOW_SEC: '60', CHAT_PER_ADDRESS_DAY: '50', CHAT_PER_DAY: '100', CHAT_MAX_CONCURRENT: '2',
       CHAT_MODEL: 'global.anthropic.claude-haiku-5-5-v2', CHAT_EFFORT: 'low', CHAT_THINKING: 'adaptive',
     }).chat;
     expect(chat).toEqual({
-      enabled: false, perVisitor: 5, perAddress: 9, windowSec: 60, perDay: 100, maxConcurrent: 2,
+      enabled: false, perVisitor: 5, perAddress: 9, windowSec: 60, perAddressDay: 50, perDay: 100, maxConcurrent: 2,
       model: 'global.anthropic.claude-haiku-5-5-v2', effort: 'low', thinking: 'adaptive', fakeModel: false,
     });
     expect(loadConfig({ ...live, CHAT_ENABLED: '1' }).chat.enabled).toBe(true);
   });
   it('refuses a limit that is not a whole number above zero', () => {
-    for (const name of ['CHAT_PER_VISITOR', 'CHAT_PER_ADDRESS', 'CHAT_WINDOW_SEC', 'CHAT_PER_DAY', 'CHAT_MAX_CONCURRENT']) {
+    for (const name of ['CHAT_PER_VISITOR', 'CHAT_PER_ADDRESS', 'CHAT_WINDOW_SEC', 'CHAT_PER_ADDRESS_DAY', 'CHAT_PER_DAY', 'CHAT_MAX_CONCURRENT']) {
       for (const bad of ['0', '-1', '1.5', 'many', '1e3', '1000001']) {
         expect(() => loadConfig({ ...live, [name]: bad }), `${name}=${bad}`).toThrow(new ConfigError(`${name} must be a whole number between 1 and 1000000`));
       }

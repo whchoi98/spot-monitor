@@ -79,9 +79,50 @@ describe('systemBlocks', () => {
   });
   it('gives the words of the Korean screen, so that an answer does not coin its own', () => {
     const text = systemBlocks('ko', NOW)[1]?.text ?? '';
-    for (const word of ['중단 빈도', '유지 추정', '할인율', '확보 점수', '타입', '양자화', '오픈웨이트', '계열']) expect(text, word).toContain(word);
+    for (const word of ['중단 빈도', '유지 추정', '할인율', '타입', '양자화', '오픈웨이트', '계열']) expect(text, word).toContain(word);
     expect(text).toContain('Do not coin another translation');
   });
+  it('keeps the name placement score as the Korean screen writes it, and On-Demand in Latin letters', () => {
+    const text = systemBlocks('ko', NOW)[1]?.text ?? '';
+    expect(text).not.toContain('placement score is 확보 점수');
+    expect(text).toContain('Keep placement score, Spot, On-Demand');
+    expect(text).toContain('never 확보 점수 or 배치 점수');
+    expect(text).toContain('never 온디맨드');
+  });
+  it('gives the Korean words of a forecast, so that an answer does not repeat the English of a tool result in brackets', () => {
+    const text = systemBlocks('ko', NOW)[1]?.text ?? '';
+    for (const rule of ['up is 상승', 'flat is 보합', 'down is 하락', 'high is 높음', 'medium is 보통', 'low is 낮음', 'p50 is 중앙값', '범위']) expect(text, rule).toContain(rule);
+    // measured on 2026-12-21: 1 of 3 forecast answers still wrote 보통(medium), so the rule names the form it forbids
+    expect(text).toContain('never 보통(medium)');
+    expect(text).not.toContain('without the English word in brackets');
+    // the English screen needs none of it, and the cached rules are not touched by the language
+    expect(systemBlocks('en', NOW)[1]?.text).not.toContain('상승');
+    expect(RULES).not.toMatch(/[가-힣]/);
+  });
+  it('asks for Korean from the first sentence on, and for a range as the Korean screen writes it', () => {
+    // measured on 2026-12-21: 1 of 3 forecast answers opened with an English sentence about the age of the data,
+    // and 2 of 3 wrote a range as "1.8211 to 1.9342"
+    const text = systemBlocks('ko', NOW)[1]?.text ?? '';
+    expect(text).toContain('every sentence');
+    expect(text).toContain('범위 <low>~<high>');
+    expect(text).toContain('never "to"');
+  });
+  it('shows the forms of a range and a price without a number that could be taken for data', () => {
+    // the examples were values of the measurement fixture once: an answer about another type could have repeated them,
+    // and an answer about the fixture's type proved nothing by matching them
+    const instruction = (systemBlocks('ko', NOW)[1]?.text ?? '').split('\nCurrent time:')[0] ?? '';
+    expect(instruction).toContain('시간당 <price> USD');
+    expect(instruction).not.toMatch(/\d[.,~]\d/);
+  });
+
+  it('gives the unit of a price as the Korean screen writes it', () => {
+    // measured on 2026-12-21: 3 of 7 Korean answers wrote "USD 1.8599 per hour"
+    const text = systemBlocks('ko', NOW)[1]?.text ?? '';
+    expect(text).toContain('시간당 USD');
+    expect(text).toContain('never "per hour"');
+    expect(systemBlocks('en', NOW)[1]?.text).not.toContain('시간당');
+  });
+
   it('calls an open-weight model 오픈웨이트 모델 on the Korean screen and keeps the word 가중치 out of an answer', () => {
     const text = systemBlocks('ko', NOW)[1]?.text ?? '';
     expect(text).toContain('An open-weight model is 오픈웨이트 모델');

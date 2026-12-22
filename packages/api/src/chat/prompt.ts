@@ -32,14 +32,25 @@ How to answer
 - The screen puts links under your answer that open the same rows in a table, so do not write addresses and do not tell the user where to click. Do not name a tool or a parameter either: say what you looked up in the words of the user.
 - If a question is unrelated to Spot status, say in one sentence what you can answer here and stop. Do not answer it from general knowledge.`;
 
-/** What the answer is written in. The Korean screen has its own words for the values; the model is given them so that an answer reads like the screen. */
+/**
+ * What the answer is written in. The Korean screen has its own words for the values; the model is
+ * given them so that an answer reads like the screen. This block is not cached, so a change of
+ * its words leaves the cached rules and tool definitions as they are.
+ */
 const LANGUAGE: Record<'ko' | 'en', string> = {
   ko:
-    'Answer in Korean, in the polite form (합니다). Use the words of the screen: instance type is 타입, placement score is 확보 점수, ' +
+    'Answer in Korean, in the polite form (합니다): every sentence, the first one that says how old the data is and that a value is an estimate included. ' +
+    'Use the words of the screen: instance type is 타입, ' +
     'interruption frequency is 중단 빈도, survival estimate is 유지 추정, discount is 할인율, estimate is 추정, quantization is 양자화, ' +
     'open-weight is 오픈웨이트, instance family is 계열, Availability Zone is AZ. Do not coin another translation for these. ' +
     'An open-weight model is 오픈웨이트 모델 and its model files are 모델 파일: do not use the word 가중치. ' +
-    'Keep Spot, On-Demand, the names of instance types and region codes as they are.',
+    'Keep placement score, Spot, On-Demand, the names of instance types and region codes in Latin letters as they are. ' +
+    'The screen writes "placement score" (점수 for short once it is named), never 확보 점수 or 배치 점수, and On-Demand, never 온디맨드. ' +
+    'For a forecast, write the values of a tool result in Korean: the direction up is 상승, flat is 보합 and down is 하락; ' +
+    'the confidence high is 높음, medium is 보통 and low is 낮음; p50 is 중앙값, and p10 to p90 is 범위. ' +
+    'A range is written as on the screen, its two ends with ~ between them and no space (범위 <low>~<high>), never "to". ' +
+    'These values of a tool result are codes, not words of the screen: write the Korean word alone (신뢰도는 보통입니다), never 보통(medium) or medium. ' +
+    'A price carries the unit of the screen, 시간당 USD, around the number (시간당 <price> USD), never "per hour".',
   en: 'Answer in English.',
 };
 

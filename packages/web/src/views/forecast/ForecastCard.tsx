@@ -44,7 +44,8 @@ function useRefusedRetry(path: string | null, error: Error | null, lost: boolean
 }
 const NO_POINTS: readonly SeriesPoint[] = [];
 
-type Explain = { phase: 'idle' } | { phase: 'running' } | { phase: 'failed' } | { phase: 'done'; answer: ExplainResponse };
+/** `pass` of a failed request: the browser got no visitor pass (it keeps no cookie), so running it again changes nothing. */
+type Explain = { phase: 'idle' } | { phase: 'running' } | { phase: 'failed'; pass: boolean } | { phase: 'done'; answer: ExplainResponse };
 
 const SCORE_MISSING: Readonly<Record<NonNullable<ForecastSummary['scoreMissing']>, MessageKey>> = {
   short: 'forecast.score.missing.short',
@@ -163,7 +164,7 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
     setExplain({ phase: 'running' });
     askExplanation(type, region).then(
       (answer) => setExplain({ phase: 'done', answer }),
-      () => setExplain({ phase: 'failed' }),
+      (error: unknown) => setExplain({ phase: 'failed', pass: error instanceof HttpError && error.status === 401 }),
     );
   }, [type, region]);
 
@@ -210,7 +211,8 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
   const running = explain.phase === 'running';
   let live = '';
   if (running) live = t('forecast.explain.running');
-  else if (explain.phase === 'failed') live = t('forecast.refused.failed');
+  else if (explain.phase === 'failed') live = t(explain.pass ? 'forecast.refused.pass' : 'forecast.refused.failed');
+  else if (answered?.refused === 'limit-day' && answered.scope === 'address') live = t('forecast.refused.limit-address');
   else if (answered?.refused) live = t(`forecast.refused.${answered.refused}`, { limit: answered.usage.limit.toLocaleString(lang) });
   else if (answered) live = t(answered.made ? 'forecast.explain.done' : 'forecast.explain.cached');
 
@@ -267,7 +269,7 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
                   ) : null}
                   {priceRows.length > 0 ? (
                     <div className={styles.chart}>
-                      <ForecastChart kind="price" rows={priceRows} generatedAt={generatedAt} label={t('forecast.chart.price', { type, az: az.az })} />
+                      <ForecastChart kind="price" rows={priceRows} generatedAt={generatedAt} label={t('forecast.chart.price', { type, az: az.az })} columns={{ value: t('forecast.col.price'), low: t('forecast.col.low'), high: t('forecast.col.high') }} />
                     </div>
                   ) : null}
                 </>
@@ -307,7 +309,7 @@ export function ForecastCard({ type, region }: ForecastCardProps) {
               ) : null}
               {scoreRows.length > 0 ? (
                 <div className={styles.chart}>
-                  <ForecastChart kind="score" rows={scoreRows} generatedAt={generatedAt} label={t('forecast.chart.score', { type })} />
+                  <ForecastChart kind="score" rows={scoreRows} generatedAt={generatedAt} label={t('forecast.chart.score', { type })} columns={{ value: t('forecast.col.score'), low: t('forecast.col.low'), high: t('forecast.col.high') }} />
                 </div>
               ) : null}
               {profile?.cells ? <ScoreProfile cells={profile.cells} days={profile.days} /> : null}

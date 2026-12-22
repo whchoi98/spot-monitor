@@ -19,6 +19,7 @@ const VISITOR = 'a'.repeat(32);
 const OTHER = 'b'.repeat(32);
 const DAY = 86_400;
 const PAIR = { type: GPU, region: R };
+const ADDRESS = '198.51.100.7';
 const QUERY = `?type=${GPU}&region=${R}`;
 /** an explanation older than the 12 hours one is kept for */
 const old = {
@@ -176,9 +177,89 @@ describe('POST /api/forecast/explain', () => {
     expect((await ask(app, PAIR, own(passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: true });
     const body = (await ask(app, { type: GENERAL, region: R }, own(passOf(OTHER)))).json<ExplainResponse>();
     expect(body).toMatchObject({ made: false, refused: 'limit-day', visitorLeft: 10, usage: { used: 1, limit: 1 } });
+    // the limit of the site carries no scope
+    expect(body).not.toHaveProperty('scope');
     expect(body.forecast?.explanation).toEqual(old);
     expect(explain).toHaveBeenCalledTimes(1);
     expect(await used()).toBe(1);
+  });
+  it('refuses an address that had its explanations of the UTC day made, whoever asks, without a call or a count', async () => {
+    const { app, explain, table, used, passOf, clock } = await setup({ limits: { perAddressDay: 2 } });
+    const add = vi.spyOn(table, 'addToItem');
+    const from = (address: string, pass: string) => ({ ...own(pass), 'x-forwarded-for': `${address}, 10.0.0.1` });
+    expect((await ask(app, PAIR, from(ADDRESS, passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: true, refused: null });
+    expect((await ask(app, { type: GENERAL, region: R }, from(ADDRESS, passOf(OTHER)))).json<ExplainResponse>()).toMatchObject({ made: true, refused: null });
+    const writes = add.mock.calls.length;
+    const body = (await ask(app, { type: NO_SCORE, region: R }, from(ADDRESS, passOf('c'.repeat(32))))).json<ExplainResponse>();
+    // sent as limit-day with the scope beside it: a screen loaded before this limit existed has a sentence for limit-day only
+    expect(body).toMatchObject({ made: false, refused: 'limit-day', scope: 'address', visitorLeft: 10, usage: { used: 2 }, forecast: { explanation: null } });
+    expect(explain).toHaveBeenCalledTimes(2);
+    expect(add.mock.calls.length).toBe(writes);
+    expect(await used()).toBe(2);
+    // an explanation that is stored is still answered: it asks no model
+    const stored = (await ask(app, PAIR, from(ADDRESS, passOf('c'.repeat(32))))).json<ExplainResponse>();
+    expect(stored).toMatchObject({ made: false, refused: null, forecast: { explanation: { recommendedAz: 'ap-northeast-2c' } } });
+    // another address is not held back by it
+    expect((await ask(app, { type: NO_SCORE, region: R }, from('203.0.113.9', passOf('c'.repeat(32))))).json<ExplainResponse>()).toMatchObject({ made: true, refused: null });
+    expect(explain).toHaveBeenCalledTimes(3);
+    // and the next UTC day starts the address at zero
+    clock.now = G + DAY;
+    expect((await ask(app, PAIR, from(ADDRESS, passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: true, refused: null });
+  });
+  it('gives the address its place back when no call was paid for or another limit refused', async () => {
+    const fixed = fixedExplainer();
+    let calls = 0;
+    const { app, passOf } = await setup({
+      limits: { perAddressDay: 1, perVisitorHour: 1 },
+      explain: async (input): Promise<ExplainResult> => (calls++ === 0 ? { ok: false, reason: 'timeout', billed: false } : fixed.explain(input)),
+    });
+    const from = (pass: string) => ({ ...own(pass), 'x-forwarded-for': `${ADDRESS}, 10.0.0.1` });
+    // a call that was not paid for
+    expect((await ask(app, PAIR, from(passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: false, refused: 'failed', usage: { used: 0 } });
+    expect((await ask(app, PAIR, from(passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: true, refused: null });
+    // the day of the address is looked at before the hour of the visitor
+    expect((await ask(app, { type: GENERAL, region: R }, from(passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ refused: 'limit-day', scope: 'address' });
+    // a question the hour of the visitor refuses uses no place of the address
+    const second = await setup({ limits: { perAddressDay: 2, perVisitorHour: 1 } });
+    const pass = second.passOf(VISITOR);
+    expect((await ask(second.app, PAIR, from(pass))).json<ExplainResponse>()).toMatchObject({ made: true });
+    const hour = (await ask(second.app, { type: GENERAL, region: R }, from(pass))).json<ExplainResponse>();
+    expect(hour.refused).toBe('limit-visitor');
+    expect(hour).not.toHaveProperty('scope');
+    expect((await ask(second.app, { type: GENERAL, region: R }, from(second.passOf(OTHER)))).json<ExplainResponse>()).toMatchObject({ made: true });
+    expect((await ask(second.app, { type: NO_SCORE, region: R }, from(second.passOf('c'.repeat(32))))).json<ExplainResponse>()).toMatchObject({ refused: 'limit-day', scope: 'address' });
+  });
+  it('takes the place of the address before the table is asked, so two questions that arrive together cannot both take the last one', async () => {
+    const { app, explain, table, passOf } = await setup({ limits: { perAddressDay: 1 } });
+    const from = (pass: string) => ({ ...own(pass), 'x-forwarded-for': `${ADDRESS}, 10.0.0.1` });
+    // the table holds its first answer back until the other request was refused, or has asked the table too
+    const add = table.addToItem.bind(table);
+    let open = (): void => {};
+    const held = new Promise<void>((go) => { open = go; });
+    let asked = 0;
+    vi.spyOn(table, 'addToItem').mockImplementation(async (...args) => {
+      if (++asked === 2) open();
+      await held;
+      return add(...args);
+    });
+    // inject starts a request when it is awaited: both are started here, and the first answer lets the table go on
+    const answered = async (pair: { type: string; region: string }, visitor: string): Promise<ExplainResponse> => {
+      const res = await ask(app, pair, from(passOf(visitor)));
+      open();
+      return res.json<ExplainResponse>();
+    };
+    const bodies = await Promise.all([answered(PAIR, VISITOR), answered({ type: GENERAL, region: R }, OTHER)]);
+    expect(bodies.map((body) => body.made).sort()).toEqual([false, true]);
+    expect(bodies.filter((body) => body.refused === 'limit-day' && body.scope === 'address')).toHaveLength(1);
+    expect(explain).toHaveBeenCalledTimes(1);
+  });
+  it('gives the address its place back when the table fails, so its next question is not refused for it', async () => {
+    const { app, explain, table, passOf } = await setup({ limits: { perAddressDay: 1 } });
+    const from = (pass: string) => ({ ...own(pass), 'x-forwarded-for': `${ADDRESS}, 10.0.0.1` });
+    vi.spyOn(table, 'addToItem').mockRejectedValueOnce(new Error('the table is away'));
+    expect((await ask(app, PAIR, from(passOf(VISITOR)))).statusCode).toBe(500);
+    expect(explain).not.toHaveBeenCalled();
+    expect((await ask(app, PAIR, from(passOf(VISITOR)))).json<ExplainResponse>()).toMatchObject({ made: true, refused: null });
   });
   it('says that a pair without a price forecast has nothing to explain, and counts nothing', async () => {
     const { app, explain, used, passOf } = await setup();

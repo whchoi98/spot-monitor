@@ -69,6 +69,7 @@ export function Visitors() {
         {/* the length of "now" comes with the numbers */}
         {data ? <p>{t('visitors.basis.active', { n: data.windowSec })}</p> : null}
         <p>{t('visitors.basis.total')}</p>
+        <p data-cookie="">{t('visitors.basis.cookie')}</p>
         <dl className={styles.noteFacts}>
           <div>
             <dt>{t('visitors.since')}</dt>

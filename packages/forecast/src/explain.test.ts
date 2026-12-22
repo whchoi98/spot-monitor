@@ -13,7 +13,7 @@ const good = {
   confidence: 'medium' as const,
   summary: { ko: 'ap-northeast-2a의 추정 가격이 24시간과 7일 모두 가장 낮습니다.', en: 'ap-northeast-2a has the lowest estimated price at 24 hours and 7 days.' },
   rationale: {
-    ko: '네 AZ 가운데 ap-northeast-2a의 추정 중앙값이 가장 낮고 범위도 좁습니다. 90일 이력에서 변동이 적었습니다. g6.xlarge의 배치 점수는 ap-northeast-2 리전 단위 값입니다.',
+    ko: '네 AZ 가운데 ap-northeast-2a의 추정 중앙값이 가장 낮고 범위도 좁습니다. 90일 이력에서 변동이 적었습니다. g6.xlarge의 placement score는 ap-northeast-2 리전 단위 값입니다.',
     en: 'Among the four AZs, ap-northeast-2a has the lowest estimated median and a narrow range. The price moved little over 90 days. The placement score of g6.xlarge is a value of the ap-northeast-2 Region.',
   },
 };
@@ -64,6 +64,8 @@ describe('makeBedrockExplainer request', () => {
     expect(body.system).toContain('추정');
     expect(body.system).toMatch(/estimate/);
     for (const word of ['보장', '확실', '반드시', '120', '400', '24시간', '7일', '90일']) expect(body.system, word).toContain(word);
+    // the Korean words of the terms of the input, and the names that stay as they are
+    for (const rule of ['Region is 리전', 'history is 이력', 'interruption is 중단 빈도', 'never 배치 점수, 확보 점수 or 온디맨드']) expect(body.system, rule).toContain(rule);
     expect(options.timeout).toBe(15_000);
   });
 });
@@ -97,10 +99,28 @@ describe('makeBedrockExplainer answers', () => {
     expect(edge.ok).toBe(true);
   });
   it('fails on a word that promises an outcome', async () => {
-    for (const ko of ['이 AZ가 가장 낮을 것이 확실합니다.', '낮은 가격이 보장됩니다.', '반드시 이 AZ를 선택해야 합니다.', '불확실성이 큽니다.']) {
+    for (const ko of ['이 AZ가 가장 낮을 것이 확실합니다.', '확실히 낮습니다.', '낮은 가격이 보장됩니다.', '가격을 보장합니다.', '반드시 이 AZ를 선택해야 합니다.']) {
       expect(await explain(answer({ ...good, rationale: { ko, en: good.rationale.en } })), ko).toEqual({ ok: false, reason: 'wording', billed: true });
     }
-    expect(await explain(answer({ ...good, summary: { ko: good.summary.ko, en: 'This AZ is guaranteed to be the cheapest.' } }))).toEqual({ ok: false, reason: 'wording', billed: true });
+    for (const en of ['This AZ is guaranteed to be the cheapest.', 'It guarantees a lower price.']) {
+      expect(await explain(answer({ ...good, summary: { ko: good.summary.ko, en } })), en).toEqual({ ok: false, reason: 'wording', billed: true });
+    }
+  });
+  it('passes a sentence that says the forecast is uncertain or promises nothing', () => {
+    const ko = ['범위가 넓어 불확실성이 큽니다.', '이 예측은 불확실합니다.', '추정이며 확실하지 않습니다.', '확실치 않습니다.', '확실하다고 할 수 없습니다.', '가격을 보장하지 않습니다.', '보장되지 않는 추정입니다.', '보장할 수 없습니다.', '보장은 없습니다.', '불확실하지만 가격이 내려가지 않을 수 있습니다.'];
+    const en = ['This is an estimate and not guaranteed.', 'There is no guarantee.', 'The forecast cannot guarantee it.', 'It cannot be guaranteed.', 'It does not guarantee a lower price.'];
+    for (const text of ko) expect(checkExplanation(input, { ...good, rationale: { ko: text, en: good.rationale.en } }), text).toBeNull();
+    for (const text of en) expect(checkExplanation(input, { ...good, rationale: { ko: good.rationale.ko, en: text } }), text).toBeNull();
+  });
+  it('still fails when a promise stands next to the caveat, or the caveat itself is denied', () => {
+    const ko = [
+      '불확실하지만 반드시 내려갑니다.', '확실하지 않지만 가격은 보장됩니다.', '불확실성이 없습니다.', '불확실하지 않습니다.',
+      // a particle or an adverb between the word and its denial
+      '불확실성이 전혀 없습니다.', '불확실성은 거의 없습니다.', '불확실하지는 않습니다.', '불확실하진 않습니다.', '불확실한 점은 없습니다.', '불확실성이 사라졌습니다.', '불확실하지만은 않습니다.',
+    ];
+    const en = ['It is not guaranteed today, but it is guaranteed to fall.', 'No guarantee is needed: the price guarantees it.'];
+    for (const text of ko) expect(checkExplanation(input, { ...good, rationale: { ko: text, en: good.rationale.en } }), text).toBe('wording');
+    for (const text of en) expect(checkExplanation(input, { ...good, rationale: { ko: good.rationale.ko, en: text } }), text).toBe('wording');
   });
   it('fails on an empty sentence', async () => {
     expect(await explain(answer({ ...good, summary: { ko: '  ', en: good.summary.en } }))).toEqual({ ok: false, reason: 'length', billed: true });
@@ -138,7 +158,7 @@ describe('checkExplanation', () => {
     '최근 1주일 동안 가격이 거의 같았습니다.',
     '최근 1개월의 중단 빈도는 낮은 편입니다.',
     '범위 안에 든 비율이 기대 수준인 80%에 가깝습니다.',
-    '배치 점수는 1에서 10 사이의 값이며 높은 편으로 추정됩니다.',
+    'placement score는 1에서 10 사이의 값이며 높은 편으로 추정됩니다.',
     '리전의 중단 빈도는 5-10% 구간입니다.',
     '리전의 중단 빈도는 5%에서 10% 사이입니다.',
   ])('lets a Korean sentence through: %s', (ko) => {
@@ -163,7 +183,7 @@ describe('checkExplanation', () => {
     '최근 3개월의 추정입니다.',
     '범위 안에 든 비율이 79%입니다.',
     '범위 안에 든 비율이 0.8에 가깝습니다.',
-    '배치 점수는 10점으로 추정됩니다.',
+    'placement score는 10점으로 추정됩니다.',
     '추정 가격은 1달러보다 낮습니다.',
     '리전의 중단 빈도는 15% 구간입니다.',
     '4개 AZ의 추정 가격이 비슷합니다.',

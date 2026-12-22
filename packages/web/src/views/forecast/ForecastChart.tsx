@@ -15,19 +15,27 @@ interface ForecastChartProps {
   generatedAt: number;
   /** what the chart shows, in the language of the page; it says that the forecast is an estimate */
   label: string;
+  /**
+   * What the value and the two ends of its range are called, in the language of the page. The
+   * library writes the names of the fields it reads into the tooltip and into the table it keeps
+   * for screen readers, so the rows are handed to it under these names.
+   */
+  columns: { value: string; low: string; high: string };
 }
 
 /** One series with its forecast: the past as a line, the estimate as a dashed line inside its P10 to P90 range. */
-export function ForecastChart({ kind, rows, generatedAt, label }: ForecastChartProps) {
+export function ForecastChart({ kind, rows, generatedAt, label, columns }: ForecastChartProps) {
   const annotations = useMemo(() => [{ type: 'forecast' as const, from: generatedAt * 1000 }], [generatedAt]);
+  const { value, low, high } = columns;
+  const data = useMemo(() => rows.map((row) => ({ t: row.t, [value]: row.value, [low]: row.low, [high]: row.high })), [rows, value, low, high]);
   return (
     <LineChart
-      data={rows}
+      data={data}
       x="t"
-      y="value"
+      y={value}
       xType="date"
-      lower="low"
-      upper="high"
+      lower={low}
+      upper={high}
       bandFrom="forecast"
       annotations={annotations}
       {...(kind === 'score' ? { yDomain: SCORE_DOMAIN } : {})}

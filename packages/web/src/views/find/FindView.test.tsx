@@ -194,7 +194,7 @@ describe('FindView', () => {
     expect(control<HTMLSelectElement>(container, 'score').disabled).toBe(true);
     expect(control<HTMLSelectElement>(container, 'sort').querySelector<HTMLOptionElement>('option[value="score"]')!.disabled).toBe(true);
     const reason = container.querySelector<HTMLElement>('[data-no-scores]');
-    expect(reason?.textContent).toBe('이 조건의 후보에는 수집한 확보 점수가 없습니다');
+    expect(reason?.textContent).toBe('이 조건의 후보에는 수집한 점수가 없습니다');
     expect(control<HTMLSelectElement>(container, 'score').getAttribute('aria-describedby')).toBe(reason?.id);
     // a score that was not collected is a dash with the reason
     expect(cell(container, 'm7g.2xlarge@iad', 'score').textContent).toContain('-');

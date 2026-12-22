@@ -9,7 +9,7 @@
 // Asks the questions of fixtures/chat/questions.json with the tool definitions and the rules the
 // API sends, once per combination of effort and thinking, one after another. A tool call gets the
 // fixed result of the fixture, so no table and no bucket is read. The default (4 combinations,
-// 5 questions, 3 runs) is 60 questions and costs about 0.1 USD. Prints no question text.
+// 6 questions, 3 runs) is 72 questions and costs about 0.12 USD. Prints no question text.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

@@ -103,7 +103,8 @@ const FINISHED = new Set(['Succeeded', 'Failed']);
  * has already removed is counted, not failed. `nodeNames` are the nodes to check the subnets of.
  *
  * `serving` names the one Deployment that runs elsewhere: its Pod asks for On-Demand capacity and
- * sits on an On-Demand node of the pool `serving.nodepool`, and exactly one such Pod is ready.
+ * sits on an On-Demand node of the pool `serving.nodepool`, and exactly one such Pod is ready
+ * (`serving.ready` Pods when given: 0 while the forecast is switched off).
  */
 export function placementProblems(pods, nodes, { nodepool, apiName, serving }) {
   const byName = new Map(nodes.map((node) => [node.metadata.name, node]));
@@ -153,7 +154,8 @@ export function placementProblems(pods, nodes, { nodepool, apiName, serving }) {
   if (apiRunning < 2) problems.push(`${apiRunning} API Pod(s) running (need 2 or more)`);
   else if (apiZones.length < 2) problems.push(`${apiZones.length} API Pod(s) on a known node (need 2 or more)`);
   else if (zones.length < 2) problems.push(`the ${apiZones.length} running API Pods are in ${zones.length} zone(s)`);
-  if (serving && servingReady !== 1) problems.push(`${servingReady} serving Pod(s) ready (need 1)`);
+  const servingWanted = serving?.ready ?? 1;
+  if (serving && servingReady !== servingWanted) problems.push(`${servingReady} serving Pod(s) ready (need ${servingWanted})`);
 
   return { problems, nodeNames: [...nodeNames].sort(), apiZones: zones, goneNodes, servingReady };
 }
@@ -279,9 +281,11 @@ export function firstGpuTypeWithSpot(snapshot, catalog) {
 
 /**
  * Whether the last run of a CronJob succeeded, from its status: the last success is not older
- * than the last start, or a run is going on after one that succeeded.
+ * than the last start, or a run is going on after one that succeeded. `periodSec` is the time
+ * between two starts of the job: the run before the one that is going on started that long
+ * before it, so a success older than that start is not of that run.
  */
-export function cronJobProblems(cronjob, { now }) {
+export function cronJobProblems(cronjob, { now, periodSec }) {
   if (!cronjob || typeof cronjob !== 'object') return ['the CronJob was not found'];
   const status = cronjob.status ?? {};
   const seconds = (text) => (typeof text === 'string' ? Math.floor(Date.parse(text) / 1000) : Number.NaN);
@@ -289,8 +293,19 @@ export function cronJobProblems(cronjob, { now }) {
   const succeeded = seconds(status.lastSuccessfulTime);
   if (!Number.isFinite(started)) return ['the job has not run yet'];
   if (!Number.isFinite(succeeded)) return ['no run of the job has succeeded'];
-  if (succeeded >= started || (status.active ?? []).length > 0) return [];
-  return [`the last run did not succeed: the last success is ${Math.floor((now - succeeded) / 60)} min old`];
+  if (succeeded >= started) return [];
+  const age = `the last success is ${Math.floor((now - succeeded) / 60)} min old`;
+  if ((status.active ?? []).length === 0) return [`the last run did not succeed: ${age}`];
+  return succeeded >= started - periodSec ? [] : [`a run is going on, and the run before it did not succeed: ${age}`];
+}
+
+/**
+ * Whether the forecast was switched off as a whole (scripts/deploy.sh forecast --off, or a
+ * pause): its CronJob is suspended and its serving Deployment has 0 Pods. One of the two alone
+ * is not "off": the checks of the forecast then run and name what is wrong.
+ */
+export function forecastOff(cronjob, deployment) {
+  return cronjob?.spec?.suspend === true && deployment?.spec?.replicas === 0;
 }
 
 /** What in a public answer has the form of an AWS account ID. The numbers themselves are not repeated. */

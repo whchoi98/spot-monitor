@@ -50,6 +50,7 @@ const rest = args.slice(2).join(' ');
 if (rest === '-n spot-monitor get pods -o json') process.stdout.write(JSON.stringify(fixture.pods));
 else if (rest === 'get nodes -o json') process.stdout.write(JSON.stringify(fixture.nodes));
 else if (rest === '-n spot-monitor get cronjob spot-monitor-forecast -o json') process.stdout.write(JSON.stringify(fixture.cronjob));
+else if (rest === '-n spot-monitor get deployment spot-monitor-chronos -o json') process.stdout.write(JSON.stringify(fixture.deployment));
 else { process.stderr.write('fake kubectl: no answer for ' + rest); process.exit(2); }
 `;
 
@@ -82,7 +83,8 @@ function fixture(change = {}) {
     instances: { Reservations: [{ Instances: [{ SubnetId: id('subnet', 3) }, { SubnetId: id('subnet', 4) }, { SubnetId: id('subnet', 5) }] }] },
     pods: { items: [pod('api-1', 'spot-monitor-api', 'n1'), pod('api-2', 'spot-monitor-api', 'n2'), pod('prices-1', 'spot-monitor-prices', 'n1', 'Succeeded'), servingPod()] },
     nodes: { items: [node('n1', 'zone-a', 1), node('n2', 'zone-b', 2), node('n3', 'zone-a', 3, 'gpu')] },
-    cronjob: { metadata: { name: 'spot-monitor-forecast' }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(10) } },
+    cronjob: { metadata: { name: 'spot-monitor-forecast' }, spec: { suspend: false }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(10) } },
+    deployment: { metadata: { name: 'spot-monitor-chronos' }, spec: { replicas: 1 } },
     ...change,
   };
 }
@@ -170,7 +172,8 @@ describe('scripts/verify-live.mjs', () => {
 
     // kubectl names the context every time
     const kubectl = log.filter((line) => line.startsWith('kubectl '));
-    expect(kubectl.length).toBe(3);
+    expect(kubectl.length).toBe(4);
+    expect(out).not.toContain('[SKIP]');
     for (const line of kubectl) expect(line.startsWith('kubectl ["--context","icn-eks-01",')).toBe(true);
   });
 
@@ -209,12 +212,58 @@ describe('scripts/verify-live.mjs', () => {
     const base = fixture();
     const change = {
       pods: { items: base.pods.items.filter((item) => item.metadata.name !== 'chronos-1') },
-      cronjob: { metadata: { name: 'spot-monitor-forecast' }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(75) } },
+      cronjob: { metadata: { name: 'spot-monitor-forecast' }, spec: { suspend: false }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(75) } },
     };
     writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(fixture(change)));
     const { code, out } = await verify();
     expect(code).toBe(1);
     expect(out).toContain('[FAIL] every Pod is on a general node, the serving Pod on an On-Demand gpu node, all in private subnets, the API Pods in two zones: 0 serving Pod(s) ready (need 1)');
     expect(out).toContain('[FAIL] the last run of the forecast job succeeded: the last run did not succeed: the last success is 75 min old');
+  });
+
+  // forecast --off: the CronJob is suspended and the serving Deployment has 0 Pods
+  const switchedOff = () => {
+    const base = fixture();
+    return fixture({
+      pods: { items: base.pods.items.filter((item) => item.metadata.name !== 'chronos-1') },
+      instances: { Reservations: [{ Instances: [{ SubnetId: id('subnet', 3) }, { SubnetId: id('subnet', 4) }] }] },
+      cronjob: { metadata: { name: 'spot-monitor-forecast' }, spec: { suspend: true }, status: { lastScheduleTime: minutesAgo(600), lastSuccessfulTime: minutesAgo(700) } },
+      deployment: { metadata: { name: 'spot-monitor-chronos' }, spec: { replicas: 0 } },
+    });
+  };
+
+  it('leaves the checks of the forecast serving and job out, with one line, when the forecast is switched off', { timeout: 120_000 }, async () => {
+    writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(switchedOff()));
+    const { code, out } = await verify();
+    expect(code).toBe(1); // the app of this test does not answer: the other checks still fail
+    expect(out.split('\n').filter((line) => line.includes('[SKIP]'))).toEqual([
+      '- [SKIP] the checks of the forecast serving and job: the forecast is switched off (the CronJob is suspended and the serving has 0 Pods; scripts/deploy.sh forecast starts both)',
+    ]);
+    for (const name of ['the forecast of the first GPU type', 'the forecast screen shows the estimates', 'the last run of the forecast job']) expect(out).not.toContain(name);
+    // an explanation is still refused without a pass, and the Pods that run are still placed
+    expect(out).toContain('[FAIL] an explanation is refused without a visitor pass, and from another site');
+    expect(out).toContain('[PASS] every Pod is on a general node, no serving Pod while the forecast is off, all in private subnets, the API Pods in two zones: 3 Pods on 2 node(s) in 2 private subnet(s); API Pods in zone-a and zone-b; 0 serving Pod ready');
+    expect(calls().filter((line) => line.startsWith('kubectl ')).length).toBe(4);
+  });
+
+  it('names a serving Pod that still runs while the forecast is switched off', { timeout: 120_000 }, async () => {
+    const off = switchedOff();
+    writeFileSync(join(fake(), 'fixture.json'), JSON.stringify({ ...off, pods: fixture().pods, instances: fixture().instances }));
+    const { out } = await verify();
+    expect(out).toContain('[FAIL] every Pod is on a general node, no serving Pod while the forecast is off, all in private subnets, the API Pods in two zones: 1 serving Pod(s) ready (need 0)');
+  });
+
+  it('takes a suspended CronJob with a serving Pod, and a cluster that does not answer about the Deployment, for a forecast that is on', { timeout: 120_000 }, async () => {
+    writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(fixture({ cronjob: switchedOff().cronjob })));
+    const half = await verify();
+    expect(half.out).not.toContain('[SKIP]');
+    expect(half.out).toContain('[FAIL] the last run of the forecast job succeeded: the last run did not succeed: the last success is 700 min old');
+    const silent = switchedOff();
+    delete silent.deployment; // the fake prints "undefined": not JSON
+    writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(silent));
+    const unread = await verify();
+    expect(unread.out).not.toContain('[SKIP]');
+    expect(unread.out).toContain('[FAIL] the forecast of the first GPU type of the home Region has two horizons for every AZ');
+    expect(unread.out).toContain('0 serving Pod(s) ready (need 1)');
   });
 });

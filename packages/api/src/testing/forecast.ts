@@ -71,7 +71,7 @@ export const accuracyFile: AccuracyFile = {
 export const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: R, tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
   publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info',
-  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS, ...over,
+  forecast: { perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS, ...over,
 });
 
 /** The stores of a test with the catalog in them; the forecast object and the error sums unless null is given. */

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chatProblems } from './verify-lib.mjs';
 import { chatRunOf } from './verify-lib.mjs';
-import { accountProblems, assetPaths, cronJobProblems, firstGpuTypeWithSpot, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
+import { accountProblems, assetPaths, cronJobProblems, firstGpuTypeWithSpot, forecastOff, forecastProblems, hasIgwRoute, ingressRuleProblems, injectionProblems, makeMask, modelCatalogProblems, parseEnvFile, placementProblems, presenceProblems, readScoreCells, scoreCellCount, snapshotProblems } from './verify-lib.mjs';
 
 describe('parseEnvFile', () => {
   it('reads the export lines of the local env file and nothing else', () => {
@@ -232,8 +232,8 @@ describe('readScoreCells', () => {
   });
 
   it('has no cell and the words of the panel when none comes in time', async () => {
-    const page = fakePage({ cells: ['9'], panel: '  GPU 모델별 확보 점수\n  불러오는 중 ', arrive: false });
-    expect(await readScoreCells(page, 10)).toEqual({ cells: [], panel: 'GPU 모델별 확보 점수 불러오는 중' });
+    const page = fakePage({ cells: ['9'], panel: '  GPU 모델별 placement score\n  불러오는 중 ', arrive: false });
+    expect(await readScoreCells(page, 10)).toEqual({ cells: [], panel: 'GPU 모델별 placement score 불러오는 중' });
     expect(await readScoreCells(fakePage({ cells: [], panel: null, arrive: false }), 10)).toEqual({ cells: [], panel: '' });
   });
 });
@@ -273,6 +273,13 @@ describe('placementProblems with a serving Pod', () => {
     // a Pod that has ended can still carry the condition of its last moment
     expect(placementProblems([...api, serving('g1', { phase: 'Failed' })], nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
     expect(placementProblems([...api, serving('g1'), serving('g1', { name: 'chronos-2' })], nodes, options).problems).toEqual(['2 serving Pod(s) ready (need 1)']);
+  });
+
+  it('wants no serving Pod that is ready while the forecast is switched off', () => {
+    const off = { ...options, serving: { ...options.serving, ready: 0 } };
+    expect(placementProblems(api, nodes, off).problems).toEqual([]);
+    expect(placementProblems([...api, serving('g1', { ready: false })], nodes, off).problems).toEqual([]);
+    expect(placementProblems([...api, serving('g1')], nodes, off).problems).toEqual(['1 serving Pod(s) ready (need 0)']);
   });
 
   it('asks nothing about a serving Pod when none is named: a Pod on the gpu pool is then a problem', () => {
@@ -345,17 +352,47 @@ describe('cronJobProblems', () => {
   const NOW = Date.parse('2026-12-21T10:40:00Z') / 1000;
   const job = (status) => ({ metadata: { name: 'spot-monitor-forecast' }, status });
 
+  const at = { now: NOW, periodSec: 3600 };
+
   it('accepts a job whose last run succeeded, and one that runs now after a run that succeeded', () => {
-    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T10:31:00Z' }), { now: NOW })).toEqual([]);
-    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:31:00Z', active: [{ name: 'run' }] }), { now: NOW })).toEqual([]);
-    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T10:25:00Z' }), { now: NOW })).toEqual([]);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T10:31:00Z' }), at)).toEqual([]);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:31:00Z', active: [{ name: 'run' }] }), at)).toEqual([]);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:25:00Z', active: [{ name: 'run' }] }), at)).toEqual([]);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T10:25:00Z' }), at)).toEqual([]);
   });
 
   it('names a job that is not there, has not run, has never succeeded, or whose last run did not succeed', () => {
-    expect(cronJobProblems(null, { now: NOW })).toEqual(['the CronJob was not found']);
-    expect(cronJobProblems(job({}), { now: NOW })).toEqual(['the job has not run yet']);
-    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z' }), { now: NOW })).toEqual(['no run of the job has succeeded']);
-    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:31:00Z' }), { now: NOW })).toEqual(['the last run did not succeed: the last success is 69 min old']);
+    expect(cronJobProblems(null, at)).toEqual(['the CronJob was not found']);
+    expect(cronJobProblems(job({}), at)).toEqual(['the job has not run yet']);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z' }), at)).toEqual(['no run of the job has succeeded']);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:31:00Z' }), at)).toEqual(['the last run did not succeed: the last success is 69 min old']);
+  });
+
+  it('names a run that is going on after a run that did not succeed', () => {
+    // the run of 09:25 left no success: the last one is of the run of 08:25
+    const running = job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T08:31:00Z', active: [{ name: 'run' }] });
+    expect(cronJobProblems(running, at)).toEqual(['a run is going on, and the run before it did not succeed: the last success is 129 min old']);
+    expect(cronJobProblems(job({ lastScheduleTime: '2026-12-21T10:25:00Z', lastSuccessfulTime: '2026-12-21T09:24:59Z', active: [{ name: 'run' }] }), at)).toHaveLength(1);
+  });
+});
+
+describe('forecastOff', () => {
+  const job = (suspend) => ({ metadata: { name: 'spot-monitor-forecast' }, spec: { suspend } });
+  const serving = (replicas) => ({ metadata: { name: 'spot-monitor-chronos' }, spec: { replicas } });
+
+  it('is true only for a suspended CronJob together with a serving Deployment of 0 Pods', () => {
+    expect(forecastOff(job(true), serving(0))).toBe(true);
+    expect(forecastOff(job(false), serving(0))).toBe(false);
+    expect(forecastOff(job(undefined), serving(0))).toBe(false);
+    expect(forecastOff(job(true), serving(1))).toBe(false);
+    // a Deployment without a number of Pods runs one
+    expect(forecastOff(job(true), { spec: {} })).toBe(false);
+  });
+
+  it('is false when the CronJob or the Deployment could not be read', () => {
+    expect(forecastOff(null, serving(0))).toBe(false);
+    expect(forecastOff(job(true), null)).toBe(false);
+    expect(forecastOff(undefined, undefined)).toBe(false);
   });
 });
 

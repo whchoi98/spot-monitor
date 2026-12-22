@@ -105,6 +105,13 @@ export interface ExplainResponse {
   made: boolean;
   /** why none was written; null when one was, or when the stored one is young enough */
   refused: 'limit-day' | 'limit-visitor' | 'failed' | 'no-forecast' | null;
+  /**
+   * 'address' when the limit-day refusal is the limit of the browser's network address for the UTC
+   * day, and not the limit of the site. It is a field of its own and not a code of `refused`: a
+   * screen that was loaded before this limit existed has a sentence for limit-day and none for a
+   * new code, and it stays in a browser until the visitor takes the update.
+   */
+  scope?: 'address';
   usage: ForecastUsage;
   /** how many more this browser may ask for in this hour */
   visitorLeft: number;

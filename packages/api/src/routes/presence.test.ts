@@ -10,7 +10,7 @@ const NOW = 1_797_700_000;
 const config: Config = {
   port: 8080, region: 'ap-northeast-2', tableName: null, bucketName: null, dataDir: null, cognito: null, cookieKeySecretId: null,
   publicBaseUrl: 'http://localhost:8080', staticDir: '/nonexistent', devAuth: false, access: 'public', apiRequestsPerMinute: 240, logLevel: 'info',
-  forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS,
+  forecast: { perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS,
 };
 
 async function setup() {

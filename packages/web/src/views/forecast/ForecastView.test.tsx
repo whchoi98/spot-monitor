@@ -120,6 +120,8 @@ interface MountOptions {
   zoneOffset?: number;
   /** what the explain route answers; default: an explanation that was made */
   explain?: (call: Call) => Response | Promise<Response>;
+  /** the browser keeps no visitor cookie: the server hands out no pass */
+  noPass?: boolean;
   /** an answer of its own to a GET; undefined leaves the request to `gets` */
   respond?: (call: Call) => Response | Promise<Response> | undefined;
 }
@@ -148,7 +150,7 @@ async function mount(options: MountOptions = {}) {
     const method = init?.method ?? 'GET';
     const call: Call = { path, method, body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null, headers: Object.fromEntries(new Headers(init?.headers).entries()) };
     calls.push(call);
-    if (method === 'POST' && path === PASS_PATH) return json({ pass: 'pass-1', exp: NOW + 600 });
+    if (method === 'POST' && path === PASS_PATH) return options.noPass ? json({ error: 'visitor' }, 401) : json({ pass: 'pass-1', exp: NOW + 600 });
     if (method === 'POST' && path === EXPLAIN_PATH) return (options.explain ?? (() => json(explained())))(call);
     const own = method === 'GET' ? options.respond?.(call) : undefined;
     if (own !== undefined) return own;
@@ -291,7 +293,7 @@ describe('ForecastCard price', () => {
     expect(horizonText(price, '7d', 'direction')).toBe('하락 추정');
     await waitFor(() => expect(lineOf(AZ_A)).toBeTruthy());
     const rows = lineOf(AZ_A)?.['data'] as Array<{ t: number; value: number }>;
-    expect(rows[rows.length - 1]).toMatchObject({ t: (G + 168 * 3600) * 1000, value: 1.05 });
+    expect(rows[rows.length - 1]).toMatchObject({ t: (G + 168 * 3600) * 1000, 'Spot 가격': 1.05 });
   });
 
   it('gives the chart the range from the forecast time on, and the forecast time as where the forecast starts', async () => {
@@ -299,16 +301,26 @@ describe('ForecastCard price', () => {
     await card();
     await waitFor(() => expect((lineOf('가격')?.['data'] as unknown[]).length).toBeGreaterThan(10));
     const props = lineOf('가격')!;
-    expect(props).toMatchObject({ x: 't', y: 'value', xType: 'date', lower: 'low', upper: 'high', bandFrom: 'forecast', animate: false });
+    // the fields carry the words of the page: the library writes field names into the tooltip and the table for screen readers
+    expect(props).toMatchObject({ x: 't', y: 'Spot 가격', xType: 'date', lower: '하한(추정)', upper: '상한(추정)', bandFrom: 'forecast', animate: false });
     expect(props['annotations']).toEqual([{ type: 'forecast', from: G * 1000 }]);
     expect(props['ariaLabel']).toBe(`${GPU} ${AZ_C} 가격: 지난 14일과 7일 예측(추정)`);
     expect(props['yDomain']).toBeUndefined();
-    const rows = props['data'] as Array<{ t: number; value: number | null; low: number | null }>;
-    expect(rows.find((row) => row.t === G * 1000)).toEqual({ t: G * 1000, value: 0.8, low: 0.8, high: 0.8 });
-    expect(rows[0]?.low).toBeNull();
+    const rows = props['data'] as Array<Record<string, number | null>>;
+    expect(rows.find((row) => row['t'] === G * 1000)).toEqual({ t: G * 1000, 'Spot 가격': 0.8, '하한(추정)': 0.8, '상한(추정)': 0.8 });
+    expect(rows[0]?.['하한(추정)']).toBeNull();
     // the past is the history of the AZ on screen, not of the first one
-    expect(rows.find((row) => row.t === (G - 6 * 3600) * 1000)?.value).toBe(0.8);
+    expect(rows.find((row) => row['t'] === (G - 6 * 3600) * 1000)?.['Spot 가격']).toBe(0.8);
     expect(asked()).toContain(pricePath(GPU));
+  });
+
+  it('names the fields of the chart in English on the English page', async () => {
+    await mount({ lang: 'en' });
+    await card();
+    await waitFor(() => expect(lineOf(' price')).toBeDefined());
+    expect(lineOf(' price')).toMatchObject({ y: 'Spot price', lower: 'Low (estimate)', upper: 'High (estimate)' });
+    await waitFor(() => expect(lineOf('placement score')).toBeDefined());
+    expect(lineOf('placement score')).toMatchObject({ y: 'Placement score', lower: 'Low (estimate)', upper: 'High (estimate)' });
   });
 
   it('marks a forecast from under 14 days of history as a reference, with the days', async () => {
@@ -388,7 +400,7 @@ describe('ForecastCard score', () => {
     await waitFor(() => expect((lineOf('placement score')?.['data'] as unknown[]).length).toBeGreaterThan(10));
     const props = lineOf('placement score')!;
     expect(props['yDomain']).toEqual([1, 10]);
-    expect(props).toMatchObject({ lower: 'low', upper: 'high', bandFrom: 'forecast', animate: false });
+    expect(props).toMatchObject({ y: 'placement score', lower: '하한(추정)', upper: '상한(추정)', bandFrom: 'forecast', animate: false });
     expect(props['annotations']).toEqual([{ type: 'forecast', from: G * 1000 }]);
     expect(props['ariaLabel']).toBe(`${GPU} placement score: 지난 14일과 7일 예측(추정)`);
     expect(asked()).toContain(scorePath(`t:${GPU}`));
@@ -511,15 +523,16 @@ describe('ForecastCard explanation', () => {
   });
 
   it('says a different sentence for each refusal and leaves the button to run it again', async () => {
-    const sentences: Array<[ExplainResponse['refused'], string]> = [
+    const sentences: Array<[ExplainResponse['refused'], string, ExplainResponse['scope']?]> = [
       ['limit-visitor', '이 브라우저의 이번 시간 한도를 다 썼습니다. 남은 횟수 0회, 다음 시간에 다시 실행할 수 있습니다'],
       ['limit-day', '오늘의 설명 한도 300회를 다 썼습니다. 내일(UTC) 다시 실행할 수 있습니다'],
+      ['limit-day', '이 네트워크 주소의 오늘 설명 한도를 다 썼습니다. 내일(UTC) 다시 실행할 수 있습니다', 'address'],
       ['failed', '설명을 만들지 못했습니다. 다시 실행해 주세요'],
       ['no-forecast', '설명할 가격 예측이 없습니다'],
     ];
-    for (const [refused, sentence] of sentences) {
+    for (const [refused, sentence, scope] of sentences) {
       cleanup();
-      await mount({ explain: () => json(explained({ forecast: summary(), made: false, refused, visitorLeft: refused === 'limit-visitor' ? 0 : 4 })) });
+      await mount({ explain: () => json(explained({ forecast: summary(), made: false, refused, ...(scope ? { scope } : {}), visitorLeft: refused === 'limit-visitor' ? 0 : 4 })) });
       const section = part(await card(), '[data-explanation]')!;
       fireEvent.click(within(section).getByRole('button', { name: '설명 실행' }));
       await waitFor(() => expect(part(section, '[data-explain-state]')?.textContent).toBe(sentence));
@@ -541,6 +554,15 @@ describe('ForecastCard explanation', () => {
     fireEvent.click(within(failed).getByRole('button', { name: '설명 실행' }));
     await waitFor(() => expect(part(failed, '[data-explain-state]')?.textContent).toBe('설명을 만들지 못했습니다. 다시 실행해 주세요'));
     expect((within(failed).getByRole('button', { name: '설명 실행' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('tells a browser that gets no visitor pass to allow cookies, and sends no explanation request', async () => {
+    const { calls } = await mount({ noPass: true, gets: { '/api/presence': { error: 'no-visitor' } } });
+    const section = part(await card(), '[data-explanation]')!;
+    fireEvent.click(within(section).getByRole('button', { name: '설명 실행' }));
+    await waitFor(() => expect(part(section, '[data-explain-state]')?.textContent).toBe('방문 확인이 되지 않아 설명을 실행하지 못했습니다. 이 사이트의 쿠키를 허용한 뒤 페이지를 새로 고쳐 주세요'));
+    expect(calls.filter((call) => call.path === EXPLAIN_PATH)).toHaveLength(0);
+    expect((within(section).getByRole('button', { name: '설명 실행' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('writes the screen and the explanation in English for an English reader', async () => {
@@ -587,7 +609,7 @@ describe('ForecastCard errors', () => {
     const withBacktest = { price: [accuracy('24h', { backtestN: 96 }), accuracy('7d')], score: [] };
     await mount({ gets: { [forecastPath(GPU)]: answer({ forecast: summary({ accuracy: withBacktest }) }) } });
     const found = await card();
-    expect([...found.querySelectorAll('[data-accuracy="price"] [data-backtest]')].map((p) => p.textContent)).toEqual(['24시간 뒤: 백테스트 표본 96개 포함']);
+    expect([...found.querySelectorAll('[data-accuracy="price"] [data-backtest]')].map((p) => p.textContent)).toEqual(['24시간 뒤: 백테스트 표본 96개 포함(한 예측 시점 기준)']);
   });
 
   it('says that nothing was evaluated yet for no rows and for rows without samples', async () => {
@@ -659,9 +681,9 @@ describe('ForecastCard series that could not be read', () => {
     fireEvent.click(within(lost(found)!).getByRole('button', { name: '다시 불러오기' }));
     await waitFor(() => expect(lost(found)).toBeNull());
     await waitFor(() => expect(lineOf('가격')).toBeDefined());
-    const rows = lineOf('가격')!['data'] as Array<{ t: number; value: number | null }>;
-    expect(rows.filter((row) => row.t < G * 1000).length).toBeGreaterThan(10);
-    expect(rows[0]?.value).toBeCloseTo(0.72, 9);
+    const rows = lineOf('가격')!['data'] as Array<Record<string, number | null>>;
+    expect(rows.filter((row) => (row['t'] ?? 0) < G * 1000).length).toBeGreaterThan(10);
+    expect(rows[0]?.['Spot 가격']).toBeCloseTo(0.72, 9);
   });
 
   it('says so in English', async () => {

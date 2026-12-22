@@ -68,7 +68,7 @@ How to write:
 - Say "median" (중앙값) and "range" (범위), not P10, P50 or P90.
 - Compare exactly. When the recommended AZ does not have the lowest 24-hour median of all, do not call it the lowest: say what it is the lowest among, or that it is the next lowest, the same way in both languages.
 - Use only what the JSON says. Add nothing about AWS capacity, events or other instance types.
-- Korean: polite formal sentences ending in -습니다, in plain words, with "권고" for recommending and "선택" for choosing. English: plain sentences. Both languages say the same thing, and the summary in each language has the word 추정 or "estimated".`;
+- Korean: polite formal sentences ending in -습니다, in plain words, with "권고" for recommending and "선택" for choosing. Korean words for the terms of the JSON: Region is 리전, history is 이력, interruption is 중단 빈도, discount is 할인율. Keep "placement score", Spot, On-Demand and AZ in Latin letters as they are (never 배치 점수, 확보 점수 or 온디맨드). Apart from those and the names of AZs, the Region, the instance type and the GPU, write no English word in a Korean sentence. English: plain sentences. Both languages say the same thing, and the summary in each language has the word 추정 or "estimated".`;
 
 const length = (text: string): number => [...text].length;
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -101,6 +101,29 @@ function interruptionForms(label: string | null): RegExp[] {
   return forms;
 }
 const PROMISE = /보장|확실|반드시|guarantee/i;
+/**
+ * Ways of saying that nothing is promised, which hold a word of PROMISE: that a forecast is
+ * uncertain, that something is not certain, that nothing is guaranteed. They are taken out before
+ * the promise is looked for, so a promise that stands next to one is still found. A caveat that
+ * is itself denied (불확실성이 없습니다, 불확실하지는 않습니다, 불확실성이 전혀 없습니다) is a promise and is left
+ * in: 불확실 counts as a caveat only when no denial follows it in its own clause, which ends at the
+ * sentence, at a comma or at 지만 (불확실하지만 … 않을 수 있습니다 is a caveat; 불확실하지만은 않습니다 is a denial).
+ */
+const CAVEATS = [
+  /불확실(?!(?:(?!지만(?!은))[^.!?,])*(?:없|않|아니|아닌|아닙|사라))/g,
+  /(?<!불)확실(?:하지|하지는|하진|치|치는)\s?(?:않|못)/g,
+  /(?<!불)확실하다고\s?(?:(?:말|단정)?할\s?수(?:는)?\s?없|(?:보기|말하기|하기)(?:는)?\s?어렵)/g,
+  /보장(?:하지|하지는|하진|되지|되지는|되진)\s?(?:않|못)/g,
+  /보장(?:할|될)\s?수(?:는)?\s?없/g,
+  /보장(?:은|이)\s?(?:없|아닙니다|아니)/g,
+  /\b(?:not|never|no|cannot|can't|can not|doesn't|does not|don't|do not|isn't|is not|aren't|are not|without)\s+(?:a\s+|any\s+|be\s+)?guarantee(?:d|s)?\b/gi,
+];
+/** True when the text promises an outcome: a word of PROMISE outside a caveat. */
+function promises(text: string): boolean {
+  let rest = text;
+  for (const caveat of CAVEATS) rest = rest.replace(caveat, ' ');
+  return PROMISE.test(rest);
+}
 
 /** True when the text has a digit outside the names of the input and the prompt, and the periods and levels they name. */
 function hasNumber(text: string, input: ExplainInput): boolean {
@@ -124,7 +147,7 @@ export function checkExplanation(input: ExplainInput, out: Explanation): Explain
   if (texts.some((t) => t.trim() === '')) return 'length';
   if (summaries.some((t) => length(t) > SUMMARY_MAX) || rationales.some((t) => length(t) > RATIONALE_MAX)) return 'length';
   if (texts.some((t) => hasNumber(t, input))) return 'digits';
-  if (texts.some((t) => PROMISE.test(t))) return 'wording';
+  if (texts.some(promises)) return 'wording';
   return null;
 }
 

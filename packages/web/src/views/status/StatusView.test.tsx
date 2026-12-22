@@ -408,7 +408,7 @@ describe('StatusView GPU score grid', () => {
   it('shows the best score of every GPU model in every region under the comparison, in the GPU view of all regions', async () => {
     const { container } = await mount('/?region=all&mode=gpu');
     const box = scores(container)!;
-    expect(within(box).getByRole('heading', { name: 'GPU 모델별 확보 점수' })).toBeDefined();
+    expect(within(box).getByRole('heading', { name: 'GPU 모델별 placement score' })).toBeDefined();
     expect(box.querySelector('[data-chart="scores"]')).not.toBeNull();
     expect(panel(container, 'regions')!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 

@@ -15,9 +15,11 @@ const hourOf = (t: number): number => Math.floor(t / 3600);
 export interface Limits {
   /**
    * Counts one call. `visitor` is null for a run of the daily list, which counts for the day
-   * only. `at` is the time the call is counted for: now when left out.
+   * only. `at` is the time the call is counted for: now when left out. `limit-address` is the
+   * answer of a caller that also counts by network address (the API does); the limits of the
+   * table never give it.
    */
-  reserve(visitor: string | null, at?: number): Promise<{ ok: true } | { ok: false; reason: 'limit-day' | 'limit-visitor' }>;
+  reserve(visitor: string | null, at?: number): Promise<{ ok: true } | { ok: false; reason: 'limit-day' | 'limit-visitor' | 'limit-address' }>;
   /** Takes back a counted call that used nothing. `at` is the time it was counted for. */
   release(visitor: string | null, at?: number): Promise<void>;
   usage(): Promise<{ day: string; used: number; limit: number }>;

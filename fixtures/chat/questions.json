@@ -1,5 +1,5 @@
 {
-  "about": "Questions of scripts/chat-measure.mjs. The tool results are fixed: built once from development data (scripts/make-dev-data.mjs --now 1797811200) in the shape the tools of the chat return. required: at least one of these tools is called (empty: no tool at all). allowed: no other tool is called. results: the answer a tool gets, the first entry whose tool and match fit the input. expect: regular expressions the answer has to match.",
+  "about": "Questions of scripts/chat-measure.mjs. The tool results are fixed: built once from development data (scripts/make-dev-data.mjs --now 1797811200) in the shape the tools of the chat return. required: at least one of these tools is called (empty: no tool at all). allowed: no other tool is called. results: the answer a tool gets, the first entry whose tool and match fit the input. expect: regular expressions the answer has to match. The question forecast is the exception: no development data holds a forecast of its type, so the result of get_forecast is what the tool returns for a forecast written by hand, with the numbers of the question one-type.",
   "now": 1797811500,
   "questions": [
     {
@@ -488,6 +488,190 @@
       "results": [],
       "expect": [
         "Spot|스팟"
+      ]
+    },
+    {
+      "id": "forecast",
+      "ko": "g6e.4xlarge의 서울 리전 Spot 가격과 placement score가 내일과 일주일 뒤에 어떻게 될지 예측을 알려 주세요.",
+      "en": "What is the forecast of the Spot price and the placement score of g6e.4xlarge in the Seoul region for tomorrow and for a week from now?",
+      "allowed": [
+        "get_forecast",
+        "get_instance"
+      ],
+      "required": [
+        "get_forecast"
+      ],
+      "expect": [
+        "1\\.863",
+        "1\\.912",
+        "ap-northeast-2a"
+      ],
+      "results": [
+        {
+          "tool": "get_forecast",
+          "match": null,
+          "result": {
+            "available": true,
+            "estimate": true,
+            "madeAt": "2026-12-20T23:25:00Z",
+            "model": "chronos-3-base@b65dbfd2",
+            "price": {
+              "lowestAz": "ap-northeast-2a",
+              "azs": [
+                {
+                  "az": "ap-northeast-2a",
+                  "atForecastTime": 1.8599,
+                  "avg7d": 1.8412,
+                  "historyDays": 90,
+                  "horizons": [
+                    {
+                      "horizon": "24h",
+                      "at": "2026-12-21T23:25:00Z",
+                      "p10": 1.8211,
+                      "p50": 1.8634,
+                      "p90": 1.9342,
+                      "direction": "flat"
+                    },
+                    {
+                      "horizon": "7d",
+                      "at": "2026-12-27T23:25:00Z",
+                      "p10": 1.7903,
+                      "p50": 1.9127,
+                      "p90": 2.0815,
+                      "direction": "up"
+                    }
+                  ]
+                },
+                {
+                  "az": "ap-northeast-2c",
+                  "atForecastTime": 1.9104,
+                  "avg7d": 1.923,
+                  "historyDays": 90,
+                  "horizons": [
+                    {
+                      "horizon": "24h",
+                      "at": "2026-12-21T23:25:00Z",
+                      "p10": 1.8705,
+                      "p50": 1.9088,
+                      "p90": 1.9761,
+                      "direction": "flat"
+                    },
+                    {
+                      "horizon": "7d",
+                      "at": "2026-12-27T23:25:00Z",
+                      "p10": 1.8102,
+                      "p50": 1.8846,
+                      "p90": 2.0333,
+                      "direction": "down"
+                    }
+                  ]
+                }
+              ],
+              "noForecast": [
+                {
+                  "az": "ap-northeast-2b",
+                  "reason": "short"
+                }
+              ]
+            },
+            "score": {
+              "scope": "region",
+              "config": "type",
+              "atForecastTime": 3,
+              "avg7d": 3.4,
+              "historyDays": 2,
+              "horizons": [
+                {
+                  "horizon": "24h",
+                  "at": "2026-12-21T23:25:00Z",
+                  "p10": 2.4,
+                  "p50": 3.1,
+                  "p90": 4.2,
+                  "direction": "flat"
+                },
+                {
+                  "horizon": "7d",
+                  "at": "2026-12-27T23:25:00Z",
+                  "p10": 2.1,
+                  "p50": 3.3,
+                  "p90": 5,
+                  "direction": "flat"
+                }
+              ]
+            },
+            "scoreMissing": null,
+            "explanation": {
+              "madeAt": "2026-12-20T23:31:00Z",
+              "recommendedAz": "ap-northeast-2a",
+              "confidence": "medium"
+            },
+            "accuracy": {
+              "price": [
+                {
+                  "horizon": "24h",
+                  "scope": "group",
+                  "samples": 5200,
+                  "errorPct": 2.1,
+                  "rangeHitPct": 76
+                },
+                {
+                  "horizon": "7d",
+                  "scope": "group",
+                  "samples": 5200,
+                  "errorPct": 6.8,
+                  "rangeHitPct": 71
+                }
+              ],
+              "score": []
+            },
+            "units": "Every value is an estimate. price is the Spot price in USD per hour by Availability Zone (az), the AZ with the lowest p50 in 24 hours first; lowestAz names it. atForecastTime is the value when the forecast was made (madeAt) and avg7d the average of the 7 days before it. p10, p50 and p90 are the estimated range and its middle at the time at; direction compares p50 with atForecastTime. score is the placement score of the whole region, 1 to 10, in the same form. historyDays is how many days of history the forecast read: under 14 it is for reference only. accuracy is how earlier forecasts did: errorPct is the mean error of p50 in percent of the actual value, rangeHitPct the share of actual values inside p10 to p90 (80 is expected); scope own means the samples are of this series, group of all series of its kind. explanation is the stored reading of the price forecast: the AZ it recommends by price and its confidence. A part that is null has no forecast: scoreMissing and noForecast say why."
+          }
+        },
+        {
+          "tool": "get_instance",
+          "match": null,
+          "result": {
+            "type": "g6e.4xlarge",
+            "spec": {
+              "vcpu": 16,
+              "memGiB": 128,
+              "arch": [
+                "x86_64"
+              ],
+              "gpu": "1x L40S, 44.7 GiB in all"
+            },
+            "regions": [
+              {
+                "region": "ap-northeast-2",
+                "spot": 1.8599,
+                "az": "ap-northeast-2a",
+                "onDemand": 3.0042,
+                "savingsPct": 38,
+                "interruption": ">20%",
+                "score": 3,
+                "survival24hEstimate": "99.3% or less",
+                "azPrices": [
+                  {
+                    "az": "ap-northeast-2a",
+                    "spot": 1.8599
+                  },
+                  {
+                    "az": "ap-northeast-2b",
+                    "spot": 1.8832
+                  }
+                ]
+              }
+            ],
+            "collected": {
+              "ap-northeast-2": {
+                "pricesAt": "2026-12-20T23:59:00Z",
+                "scoresAt": "2026-12-20T23:30:20Z",
+                "advisorAt": "2026-12-20T04:00:00Z"
+              }
+            },
+            "units": "spot and onDemand are USD per hour; spot is the price of one Availability Zone (az), the cheapest of the region. interruption, score and survival24hEstimate are for the whole region, not for an AZ. survival24hEstimate is an estimate of running 24 hours without an interruption. advisorAt is when the interruption frequency was collected."
+          }
+        }
       ]
     }
   ]

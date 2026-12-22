@@ -9,7 +9,7 @@ export interface ExplainOutcome {
   /** the new explanation, or the stored one when none was made */
   explanation: ForecastExplanation | null;
   made: boolean;
-  refused: 'limit-day' | 'limit-visitor' | 'failed' | null;
+  refused: 'limit-day' | 'limit-visitor' | 'limit-address' | 'failed' | null;
   /** why the call failed, for the log */
   failure?: ExplainFailure;
   /** of a call that failed: false only when it is known that the request used no tokens */

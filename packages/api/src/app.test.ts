@@ -30,7 +30,7 @@ afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 const config = (over: Partial<Config> = {}): Config => ({
   port: 8080, region: 'ap-northeast-2', tableName: 't', bucketName: 'b', dataDir: null,
   cognito: { domain: DOMAIN, clientId: 'client-1', userPoolId: 'ap-northeast-2_AbCdEfGhI' },
-  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS, ...over,
+  cookieKeySecretId: 'secret', publicBaseUrl: 'https://app.example.com', staticDir, devAuth: false, access: 'login', apiRequestsPerMinute: 240, logLevel: 'info', forecast: { perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'low' }, chat: CHAT_DEFAULTS, ...over,
 });
 const make = (over: Partial<AppDeps> = {}) =>
   buildApp({ config: config(), objects: new MemoryObjectStore(), table: new MemoryTableStore(), cookieKey: key, now: () => NOW, ...over });

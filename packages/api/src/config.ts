@@ -27,7 +27,7 @@ export interface Config {
    * The explanations of the forecasts: how many may be made a UTC day for everyone and an hour for
    * one visitor, how long one is returned as it is, and the effort the model is asked with.
    */
-  forecast: { perDay: number; perVisitorHour: number; cacheSec: number; effort: Effort };
+  forecast: { perDay: number; perVisitorHour: number; perAddressDay: number; cacheSec: number; effort: Effort };
   /** the chat: its switch, its limits and the model it asks */
   chat: {
     /** false answers every question with 503 chat-off */
@@ -37,6 +37,8 @@ export interface Config {
     /** questions of one address in one window, whoever asks them */
     perAddress: number;
     windowSec: number;
+    /** questions of one address in one UTC day, whoever asks them; counted in each Pod */
+    perAddressDay: number;
     /** questions of one UTC day, over all Pods */
     perDay: number;
     /** answers one Pod streams at the same time */
@@ -56,7 +58,7 @@ export interface Config {
  * of 2026-12-21 chose (median first answer text 1.9 s, 15 of 15 runs passed).
  */
 export const CHAT_DEFAULTS: Config['chat'] = {
-  enabled: true, perVisitor: 30, perAddress: 90, windowSec: 600, perDay: 2000, maxConcurrent: 8,
+  enabled: true, perVisitor: 30, perAddress: 90, windowSec: 600, perAddressDay: 200, perDay: 2000, maxConcurrent: 8,
   model: 'global.anthropic.claude-haiku-5-5', effort: 'medium', thinking: 'disabled', fakeModel: false,
 };
 
@@ -149,6 +151,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     perVisitor: count('CHAT_PER_VISITOR', CHAT_DEFAULTS.perVisitor),
     perAddress: count('CHAT_PER_ADDRESS', CHAT_DEFAULTS.perAddress),
     windowSec: count('CHAT_WINDOW_SEC', CHAT_DEFAULTS.windowSec),
+    perAddressDay: count('CHAT_PER_ADDRESS_DAY', CHAT_DEFAULTS.perAddressDay),
     perDay: count('CHAT_PER_DAY', CHAT_DEFAULTS.perDay),
     maxConcurrent: count('CHAT_MAX_CONCURRENT', CHAT_DEFAULTS.maxConcurrent),
     model: chatModel,
@@ -176,6 +179,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const forecast = {
     perDay: whole('FORECAST_PER_DAY', 300, 0, 100_000),
     perVisitorHour: whole('FORECAST_PER_VISITOR_HOUR', 10, 0, 1000),
+    // by network address and in each Pod: a browser that drops its cookie is a new visitor every time
+    perAddressDay: whole('FORECAST_PER_ADDRESS_DAY', 20, 1, 100_000),
     cacheSec: whole('FORECAST_CACHE_HOURS', 12, 1, 720) * 3600,
     effort,
   };

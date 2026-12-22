@@ -83,6 +83,8 @@ describe('Visitors', () => {
     expect(note.textContent).toContain('집계 기준');
     expect(note.textContent).toContain('현재 접속은 최근 90초 안에 신호를 보낸 브라우저 수입니다');
     expect(note.textContent).toContain('누적 방문은 이 사이트의 쿠키로 구분한 브라우저 수입니다');
+    // what the cookie is used for, and what stays in the browser
+    expect(note.querySelector('[data-cookie]')?.textContent).toBe('쿠키 sm_visitor는 방문 집계와 챗봇, 예측 설명의 사용 한도 확인에만 씁니다. 관심 타입, 언어, 테마 설정은 이 브라우저에만 저장합니다');
     expect(note.querySelector('[data-since]')?.textContent).toBe(date(NOW - 3 * 86_400));
     expect(note.querySelector('[data-checked]')?.textContent).toBe(clock(NOW));
   });

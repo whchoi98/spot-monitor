@@ -73,14 +73,20 @@ export function clearChat(): void {
  * still being written stays out with that answer: the model would read half an answer as its own.
  */
 export function turnsFor(list: ChatMessage[], question: string): ChatTurn[] {
+  /** The first `max` UTF-16 units, without the first half of a character that needs two (an emoji): half of one is not valid text for the server. */
+  const cut = (text: string, max: number): string => {
+    const head = text.slice(0, max);
+    const last = head.charCodeAt(head.length - 1);
+    return text.length > max && last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+  };
   const pairs: Array<[ChatTurn, ChatTurn]> = [];
   for (let i = 0; i + 1 < list.length; i++) {
     const asked = list[i];
     const answered = list[i + 1];
     if (asked?.role !== 'user' || answered?.role !== 'assistant' || answered.state !== 'done') continue;
-    const text = answered.text.slice(0, MAX_ANSWER_CHARS);
+    const text = cut(answered.text, MAX_ANSWER_CHARS);
     if (asked.text.trim() === '' || text.trim() === '') continue;
-    pairs.push([{ role: 'user', text: asked.text.slice(0, CHAT.maxQuestionChars) }, { role: 'assistant', text }]);
+    pairs.push([{ role: 'user', text: cut(asked.text, CHAT.maxQuestionChars) }, { role: 'assistant', text }]);
     i++;
   }
   const kept = pairs.slice(-Math.floor(CHAT.maxTurns / 2));

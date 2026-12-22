@@ -15,6 +15,9 @@
 # CronJobs resume and removes the record. Without a record off leaves the Deployment alone: a
 # serving that scripts/deploy.sh forecast --off stopped stays stopped. scripts/deploy.sh forecast
 # applies 0 Pods while a pause is on and records 1 Pod for off.
+#
+# The forecast CronJob calls that Deployment, so off resumes it only when the Deployment has a
+# Pod afterwards. At 0 Pods it stays suspended, and scripts/deploy.sh forecast starts both.
 set -u
 # shellcheck disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/deploy.sh"
@@ -72,24 +75,37 @@ stop_serving() {
   fi
   [ "$pods" = 0 ] || scale_serving 0
 }
-# off: the recorded Pods come back and the record goes; without a record nothing is started
+# off: the recorded Pods come back and the record goes; without a record nothing is started.
+# after: the Pods the Deployment has once this is over.
 start_serving() {
   if [ -z "$kept" ]; then
     echo "$CHRONOS_NAME: left at $pods Pods: no pause recorded its Pods. scripts/deploy.sh forecast starts it."
     return 0
   fi
   if [ "$kept" != "$pods" ]; then scale_serving "$kept" || return 1; fi
+  after=$kept
   if ! kube -n "$NAMESPACE" annotate "deployment/$CHRONOS_NAME" "$PAUSE_RECORD-" >/dev/null; then
     echo "$CHRONOS_NAME: the pause record could not be removed" >&2
     failed=1
   fi
 }
 
-failed=0
+# suspend_of <CronJob>: the value this run sets. The forecast job has no Pod to call while the
+# serving Deployment is at 0 Pods, so off keeps it suspended there.
+suspend_of() {
+  if [ "$value" = false ] && [ "$serving" = 1 ] && [ "$after" = 0 ] && [ "$1" = "$FORECAST_CRONJOB" ]; then echo true; else echo "$value"; fi
+}
+
+failed=0; after=$pods
 if [ "$serving" = 1 ] && [ "$value" = false ]; then start_serving; fi
 for job in $jobs; do
-  if kube -n "$NAMESPACE" patch "$job" --type merge -p "{\"spec\":{\"suspend\":$value}}" >/dev/null; then
-    echo "${job##*/}: suspended: $value"
+  want=$(suspend_of "${job##*/}")
+  if kube -n "$NAMESPACE" patch "$job" --type merge -p "{\"spec\":{\"suspend\":$want}}" >/dev/null; then
+    if [ "$want" = "$value" ]; then
+      echo "${job##*/}: suspended: $value"
+    else
+      echo "${job##*/}: suspended: true: $CHRONOS_NAME has 0 Pods. scripts/deploy.sh forecast starts both."
+    fi
   else
     echo "${job##*/}: could not be changed" >&2
     failed=1

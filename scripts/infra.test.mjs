@@ -343,9 +343,13 @@ describe('infra/k8s', () => {
       ACCESS: 'public',
       // how hard Sonnet 5.5 works on an explanation; the API asks for one, the serving server it never calls
       FORECAST_EFFORT: 'low',
+      // explanations one address may have made in one UTC day, in each Pod
+      FORECAST_PER_ADDRESS_DAY: '20',
       // the chat: the limits a visitor, an address and a day have, and the pair the measurement chose
       CHAT_PER_VISITOR: '30',
       CHAT_PER_ADDRESS: '90',
+      // one address in one UTC day, in each Pod: a tenth of the site's day
+      CHAT_PER_ADDRESS_DAY: '200',
       CHAT_PER_DAY: '2000',
       CHAT_EFFORT: 'medium',
       CHAT_THINKING: 'disabled',

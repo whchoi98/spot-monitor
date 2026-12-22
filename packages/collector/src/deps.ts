@@ -81,7 +81,9 @@ export function forecastDeps(env: NodeJS.ProcessEnv): Pick<Deps, 'engine' | 'exp
     },
   };
   let explainer: Explainer | null = null;
-  const perDay = Number(env['FORECAST_PER_DAY']);
+  // an empty value is an unset one, as the API reads it: Number('') would be 0, which turns the explanations off
+  const raw = env['FORECAST_PER_DAY']?.trim();
+  const perDay = raw ? Number(raw) : Number.NaN;
   return {
     engine: url ? makeHttpEngine({ url }) : noServer,
     explainer: {
