@@ -378,6 +378,21 @@
   text-align: center;
 }
 
+/* as tall as one row of the groups that take its place */
+.wait {
+  min-height: 196px;
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .small {
   font-size: var(--fs-12);
 }

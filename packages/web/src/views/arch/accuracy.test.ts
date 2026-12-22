@@ -33,6 +33,10 @@ describe('accuracyGroups', () => {
     expect(group!.bars.map((b) => b.share)).toEqual([0, 0, 0]);
     expect(group!.verdict).toBe('same');
   });
+  it('counts the samples of the backtest apart: they are no forecasts this site has shown', () => {
+    const groups = accuracyGroups(summary([row('24h', 1, 2, 3), row('7d', 1, 2, 3, { n: 120, backtestN: 90 })]));
+    expect(groups.map((g) => [g.n, g.backtestN])).toEqual([[100, 0], [120, 90]]);
+  });
   it('leaves out a row with a value that is not a number', () => {
     expect(accuracyGroups(summary([row('24h', Number.NaN, 1, 2), row('7d', 1, 2, 3)])).map((g) => g.horizon)).toEqual(['7d']);
   });

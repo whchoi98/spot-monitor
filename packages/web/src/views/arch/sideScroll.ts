@@ -16,6 +16,11 @@ export function spanLeft(span: Span, drawingWidth: number, windowWidth: number):
   return Math.min(Math.max(0, left), Math.max(0, drawingWidth - windowWidth));
 }
 
+/** Whether the visitor wants no movement: by the button of the screen, or by a setting of the system. */
+function isStill(el: Element): boolean {
+  return el.closest('[data-motion="off"]') != null || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * Scrolls a box sideways to the part of its drawing (its first child) that a step is about, where
  * the drawing is wider than the box. `units` is the width of the drawing in its own units.
@@ -27,6 +32,6 @@ export function useSideScroll(box: RefObject<HTMLElement | null>, span: Span | n
     const width = el?.firstElementChild?.getBoundingClientRect().width ?? 0;
     if (from == null || !el || width <= el.clientWidth) return;
     const scale = width / units;
-    el.scrollTo({ left: spanLeft({ from: from * scale, to: to * scale, first: first * scale }, width, el.clientWidth), behavior: 'smooth' });
+    el.scrollTo({ left: spanLeft({ from: from * scale, to: to * scale, first: first * scale }, width, el.clientWidth), behavior: isStill(el) ? 'auto' : 'smooth' });
   }, [box, from, to, first, units]);
 }

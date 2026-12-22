@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { ForecastResponse, StatusResponse } from '@spot-monitor/shared';
-import { useResource } from '../../app/useResource.js';
+import { reloadResource, useResource } from '../../app/useResource.js';
 import { STATUS_PATH } from '../collect/CollectView.js';
 import { forecastPath } from '../forecast/cards.js';
+import { loadState } from '../status/regionState.js';
 import { AccuracyPanel } from './AccuracyPanel.js';
 import styles from './ArchView.module.css';
 import { ChoicesPanel } from './ChoicesPanel.js';
@@ -11,6 +12,7 @@ import { FlowPanel } from './FlowPanel.js';
 import { ModelPanel } from './ModelPanel.js';
 import { useArchText } from './useArchText.js';
 
+const FORECAST_PATH = forecastPath(EXAMPLE_TYPE, EXAMPLE_REGION);
 const STATUS_REFRESH_MS = 60_000;
 /** The forecast job runs once an hour: well inside that. */
 const FORECAST_REFRESH_MS = 5 * 60_000;
@@ -23,7 +25,7 @@ const FORECAST_REFRESH_MS = 5 * 60_000;
 export function ArchView() {
   const t = useArchText();
   const status = useResource<StatusResponse>(STATUS_PATH, { refreshMs: STATUS_REFRESH_MS });
-  const forecast = useResource<ForecastResponse>(forecastPath(EXAMPLE_TYPE, EXAMPLE_REGION), { refreshMs: FORECAST_REFRESH_MS });
+  const forecast = useResource<ForecastResponse>(FORECAST_PATH, { refreshMs: FORECAST_REFRESH_MS });
   const summary = forecast.data?.forecast ?? null;
   const [motion, setMotion] = useState(true);
 
@@ -38,7 +40,7 @@ export function ArchView() {
         }
       />
       <ModelPanel summary={summary} />
-      <AccuracyPanel summary={summary} />
+      <AccuracyPanel summary={summary} state={loadState(forecast)} onRetry={() => reloadResource(FORECAST_PATH)} />
       <ChoicesPanel />
     </div>
   );

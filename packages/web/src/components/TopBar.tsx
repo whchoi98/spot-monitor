@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { LANG_NAMES, type Lang, type MessageKey } from '@spot-monitor/shared';
 import { usePrefs, type ThemePref } from '../app/prefs.js';
 import { routeLink, useRoute } from '../app/router.js';
@@ -31,11 +32,27 @@ const LANG_OPTIONS: ReadonlyArray<SegmentedOption<Lang>> = (['ko', 'en'] as cons
   ),
 }));
 
+/** On a narrow screen the names of the screens scroll: brings the current one into view, with a part of its neighbours to show that there are more. */
+function showCurrent(nav: HTMLElement | null): void {
+  const link = nav?.querySelector('[aria-current="page"]');
+  if (!nav || !link) return;
+  const [box, at] = [nav.getBoundingClientRect(), link.getBoundingClientRect()];
+  if (at.left >= box.left && at.right <= box.right) return;
+  nav.scrollLeft += (at.left + at.right - box.left - box.right) / 2;
+}
+
 /** App name, screen switch, type search, language, theme and sign-out: the same on every screen. */
 export function TopBar() {
   const { lang, setLang, theme, setTheme, t } = usePrefs();
   const { path } = useRoute();
   const chatOpen = useChatOpen();
+  const nav = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    showCurrent(nav.current);
+    // the names have another width once their font is there
+    void document.fonts?.ready.then(() => showCurrent(nav.current));
+  }, [path, lang]);
 
   const themeOptions: ReadonlyArray<SegmentedOption<ThemePref>> = [
     { value: 'light', label: t('theme.light'), face: <SunIcon /> },
@@ -50,7 +67,7 @@ export function TopBar() {
           <a className={styles.brand} {...routeLink('/')}>
             {t('app.name')}
           </a>
-          <nav className={styles.nav} aria-label={t('nav.label')}>
+          <nav ref={nav} className={styles.nav} aria-label={t('nav.label')}>
             {SCREENS.map((screen) => (
               <a
                 key={screen.path}

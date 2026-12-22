@@ -13,6 +13,8 @@ export interface AccuracyGroup {
   kind: 'price' | 'score';
   horizon: Horizon;
   n: number;
+  /** how many of the samples were computed later for a time in the past */
+  backtestN: number;
   scope: ForecastAccuracy['scope'];
   bars: AccuracyBar[];
   /** the model against the better of the two simple forecasts, by the numbers the screen shows */
@@ -36,6 +38,6 @@ export function accuracyGroups(summary: ForecastSummary | null): AccuracyGroup[]
     const rows = summary.accuracy[kind].filter((row) => row.n > 0 && [row.mape, row.mapePrev, row.mapeAvg7].every(Number.isFinite));
     const longest = Math.max(0, ...rows.flatMap((row) => [row.mape, row.mapePrev, row.mapeAvg7]));
     const bar = (id: AccuracyBar['id'], pct: number): AccuracyBar => ({ id, pct, share: longest > 0 ? pct / longest : 0 });
-    return rows.map((row) => ({ kind, horizon: row.horizon, n: row.n, scope: row.scope, bars: [bar('model', row.mape), bar('prev', row.mapePrev), bar('avg7', row.mapeAvg7)], verdict: verdictOf(row) }));
+    return rows.map((row) => ({ kind, horizon: row.horizon, n: row.n, backtestN: row.backtestN, scope: row.scope, bars: [bar('model', row.mape), bar('prev', row.mapePrev), bar('avg7', row.mapeAvg7)], verdict: verdictOf(row) }));
   });
 }

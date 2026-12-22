@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { CHAT, CONTEXT_STEPS, MIN_STEPS, PATH_STEPS, PREDICTION_STEPS, REGIONS, TOOL_NAMES } from '@spot-monitor/shared';
+import { CHAT, CONTEXT_STEPS, MIN_STEPS, PATH_STEPS, PREDICTION_STEPS, REGIONS, TOOL_NAMES, en, ko } from '@spot-monitor/shared';
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT_REFRESH_MS } from '../status/regionState.js';
 import { FACTS, archParams } from './facts.js';
@@ -51,6 +51,19 @@ describe('FACTS', () => {
     expect(FACTS).toMatchObject({ regions: REGIONS.length, pathSteps: PATH_STEPS.length, tools: TOOL_NAMES.length, modelCalls: CHAT.maxModelCalls });
     // the texts name the first and the last of the stored steps
     expect([PATH_STEPS[0], PATH_STEPS.at(-1)]).toEqual([6, FACTS.horizonSteps]);
+  });
+  it('says every series is forecast every hour, which holds while the general types are one group', () => {
+    expect((JSON.parse(text('packages/collector/src/config/forecast.json')) as { generalGroups: number }).generalGroups).toBe(1);
+  });
+  it('names the models that write the explanations and answer in the chat as they are set', () => {
+    const named = (path: string): string => {
+      const [, family = '', major, minor] = /'global\.anthropic\.claude-([a-z]+)-(\d+)-(\d+)'/.exec(text(path)) ?? [];
+      return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}.${minor}`;
+    };
+    for (const messages of [ko, en]) {
+      expect(messages['arch.forecast.explain.text']).toContain(named('packages/forecast/src/explain.ts'));
+      expect(messages['arch.chat.think.text']).toContain(named('packages/api/src/config.ts'));
+    }
   });
 });
 

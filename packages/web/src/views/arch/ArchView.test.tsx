@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HOME_REGION, PATH_STEPS, REGIONS, en, ko, type ForecastAccuracy, type ForecastSummary, type MessageKey } from '@spot-monitor/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetBrowser, stubApi } from '../../testing/dom.js';
@@ -183,10 +183,33 @@ describe('the accuracy panel', () => {
     expect(groups[0]!.textContent).not.toContain(ko['arch.accuracy.group']);
     expect(within(panel()).getByRole('link', { name: ko['arch.accuracy.more'] }).getAttribute('href')).toBe(`/forecast?region=${HOME_REGION}&type=${TYPE}`);
   });
-  it('says that there is nothing to compare yet', async () => {
-    await mount('/architecture', { '/api/status': STATUS });
+  it('says how many of the samples come from the backtest, only where there are some', async () => {
+    const accuracy = { price: [error({}), error({ horizon: '7d', n: 120, backtestN: 90 })], score: [] };
+    await mount('/architecture', { ...DATA, [FORECAST_PATH]: { ...DATA[FORECAST_PATH] as object, forecast: summary({ accuracy }) } });
+    const [day, week] = [...panel().querySelectorAll('[data-group]')];
+    expect(day!.textContent).not.toContain('백테스트');
+    expect(week!.textContent).toContain('표본 120개. 이 중 90개는 과거 시점으로 돌아가 계산한 백테스트');
+  });
+  it('says that there is nothing to compare yet when the site answers without a forecast', async () => {
+    await mount('/architecture', { ...DATA, [FORECAST_PATH]: { ...DATA[FORECAST_PATH] as object, forecast: null } });
     expect(panel().textContent).toContain(ko['arch.accuracy.none']);
     expect(panel().querySelector('[data-group]')).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: ko['error.retry'] })).toBeNull();
+  });
+  it('says that it is loading while the answer is on its way', async () => {
+    await mount('/architecture', { ...DATA, [FORECAST_PATH]: () => new Promise(() => undefined) });
+    expect(panel().textContent).toContain(ko['status.loading']);
+    expect(panel().textContent).not.toContain(ko['arch.accuracy.none']);
+  });
+  it('says that the errors could not be loaded, and asks again from its button', async () => {
+    const answers: Record<string, unknown> = { ...DATA, [FORECAST_PATH]: () => new Response('{}', { status: 503 }) };
+    await mount('/architecture', answers);
+    expect(panel().textContent).toContain(ko['error.loadFailed']);
+    expect(panel().textContent).not.toContain(ko['arch.accuracy.none']);
+    answers[FORECAST_PATH] = DATA[FORECAST_PATH];
+    fireEvent.click(within(panel()).getByRole('button', { name: ko['error.retry'] }));
+    await waitFor(() => expect(panel().querySelectorAll('[data-group]')).toHaveLength(3));
+    expect(panel().textContent).not.toContain(ko['error.loadFailed']);
   });
 });
 
@@ -210,6 +233,37 @@ describe('the messages of the screen', () => {
       for (const text of [ko[key], en[key]]) expect(text, key).not.toMatch(/\b\d{12}\b|cloudfront\.net|amazonaws|icn-eks|arn:|x-origin|x-visitor|x-spot-monitor|namespace|네임스페이스/i);
     }
   });
+  it('claim no more than the system does', () => {
+    // each of these stood on the screen once and was not true
+    const untrue = [
+      /바뀐 시점만|바뀐 값만|바뀔 때만|다를 때만/, // a price is stored whenever AWS publishes one, also the same again
+      /DB 조회 없음|데이터베이스를 조회하지 않습니다/, // the status, the visitors and the charts read DynamoDB
+      /지난 예측/, // samples of the backtest are no forecasts of the past
+      /설명만 씁니다|언어 모델이 숫자를/, // the explanation also names an AZ and a confidence
+      /^(?!.*CloudFront는).*데이터는 캐시하지 않습니다/, // the browser keeps some of it
+      /그 타입의 화면으로 연결/, // the links stand under the answer
+      /only when (it|they) changes?|changes only/i,
+      /no database|reads no data/i,
+      /earlier forecasts/i,
+      /explanation only|makes no numbers/i,
+      /is never cached/i,
+      /named in it links/i,
+    ];
+    for (const key of keys) for (const text of [ko[key], en[key]]) for (const claim of untrue) expect(text, key).not.toMatch(claim);
+  });
+  it('name what a reader would otherwise miss', () => {
+    const says = (key: MessageKey, korean: RegExp, english: RegExp) => {
+      expect(ko[key], key).toMatch(korean);
+      expect(en[key], key).toMatch(english);
+    };
+    says('arch.view.page.text', /CloudFront는 .*캐시하지 않습니다/, /CloudFront never caches/);
+    says('arch.view.history.text', /수집 상태와 접속자 수도/, /status .*visitors/);
+    says('arch.forecast.explain.text', /권고 AZ, 신뢰도/, /AZ it recommends .*confidence/);
+    // one forecast a day is compared, not each of the 24
+    says('arch.forecast.check.text', /그날\(UTC\)의 첫 예측/, /first forecast of each day \(UTC\)/);
+    says('arch.collect.snapshot.text', /모델 정보는 따로/, /Model details are stored apart/);
+    says('arch.chat.stream.text', /답변 아래/, /[Uu]nder the answer/);
+  });
   it('explain every flow, every step and every component', () => {
     const has = (key: string) => expect(Object.hasOwn(ko, key), key).toBe(true);
     for (const flow of FLOW_IDS) {
@@ -226,7 +280,7 @@ describe('the messages of the screen', () => {
     const { archParams } = await import('./facts.js');
     const { translate } = await import('@spot-monitor/shared');
     // these get their values from what the screen has read
-    const own = new Set<string>(['arch.model.example', 'arch.accuracy.lead', 'arch.accuracy.price', 'arch.accuracy.score', 'arch.accuracy.n']);
+    const own = new Set<string>(['arch.model.example', 'arch.accuracy.lead', 'arch.accuracy.price', 'arch.accuracy.score', 'arch.accuracy.n', 'arch.accuracy.backtest']);
     for (const lang of ['ko', 'en'] as const) {
       for (const key of keys) if (!own.has(key)) expect(translate(lang, key, archParams(lang)), key).not.toMatch(/\{\w+\}/);
     }

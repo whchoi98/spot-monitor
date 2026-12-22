@@ -77,7 +77,10 @@ test('the steps play one after another by themselves', async ({ page }) => {
   await open(page);
   await flow(page).locator('[data-play]').click();
   await expect(step(flow(page), 'page')).toHaveAttribute('aria-pressed', 'true');
+  // the text of the first step is longer than the shortest time of a step
   await page.clock.runFor(6_100);
+  await expect(step(flow(page), 'page')).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.runFor(3_000);
   await expect(step(flow(page), 'request')).toHaveAttribute('aria-pressed', 'true');
   await expect(flow(page).locator('[data-play]')).toHaveText(msg('ko', 'arch.pause'));
 });
@@ -96,6 +99,49 @@ test('on a phone a chosen step brings the component its data starts from into th
         }),
       )
       .toBe(true);
+  }
+});
+
+for (const [how, less] of [
+  ['the system asks for less motion', (page: Page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+  ['the motion of the screen is turned off', (page: Page) => page.getByRole('button', { name: msg('ko', 'arch.motion.off') }).click()],
+] as const) {
+  test(`on a phone the drawing jumps to a chosen step when ${how}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/architecture?flow=forecast');
+    await less(page);
+    const box = flow(page).locator('[data-map]');
+    // where the drawing stands in the frame after the click, and where it comes to rest
+    const [first, last] = await step(flow(page), 'predict').evaluate(async (button, drawing) => {
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      (button as HTMLButtonElement).click();
+      await frame();
+      await frame();
+      const at = drawing!.scrollLeft;
+      await new Promise((done) => setTimeout(done, 800));
+      return [at, drawing!.scrollLeft];
+    }, await box.elementHandle());
+    expect(last).toBeGreaterThan(0);
+    expect(first).toBe(last);
+  });
+}
+
+test('on a phone the menu shows the screen it is on', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const inside = (): Promise<boolean> =>
+    page.locator('nav [aria-current="page"]').evaluate((link) => {
+      const [nav, at] = [link.closest('nav')!.getBoundingClientRect(), link.getBoundingClientRect()];
+      return at.left >= nav.left - 1 && at.right <= nav.right + 1;
+    });
+  for (const lang of ['ko', 'en'] as const) {
+    await page.goto('/');
+    await page.evaluate((value) => localStorage.setItem('sm.lang', value), lang);
+    for (const path of ['/architecture', '/collect', '/']) {
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(inside, `${path}, ${lang}`).toBe(true);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    }
   }
 });
 
@@ -134,6 +180,7 @@ test('without the forecast and the status the drawings and the texts are still t
   await expect(flow(page).locator('[data-node]')).toHaveCount(16);
   await expect(model(page).locator('[data-figure][data-real="no"]')).toBeVisible();
   await expect(model(page)).toContainText(msg('ko', 'arch.model.sample'));
-  await expect(page.locator('[data-panel="accuracy"]')).toContainText(msg('ko', 'arch.accuracy.none'));
+  await expect(page.locator('[data-panel="accuracy"]')).toContainText(msg('ko', 'error.loadFailed'));
+  await expect(page.locator('[data-panel="accuracy"]')).not.toContainText(msg('ko', 'arch.accuracy.none'));
   await expect(page.locator('[data-panel="choices"] [data-choice]')).toHaveCount(6);
 });

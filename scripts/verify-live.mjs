@@ -411,6 +411,7 @@ try {
 
   await check('the page counts this browser as a visitor', async () => {
     expect(page !== null, 'the page did not open');
+    expect(new URL(page.url()).hostname === domain, 'the page is not on the site');
     const count = page.locator('footer[data-statusbar] details[data-visitors="ok"]');
     await count.waitFor({ timeout: 30_000 });
     const number = async (selector) => Number((await count.locator(selector).textContent())?.replace(/\D/g, ''));

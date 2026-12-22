@@ -11,7 +11,7 @@ import { TRAINED_TO } from './facts.js';
 import { FAN, FIG_H, FIG_W, GATE, HIST, PLOT, figureOf, spread, type Figure } from './modelFigure.js';
 import { arrowHead, type Point } from './map.js';
 import { useSideScroll, type Span } from './sideScroll.js';
-import { Steps, type Step } from './Steps.js';
+import { Steps, dwellOf, type Step } from './Steps.js';
 import { useArchText } from './useArchText.js';
 import { usePlayer } from './usePlayer.js';
 
@@ -111,7 +111,6 @@ function Drawing({ figure, stage }: { figure: Figure; stage: Stage | null }) {
 export function ModelPanel({ summary }: { summary: ForecastSummary | null }) {
   const { lang } = usePrefs();
   const t = useArchText();
-  const player = usePlayer(STAGES.length);
   const azName = summary ? defaultAz(summary) : null;
   const az = summary?.price?.azs.find((entry) => entry.az === azName) ?? null;
   const series = useResource<SeriesResponse>(az ? seriesPath('price', EXAMPLE_REGION, EXAMPLE_TYPE, DAYS) : null, { refreshMs: SERIES_REFRESH_MS });
@@ -121,6 +120,7 @@ export function ModelPanel({ summary }: { summary: ForecastSummary | null }) {
     return figureOf(az && summary && history ? { history, forecast: az, generatedAt: summary.generatedAt } : null);
   }, [az, summary, series.data]);
   const steps = useMemo(() => STAGES.map((id): Step => ({ id, title: t(`arch.model.${id}.title`), value: t(`arch.model.${id}.value`), text: t(`arch.model.${id}.text`) })), [t]);
+  const player = usePlayer(steps.length, dwellOf(steps));
   const facts = [
     ['name', t('arch.model.fact.name.value')],
     ['kind', t('arch.model.fact.kind.value')],

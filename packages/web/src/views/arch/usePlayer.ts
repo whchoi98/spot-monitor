@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-/** How long a step stays while the steps play: long enough to read its text. */
+/** The shortest time a step stays while the steps play. */
 export const DWELL_MS = 6000;
+/** For a word, at a calm 200 words a minute. */
+const WORD_MS = 300;
+/** For finding the text again after the drawing has changed. */
+const TURN_MS = 1000;
+
+/** How long a step stays while the steps play: long enough to read its text. */
+export function readingMs(text: string): number {
+  return Math.max(DWELL_MS, text.trim().split(/\s+/).length * WORD_MS + TURN_MS);
+}
 
 export interface Player {
   /** null: no step is chosen and the whole is shown */
@@ -16,10 +25,11 @@ export interface Player {
 
 const IDLE = { step: null, playing: false } as const;
 
-/** Steps that can be chosen, or played one after another up to the last. */
-export function usePlayer(count: number, dwellMs: number = DWELL_MS): Player {
+/** Steps that can be chosen, or played one after another up to the last. `dwell` is the time of every step, or of each. */
+export function usePlayer(count: number, dwell: number | readonly number[] = DWELL_MS): Player {
   const [state, setState] = useState<{ step: number | null; playing: boolean }>(IDLE);
   const { step, playing } = state;
+  const dwellMs = typeof dwell === 'number' ? dwell : (dwell[step ?? 0] ?? DWELL_MS);
 
   useEffect(() => {
     if (!playing) return undefined;

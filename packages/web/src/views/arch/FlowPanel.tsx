@@ -10,7 +10,7 @@ import styles from './ArchView.module.css';
 import { FLOWS, FLOW_IDS, flowOf, type FlowId, type StepKey } from './flows.js';
 import { liveTimes } from './live.js';
 import type { NodeId } from './map.js';
-import { Steps, type Step } from './Steps.js';
+import { Steps, dwellOf, type Step } from './Steps.js';
 import { useArchText } from './useArchText.js';
 import { usePlayer } from './usePlayer.js';
 
@@ -19,7 +19,6 @@ const NO_NODES: readonly NodeId[] = [];
 /** The map with the steps of one flow. It is made anew for another flow, so a step never outlives its flow. */
 function Flow({ flow }: { flow: FlowId }) {
   const t = useArchText();
-  const player = usePlayer(FLOWS[flow].length);
   const steps = useMemo(
     () =>
       FLOWS[flow].map((step): Step => {
@@ -28,6 +27,7 @@ function Flow({ flow }: { flow: FlowId }) {
       }),
     [flow, t],
   );
+  const player = usePlayer(steps.length, dwellOf(steps));
   const path = player.step == null ? NO_NODES : (FLOWS[flow][player.step]?.nodes ?? NO_NODES);
   return (
     <div className={styles.flow}>

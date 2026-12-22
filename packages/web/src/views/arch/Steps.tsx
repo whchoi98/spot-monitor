@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import styles from './ArchView.module.css';
-import type { Player } from './usePlayer.js';
+import { readingMs, type Player } from './usePlayer.js';
 import { useArchText } from './useArchText.js';
 
 export interface Step {
@@ -12,6 +12,9 @@ export interface Step {
   /** the components the step goes through, by name */
   through?: readonly string[];
 }
+
+/** How long each step stays while the steps play. */
+export const dwellOf = (steps: readonly Step[]): number[] => steps.map((step) => readingMs(`${step.title} ${step.value} ${step.text}`));
 
 interface StepsProps {
   steps: readonly Step[];

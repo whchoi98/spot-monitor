@@ -146,7 +146,8 @@ describe('scripts/verify-live.mjs', () => {
     expect(out).toContain('[FAIL] the finder lists candidates');
     expect(out).toContain('[FAIL] the GPU screen gives a verdict for GPU types');
     expect(out).toContain('[FAIL] the model catalog answers with models collected in the last two days');
-    expect(out).toContain('[FAIL] the page counts this browser as a visitor');
+    // at once: a page of an error has no count to wait for
+    expect(out).toContain('[FAIL] the page counts this browser as a visitor: the page is not on the site');
     expect(out).toContain('[FAIL] the collection status says the chat is on, with the limit of a day');
     expect(out).toContain('[FAIL] the chat answers three questions within its targets');
     expect(out).toContain('[FAIL] the chat panel opens from its button');
