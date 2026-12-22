@@ -18,7 +18,7 @@ test('the site opens without a sign-in: no session is asked for and nothing lead
 });
 
 test('every screen counts its visitor and says what the numbers are', async ({ page }) => {
-  for (const path of ['/', '/find', '/collect']) {
+  for (const path of ['/', '/find', '/collect', '/architecture']) {
     await page.goto(path);
     const count = page.locator(visitors);
     await expect(count).toHaveAttribute('data-visitors', 'ok');

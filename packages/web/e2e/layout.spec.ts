@@ -92,7 +92,7 @@ for (const [width, height] of [
   [1024, 768],
   [1440, 900],
 ] as const) {
-  for (const path of ['/', '/?mode=gpu', '/find', '/gpu', '/collect']) {
+  for (const path of ['/', '/?mode=gpu', '/find', '/gpu', '/collect', '/architecture']) {
     test(`nothing jumps when the data arrives: ${path} at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.addInitScript(() => {

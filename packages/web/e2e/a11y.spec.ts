@@ -117,6 +117,25 @@ const SCREENS: Screen[] = [
       await expect(page.locator('tr[data-error]').first()).toBeVisible();
     },
   },
+  {
+    name: 'architecture',
+    path: '/architecture',
+    ready: async (page) => {
+      await expect(page.locator('[data-panel="flow"] [data-node]')).toHaveCount(16);
+      await expect(page.locator('[data-figure][data-real="yes"]')).toBeVisible();
+      await expect(page.locator('[data-panel="accuracy"] [data-group]').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'architecture with chosen steps',
+    path: '/architecture?flow=forecast',
+    ready: async (page) => {
+      await expect(page.locator('[data-figure][data-real="yes"]')).toBeVisible();
+      await page.locator('[data-step="predict"]').click();
+      await page.locator('[data-step="range"]').click();
+      await expect(page.locator('[data-figure][data-stage="range"]')).toBeVisible();
+    },
+  },
 ];
 
 async function seriousViolations(page: Page): Promise<string[]> {

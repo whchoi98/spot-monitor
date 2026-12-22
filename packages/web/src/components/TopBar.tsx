@@ -15,6 +15,7 @@ export const SCREENS: ReadonlyArray<{ path: string; label: MessageKey }> = [
   { path: '/gpu', label: 'nav.gpu' },
   { path: '/forecast', label: 'nav.forecast' },
   { path: '/collect', label: 'nav.collect' },
+  { path: '/architecture', label: 'nav.arch' },
 ];
 
 const LANG_OPTIONS: ReadonlyArray<SegmentedOption<Lang>> = (['ko', 'en'] as const).map((lang) => ({

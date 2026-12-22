@@ -662,6 +662,9 @@ describe('scripts/verify-live.mjs', () => {
       ['details[data-visitors="ok"]', 'packages/web/src/components/Visitors.tsx', 'data-visitors={state}'],
       ['[data-active]', 'packages/web/src/components/Visitors.tsx', 'data-active=""'],
       ['[data-total]', 'packages/web/src/components/Visitors.tsx', 'data-total=""'],
+      ['[data-panel="flow"] [data-node]', 'packages/web/src/views/arch/ArchMap.tsx', 'data-node={id}'],
+      ['[data-live-at="prices"]', 'packages/web/src/views/arch/FlowPanel.tsx', 'data-live-at="prices"'],
+      ['[data-figure]', 'packages/web/src/views/arch/ModelPanel.tsx', 'data-figure=""'],
     ];
     for (const [selector, file, mark] of marks) {
       expect(text, selector).toContain(selector);

@@ -10,6 +10,7 @@ import { SCREENS, TopBar } from './components/TopBar.js';
 import { OfflineBanner } from './pwa/OfflineBanner.js';
 import { UpdatePrompt } from './pwa/UpdatePrompt.js';
 import util from './styles/util.module.css';
+import { ArchView } from './views/arch/ArchView.js';
 import { ChatPanel } from './views/chat/ChatPanel.js';
 import { CollectView } from './views/collect/CollectView.js';
 import { FindView } from './views/find/FindView.js';
@@ -55,6 +56,7 @@ export function App() {
             {path === '/gpu' ? <GpuView /> : null}
             {path === '/forecast' ? <ForecastView /> : null}
             {path === '/collect' ? <CollectView /> : null}
+            {path === '/architecture' ? <ArchView /> : null}
             {screen ? null : (
               <p className={styles.lead}>
                 <a {...routeLink('/')}>{t('notFound.toStatus')}</a>

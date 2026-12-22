@@ -494,6 +494,22 @@ try {
     return `${forecastType}: ${day} in 24 hours, ${week} in 7 days (estimates)`;
   });
 
+  await check('the architecture screen draws the system with its last collection, and the model with a stored forecast', async () => {
+    expect(page !== null, 'the page did not open');
+    await page.goto(`${base}/architecture`);
+    const nodes = page.locator('[data-panel="flow"] [data-node]');
+    await nodes.first().waitFor({ timeout: 30_000 });
+    await page.locator('[data-live-at="prices"] time').waitFor({ timeout: 30_000 });
+    // with the forecast switched off the stored one stays: a figure without one says so on the screen
+    const figure = page.locator(forecastIsOff ? '[data-figure]' : '[data-figure][data-real="yes"]');
+    await figure.waitFor({ timeout: 30_000 });
+    const [drawn, groups] = [await nodes.count(), await page.locator('[data-panel="accuracy"] [data-group]').count()];
+    const collected = flat(await page.locator('[data-live-at="prices"] time').textContent());
+    expect(drawn >= 1, 'the map has no component');
+    expect(browserProblems.length === 0, `${browserProblems.length} browser error(s), the first: ${browserProblems[0]}`);
+    return `${drawn} components, prices ${collected}, a ${(await figure.getAttribute('data-real')) === 'yes' ? 'stored' : 'made-up'} forecast, ${groups} groups of errors, no browser error`;
+  });
+
   // -------------------------------------------------------------- the ALB, the Pods, the nodes
   await check('the ALB is internal and lets in only the CloudFront VPC origins on port 80', async () => {
     const alb = (await aws(['elbv2', 'describe-load-balancers', '--names', ALB_NAME]))?.LoadBalancers?.[0];

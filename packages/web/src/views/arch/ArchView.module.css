@@ -1,0 +1,589 @@
+/* Korean breaks between words, not inside one */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+  word-break: keep-all;
+}
+
+.stack {
+  display: grid;
+  gap: var(--sp-12);
+  min-width: 0;
+  /* the flow panel lays itself out by its own width: the chat column takes some of the window */
+  container-type: inline-size;
+}
+
+.motion {
+  height: 28px;
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.motion:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.flowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8) var(--sp-24);
+  min-width: 0;
+}
+
+.flowPick {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* what the site knows right now */
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.live > div {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+.live dt {
+  color: var(--text-muted);
+}
+
+.live dd {
+  margin: 0;
+}
+
+.flow {
+  display: grid;
+  gap: var(--sp-12);
+  min-width: 0;
+}
+
+/* the drawing keeps a size its texts can be read at, and scrolls where the screen is narrower */
+.mapBox {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  min-width: 1080px;
+  max-width: 1160px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.zone {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-dasharray: 4 4;
+  opacity: 0.6;
+}
+
+.zoneName {
+  fill: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.wire {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  opacity: 0.4;
+}
+
+.edge[data-dir] .wire {
+  stroke: var(--accent);
+  opacity: 1;
+}
+
+.head {
+  fill: var(--accent);
+}
+
+/* dots with round ends and nothing between them; moving the dashes along the line moves the dots */
+.dots {
+  fill: none;
+  stroke: var(--accent-strong);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 35.9;
+  animation: dots-fwd 1.2s linear infinite;
+}
+
+.dots[data-dots='back'] {
+  animation-name: dots-back;
+}
+
+@keyframes dots-fwd {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes dots-back {
+  to {
+    stroke-dashoffset: 36;
+  }
+}
+
+/* without motion the arrowheads say the direction */
+.view[data-motion='off'] .dots {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots {
+    display: none;
+  }
+}
+
+.nodeBox {
+  fill: var(--surface);
+  stroke: var(--border);
+  transition:
+    fill var(--dur-fast) var(--ease-out),
+    stroke var(--dur-fast) var(--ease-out);
+}
+
+.node[data-lit] .nodeBox {
+  fill: var(--accent-weak);
+  stroke: var(--accent);
+}
+
+.icon,
+.ink {
+  opacity: 0.45;
+}
+
+.node[data-lit] .icon,
+.node[data-lit] .ink {
+  opacity: 1;
+}
+
+:global(html[data-theme='dark']) .ink {
+  filter: invert(1);
+}
+
+.nodeName {
+  fill: var(--text-muted);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+}
+
+.nodeRole {
+  fill: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.node[data-lit] .nodeName {
+  fill: var(--text);
+}
+
+.steps {
+  display: grid;
+  gap: var(--sp-12);
+  min-width: 0;
+}
+
+.stepBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.play,
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-13);
+  line-height: var(--lh-tight);
+  text-align: left;
+}
+
+.play {
+  flex: none;
+  justify-content: center;
+  /* as wide as the longer of its two names, so that the steps keep their place */
+  min-width: 132px;
+  padding: 0 var(--sp-12);
+  border-color: var(--border-strong);
+}
+
+.stepList {
+  display: grid;
+  flex: 1 1 320px;
+  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.stepList > li {
+  display: flex;
+  min-width: 0;
+}
+
+.step {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-8);
+}
+
+.play:hover,
+.step:hover {
+  border-color: var(--accent);
+}
+
+.step[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+
+.stepNo {
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.step[aria-pressed='true'] .stepNo {
+  color: var(--accent-strong);
+}
+
+/* every explanation lies in the same cell, so the cell is as tall as the longest of them */
+.detailStack {
+  display: grid;
+  min-width: 0;
+}
+
+.detailStack > * {
+  grid-area: 1 / 1;
+}
+
+.sizer {
+  visibility: hidden;
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-24);
+  align-content: start;
+  min-width: 0;
+}
+
+.detailValue {
+  font-size: var(--fs-20);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-tight);
+}
+
+.detailText {
+  max-width: 88ch;
+  font-size: var(--fs-14);
+  line-height: var(--lh-body);
+}
+
+.through {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+
+.through li {
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 20px;
+}
+
+@container (min-width: 900px) {
+  .detail {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .detailValue {
+    grid-row: 1 / span 2;
+  }
+
+  /* the text of the whole flow has no value beside it */
+  .detailText:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* a very wide panel: the steps stand beside the drawing */
+@container (min-width: 1560px) {
+  .flow {
+    grid-template-columns: minmax(0, 1fr) 400px;
+    align-items: center;
+    gap: var(--sp-24);
+  }
+
+  .flow .stepBar {
+    display: grid;
+  }
+
+  .flow .stepList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flow .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flow .detailValue {
+    grid-row: auto;
+  }
+}
+
+/* the drawing of the model: the history, the model and the range from left to right */
+.figure {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.caption,
+.note,
+.small {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.caption {
+  text-align: center;
+}
+
+.small {
+  font-size: var(--fs-12);
+}
+
+.figLabel {
+  fill: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.endValue {
+  fill: var(--text);
+  font-family: var(--font-mono);
+}
+
+.patches rect {
+  fill: var(--surface-2);
+  stroke: var(--border-strong);
+  stroke-opacity: 0.5;
+}
+
+.past,
+.median {
+  fill: none;
+  stroke: var(--chart-muted);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.hours {
+  display: none;
+  fill: none;
+  stroke: var(--accent-strong);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.median {
+  stroke: var(--accent);
+}
+
+.band {
+  fill: var(--accent);
+  opacity: 0.22;
+}
+
+.sendLine {
+  fill: none;
+  stroke: var(--border-strong);
+}
+
+.sendHead {
+  fill: var(--border-strong);
+}
+
+.gate rect {
+  fill: var(--surface-2);
+  stroke: var(--border-strong);
+}
+
+.gateName {
+  fill: var(--text);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+}
+
+/* a step brings out its part of the drawing; the rest stays where it is, fainter */
+.map[data-stage='grid'] :is(.patches, .send, .gate, .fan),
+.map[data-stage='patch'] :is(.send, .gate, .fan),
+.map[data-stage='compute'] .fan,
+.map[data-stage='range'] :is(.patches, .past, .send, .gate) {
+  opacity: 0.35;
+}
+
+.map[data-stage='grid'] .hours {
+  display: inline;
+}
+
+.map[data-stage='patch'] .patches rect,
+.map[data-stage='compute'] .patches rect,
+.map[data-stage='compute'] .gate rect {
+  fill: var(--accent-weak);
+  stroke: var(--accent);
+  stroke-opacity: 1;
+}
+
+.map[data-stage='compute'] .sendLine {
+  stroke: var(--accent);
+}
+
+.map[data-stage='compute'] .sendHead {
+  fill: var(--accent);
+}
+
+/* the dots run while the whole drawing or the computing is shown */
+.map[data-stage='grid'] .dots,
+.map[data-stage='patch'] .dots,
+.map[data-stage='range'] .dots {
+  display: none;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--sp-12) var(--sp-24);
+  margin: 0;
+  padding-top: var(--sp-12);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.facts dt,
+.reasons dt {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.facts dd,
+.reasons dd {
+  margin: 0;
+}
+
+/* the errors: one group per value and horizon, its bars on the scale of its kind */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--sp-24);
+}
+
+.group {
+  display: grid;
+  gap: var(--sp-8);
+  align-content: start;
+  min-width: 0;
+}
+
+.groupTitle,
+.choiceTitle {
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-body);
+}
+
+.bars {
+  display: grid;
+  gap: var(--sp-8);
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--sp-8);
+}
+
+.bar dd {
+  display: contents;
+  font-family: var(--font-mono);
+}
+
+.barFill {
+  grid-column: 1 / -1;
+  height: 8px;
+  min-width: 1px;
+  border-radius: 0 4px 4px 0;
+  background: var(--chart-muted);
+}
+
+.bar[data-bar='model'] .barFill {
+  background: var(--accent);
+}
+
+.verdict {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+  line-height: var(--lh-body);
+}
+
+.group[data-verdict='worse'] .verdict {
+  color: var(--warn);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--sp-24);
+}
+
+.choice {
+  display: grid;
+  gap: var(--sp-8);
+  align-content: start;
+  min-width: 0;
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-12);
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: var(--lh-body);
+}
+
+.reasons dt {
+  line-height: 20px;
+}
