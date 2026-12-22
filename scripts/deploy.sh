@@ -3,7 +3,8 @@
 #
 #   scripts/deploy.sh <core|image|manifests|edge|callback|backfill|status> [--dry-run]
 #
-#   core       the stack spot-monitor-core: repository, bucket, table, roles, user pool, secrets, ALB security group
+#   core       the stack spot-monitor-core: repository, bucket, table, roles, user pool, secrets, ALB security group,
+#              alarms of the jobs (ALARM_EMAIL=<address> sets who gets them)
 #   image      builds the arm64 image and pushes it under a tag made from the files it is built from
 #   manifests  the namespace, the API, the Ingress (internal ALB) and the four CronJobs
 #   edge       the stack spot-monitor-edge: CloudFront distribution and VPC origin
@@ -209,12 +210,16 @@ deploy_stack() {
   fi
 }
 
+# ALARM_EMAIL in the environment sets who gets the alarms; without it the stack keeps the address it has
 cmd_core() {
+  local email=()
+  if [ -n "${ALARM_EMAIL:-}" ]; then email=("AlarmEmail=$ALARM_EMAIL"); fi
   deploy_stack "$CORE_STACK" "$SM_ROOT/infra/core.yaml" \
     "VpcId=$VPC_ID" \
     "VpcOriginSecurityGroupId=$VPC_ORIGIN_SG_ID" \
     "ClusterSecurityGroupId=$CLUSTER_SG_ID" \
     "ClusterName=$CLUSTER_NAME" \
+    "${email[@]}" \
     "$@"
 }
 

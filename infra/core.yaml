@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Spot Monitor core: the image repository, the data bucket, the table, the Cognito user pool,
-  two generated secrets, the security group of the internal ALB, and the roles of the API Pods
-  and the collection jobs.
+  two generated secrets, the security group of the internal ALB, the roles of the API Pods
+  and the collection jobs, and the alarms of those jobs.
 
 # Deployed twice: first with the default PublicBaseUrl, then with the CloudFront address once the
 # edge stack exists (that adds the address to the Cognito client).
@@ -24,6 +24,14 @@ Parameters:
   ClusterName:
     Type: String
     Default: icn-eks-01
+  AlarmEmail:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: The address the alarms are mailed to (ALARM_EMAIL=... scripts/deploy.sh core). Empty makes the alarms without a receiver.
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
 
 Resources:
   # ---------------------------------------------------------------- image
@@ -81,6 +89,9 @@ Resources:
 
   # Price and score time series (one item per series and day), the collection status and the
   # placement score request configurations. Items with a ttl attribute expire on their own.
+  # EC2 gives the placement score of now only: scores that are lost cannot be collected again. So the
+  # table refuses to be deleted (scripts/cleanup.sh turns that off first) and can be restored to any
+  # second of the last 35 days.
   Table:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -93,6 +104,8 @@ Resources:
         - { AttributeName: pk, KeyType: HASH }
         - { AttributeName: sk, KeyType: RANGE }
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       Tags:
         - { Key: Project, Value: spot-monitor }
 
@@ -305,6 +318,254 @@ Resources:
       Namespace: spot-monitor
       ServiceAccount: spot-monitor-collector
       RoleArn: !GetAtt CollectorRole.Arn
+
+  # ---------------------------------------------------------------- alarms
+  # Every job writes {"job", "region", "ok": true} to its log when it succeeds. The CloudWatch add-on
+  # of the cluster brings the log to the log group below; the filter counts those lines, and an alarm
+  # goes off when a job and Region stays silent for too long. Silence covers what a count of errors
+  # misses: a Job that never started, a Pod that was killed, a suspended CronJob.
+  #
+  # scripts/pause.sh silences these alarms while the collection is stopped on purpose. After
+  # scripts/deploy.sh forecast --off the forecast alarm goes off once and stays on.
+  #
+  # CloudWatch looks a few periods further back than the ones named here before it takes silence for
+  # a failure, so an alarm comes later than Period x EvaluationPeriods: with 3 periods of 10 minutes
+  # it went off 51 minutes after the last success (measured 2026-12-22).
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: spot-monitor-alarms
+      Tags:
+        - { Key: Project, Value: spot-monitor }
+
+  AlarmSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  # Each pair of Job and Region is one paid metric: the Regions of the forecast job stay out, its
+  # line for "all" covers them.
+  JobSuccessFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Sub "/aws/containerinsights/${ClusterName}/application"
+      FilterPattern: >-
+        { ($.kubernetes.namespace_name = "spot-monitor") && ($.log_processed.ok IS TRUE) &&
+        (($.log_processed.region = "all") || ($.log_processed.job = "prices") || ($.log_processed.job = "catalog")) }
+      MetricTransformations:
+        - MetricNamespace: SpotMonitor
+          MetricName: JobSuccess
+          MetricValue: "1"
+          Dimensions:
+            - { Key: Job, Value: $.log_processed.job }
+            - { Key: Region, Value: $.log_processed.region }
+
+  PricesUsEast1Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-prices-us-east-1
+      AlarmDescription: "Spot prices of us-east-1: no successful collection for 30 minutes (runs every 10 minutes)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: prices }, { Name: Region, Value: us-east-1 }]
+      Statistic: Sum
+      Period: 600
+      EvaluationPeriods: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  PricesUsWest2Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-prices-us-west-2
+      AlarmDescription: "Spot prices of us-west-2: no successful collection for 30 minutes (runs every 10 minutes)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: prices }, { Name: Region, Value: us-west-2 }]
+      Statistic: Sum
+      Period: 600
+      EvaluationPeriods: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  PricesApNortheast1Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-prices-ap-northeast-1
+      AlarmDescription: "Spot prices of ap-northeast-1: no successful collection for 30 minutes (runs every 10 minutes)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: prices }, { Name: Region, Value: ap-northeast-1 }]
+      Statistic: Sum
+      Period: 600
+      EvaluationPeriods: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  PricesApNortheast2Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-prices-ap-northeast-2
+      AlarmDescription: "Spot prices of ap-northeast-2: no successful collection for 30 minutes (runs every 10 minutes)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: prices }, { Name: Region, Value: ap-northeast-2 }]
+      Statistic: Sum
+      Period: 600
+      EvaluationPeriods: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  ScoresAllAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-scores-all
+      AlarmDescription: "Placement scores: no successful collection for an hour (runs every 30 minutes). Scores of this time cannot be collected later."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: scores }, { Name: Region, Value: all }]
+      Statistic: Sum
+      Period: 1800
+      EvaluationPeriods: 2
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  ForecastAllAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-forecast-all
+      AlarmDescription: "Forecast: no successful run for 2 hours (runs every hour)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: forecast }, { Name: Region, Value: all }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 2
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  AdvisorAllAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-advisor-all
+      AlarmDescription: "Interruption data: no successful collection for 12 hours (runs every 6 hours)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: advisor }, { Name: Region, Value: all }]
+      Statistic: Sum
+      Period: 21600
+      EvaluationPeriods: 2
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  CatalogUsEast1Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-catalog-us-east-1
+      AlarmDescription: "Instance types of us-east-1: no successful collection for 27 hours (runs once a day)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: catalog }, { Name: Region, Value: us-east-1 }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 27
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  CatalogUsWest2Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-catalog-us-west-2
+      AlarmDescription: "Instance types of us-west-2: no successful collection for 27 hours (runs once a day)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: catalog }, { Name: Region, Value: us-west-2 }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 27
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  CatalogApNortheast1Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-catalog-ap-northeast-1
+      AlarmDescription: "Instance types of ap-northeast-1: no successful collection for 27 hours (runs once a day)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: catalog }, { Name: Region, Value: ap-northeast-1 }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 27
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  CatalogApNortheast2Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-catalog-ap-northeast-2
+      AlarmDescription: "Instance types of ap-northeast-2: no successful collection for 27 hours (runs once a day)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: catalog }, { Name: Region, Value: ap-northeast-2 }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 27
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  ModelsAllAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: spot-monitor-job-models-all
+      AlarmDescription: "Model catalog: no successful collection for 27 hours (runs once a day)."
+      Namespace: SpotMonitor
+      MetricName: JobSuccess
+      Dimensions: [{ Name: Job, Value: models }, { Name: Region, Value: all }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 27
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
 Outputs:
   RepositoryUri:

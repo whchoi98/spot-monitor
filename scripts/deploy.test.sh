@@ -38,6 +38,8 @@ cat > "$tmp/bin/aws" <<'FAKE'
 #   broken                   a pattern: a matching call fails the way an unreachable service does
 #   builds, build-<n>        how many builds were started, and the call that started build n
 #   build-fails              a build ends as FAILED and leaves nothing
+#   table                    the table exists; holds its deletion protection (True or False)
+#   alarms                   the names of the alarms, one per line, each with its actions on or off
 all="$*"
 echo "aws $all" >> "$CALLS"
 if [ -f "$STATE/broken" ] && echo "$all" | grep -qE "$(cat "$STATE/broken")"; then
@@ -95,11 +97,22 @@ case "$all" in
       | .Parameters = ([.Parameters[] | select(.ParameterKey as $k | ($new | map(.ParameterKey) | index($k)) | not)]
           + ($new | map({ParameterKey, ParameterValue})))' ;;
   *"cloudformation wait stack-"*"-complete"*)
-    case "$all" in *stack-delete-complete*) exit 0 ;; esac
+    case "$all" in *stack-delete-complete*) [ ! -f "$file" ]; exit ;; esac
     jq -e '.StackStatus | test("FAILED") | not' "$file" >/dev/null ;;
   *"cloudformation describe-stack-events"*) echo '{"StackEvents":[]}' ;;
   *"cloudformation list-stack-resources"*) echo 12 ;;
-  *"cloudformation delete-stack"*) rm -f "$file" ;;
+  *"cloudformation delete-stack"*)
+    # CloudFormation cannot delete a stack whose table is protected
+    if [ "$stack" = spot-monitor-core ] && [ "$(cat "$STATE/table" 2>/dev/null)" = True ]; then set_stack '.StackStatus = "DELETE_FAILED"'; exit 0; fi
+    rm -f "$file" ;;
+  *"dynamodb describe-table"*)
+    [ -f "$STATE/table" ] || { echo "An error occurred (ResourceNotFoundException) when calling the DescribeTable operation" >&2; exit 254; }
+    cat "$STATE/table" ;;
+  *"dynamodb update-table"*"--no-deletion-protection-enabled"*) echo False > "$STATE/table" ;;
+  *"dynamodb wait table-exists"*) : ;;
+  *"cloudwatch describe-alarms"*) [ -f "$STATE/alarms" ] && cut -d' ' -f1 "$STATE/alarms" | paste -s -d'\t'; exit 0 ;;
+  *"cloudwatch disable-alarm-actions"*) sed -i 's/ .*/ off/' "$STATE/alarms" ;;
+  *"cloudwatch enable-alarm-actions"*) sed -i 's/ .*/ on/' "$STATE/alarms" ;;
   *"secretsmanager describe-secret"*) jq '{VersionIdsToStages: .}' "$STATE/secret-versions" ;;
   *"secretsmanager get-secret-value"*)
     version=$(arg --version-id "$@"); [ -n "$version" ] || version=$(current)
@@ -828,7 +841,18 @@ if [ "$code" = 0 ] && [ "$steps" = "spot-monitor-edge delete ingress delete name
     && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ] \
     && [ "$(called 's3 rm s3://spot-monitor-data-test --recursive')" = 1 ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
 
+name="cleanup turns the deletion protection of the table off before it empties the bucket and deletes core"
+deployed; echo True > "$root/state/table"; run cleanup.sh all --yes
+steps=$(echo "$calls" | grep -oE 'delete-stack .*--stack-name [a-z-]+|delete namespace|s3 rm|update-table .*|wait table-exists' | sed -E 's/.*--stack-name //; s/update-table .*--table-name ([a-z-]+) --no-deletion-protection-enabled.*/unprotect \1/' | tr '\n' ' ')
+if [ "$code" = 0 ] && [ "$steps" = "spot-monitor-edge delete namespace unprotect spot-monitor wait table-exists s3 rm spot-monitor-core " ] \
+    && [ ! -f "$root/state/stack-spot-monitor-core.json" ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
+
+name="cleanup stops before it empties the bucket when the table cannot be asked about"
+deployed; echo True > "$root/state/table"; echo "dynamodb describe-table" > "$root/state/broken"; run cleanup.sh all --yes
+if [ "$code" != 0 ] && [ "$(called 's3 rm|stack-name spot-monitor-core.*delete|delete-stack .*spot-monitor-core')" = 0 ] && echo "$out" | grep -q "stopped at 'core'"; then ok "$name"; else no "$name" "$(report)"; fi
+
 name="cleanup run again when everything is gone ends well and deletes nothing"
+deployed; run cleanup.sh all --yes
 : > "$root/calls"; run cleanup.sh all --yes
 if [ "$code" = 0 ] && [ "$(called 'delete-stack|delete ingress|delete namespace|s3 rm')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
@@ -872,6 +896,23 @@ if [ "$code" = 0 ] && [ "$(called 'patch cronjob.* .*"suspend":true')" = 5 ] && 
 name="pause off patches every CronJob with suspend false"
 run pause.sh off
 if [ "$code" = 0 ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="pause on silences the alarms of the jobs, and pause off lets them speak again"
+fresh; with_cluster; printf 'spot-monitor-job-prices-us-east-1 on\nspot-monitor-job-scores-all on\n' > "$root/state/alarms"
+run pause.sh on; first=$code; silent=$(cut -d' ' -f2 "$root/state/alarms" | sort -u); run pause.sh off
+if [ "$first" = 0 ] && [ "$code" = 0 ] && [ "$silent" = off ] && [ "$(cut -d' ' -f2 "$root/state/alarms" | sort -u)" = on ] \
+    && [ "$(called 'describe-alarms .*--alarm-name-prefix spot-monitor-job-')" = 2 ] \
+    && [ "$(called '(disable|enable)-alarm-actions .*--alarm-names spot-monitor-job-prices-us-east-1 spot-monitor-job-scores-all$')" = 2 ]; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="pause on still suspends the CronJobs when CloudWatch does not answer, and ends with an error"
+fresh; with_cluster; echo "cloudwatch" > "$root/state/broken"; run pause.sh on
+if [ "$code" != 0 ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = true ] && echo "$out" | grep -q "alarms"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="core passes the alarm address when ALARM_EMAIL is set, and otherwise keeps what the stack has"
+fresh; run deploy.sh core; first=$(jq -c 'map(select(.ParameterKey == "AlarmEmail"))' "$root/state/changeset-spot-monitor-core.json")
+ALARM_EMAIL=ops@example.com run deploy.sh core
+if [ "$first" = "[]" ] && [ "$(jq -r '.[] | select(.ParameterKey == "AlarmEmail") | .ParameterValue' "$root/state/changeset-spot-monitor-core.json")" = ops@example.com ] \
+    && ! echo "$out" | grep -q "ops@example.com"; then ok "$name"; else no "$name" "first: $first $(report)"; fi
 
 name="pause without on or off exits 2, and with no CronJob it fails"
 fresh; run pause.sh; first=$code; run pause.sh on

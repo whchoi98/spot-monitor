@@ -68,7 +68,7 @@ describe('infra/core.yaml', () => {
   const collector = roleOf('spot-monitor-collector');
 
   it('takes the parameters and gives the outputs the deployment scripts read', () => {
-    expect(sorted(Object.keys(template.Parameters ?? {}))).toEqual(['ClusterName', 'ClusterSecurityGroupId', 'PublicBaseUrl', 'VpcId', 'VpcOriginSecurityGroupId']);
+    expect(sorted(Object.keys(template.Parameters ?? {}))).toEqual(['AlarmEmail', 'ClusterName', 'ClusterSecurityGroupId', 'PublicBaseUrl', 'VpcId', 'VpcOriginSecurityGroupId']);
     expect(template.Parameters.PublicBaseUrl.Default).toBe('https://pending.invalid');
     expect(sorted(Object.keys(template.Outputs ?? {}))).toEqual([
       'AlbSecurityGroupId',
@@ -97,6 +97,85 @@ describe('infra/core.yaml', () => {
       { AttributeName: 'sk', KeyType: 'RANGE' },
     ]);
     expect(table.TimeToLiveSpecification).toEqual({ AttributeName: 'ttl', Enabled: true });
+  });
+
+  it('protects the table from deletion and keeps point-in-time recovery on: the scores cannot be collected again', () => {
+    const table = ofType('AWS::DynamoDB::Table')[0][1].Properties;
+    expect(table.DeletionProtectionEnabled).toBe(true);
+    expect(table.PointInTimeRecoverySpecification).toEqual({ PointInTimeRecoveryEnabled: true });
+  });
+
+  it('counts the successes of the jobs of this namespace in the container logs of the cluster', () => {
+    const filters = ofType('AWS::Logs::MetricFilter');
+    expect(filters).toHaveLength(1);
+    const filter = filters[0][1].Properties;
+    expect(filter.LogGroupName).toBe('/aws/containerinsights/${ClusterName}/application');
+    expect(filter.FilterPattern.trim()).toBe(
+      '{ ($.kubernetes.namespace_name = "spot-monitor") && ($.log_processed.ok IS TRUE) && (($.log_processed.region = "all") || ($.log_processed.job = "prices") || ($.log_processed.job = "catalog")) }',
+    );
+    // no default value: CloudWatch refuses one next to dimensions, and silence is what the alarms look for
+    expect(filter.MetricTransformations).toEqual([
+      {
+        MetricNamespace: 'SpotMonitor',
+        MetricName: 'JobSuccess',
+        MetricValue: '1',
+        Dimensions: [
+          { Key: 'Job', Value: '$.log_processed.job' },
+          { Key: 'Region', Value: '$.log_processed.region' },
+        ],
+      },
+    ]);
+    // the two fields and the value 'all' are what the collector writes
+    const runner = read('packages/collector/src/runJob.ts');
+    expect(runner).toContain('{ job, region, ok: true, count: outcome.count }');
+    expect(runner).toContain("runOne(deps, job, 'all', fn)");
+  });
+
+  it('has one alarm for each job and Region that stays silent for longer than two of its runs, or a day and some hours', () => {
+    const regions = JSON.parse(read('packages/shared/src/config/regions.json')).regions.map((region) => region.code);
+    const HOUR = 3600;
+    // job: [Regions, period, periods]
+    const wanted = {
+      prices: [regions, 600, 3],
+      scores: [['all'], 1800, 2],
+      forecast: [['all'], HOUR, 2],
+      advisor: [['all'], 6 * HOUR, 2],
+      catalog: [regions, HOUR, 27],
+      models: [['all'], HOUR, 27],
+    };
+    const alarms = ofType('AWS::CloudWatch::Alarm').map(([, alarm]) => alarm.Properties);
+    expect(sorted(alarms.map((alarm) => alarm.AlarmName))).toEqual(
+      sorted(Object.entries(wanted).flatMap(([job, [of]]) => of.map((region) => `spot-monitor-job-${job}-${region}`))),
+    );
+    for (const alarm of alarms) {
+      const { Job: job, Region: region } = Object.fromEntries(alarm.Dimensions.map(({ Name, Value }) => [Name, Value]));
+      expect(alarm.AlarmName).toBe(`spot-monitor-job-${job}-${region}`);
+      expect([alarm.Period, alarm.EvaluationPeriods], alarm.AlarmName).toEqual(wanted[job].slice(1));
+      expect(alarm, alarm.AlarmName).toMatchObject({
+        Namespace: 'SpotMonitor',
+        MetricName: 'JobSuccess',
+        Statistic: 'Sum',
+        ComparisonOperator: 'LessThanThreshold',
+        Threshold: 1,
+        // no run at all writes no log line: that is the failure to find
+        TreatMissingData: 'breaching',
+        AlarmActions: ['AlarmTopic'],
+        OKActions: ['AlarmTopic'],
+      });
+      expect(alarm.AlarmDescription, alarm.AlarmName).toBeTruthy();
+    }
+    // every CronJob has an alarm
+    const jobs = parseAllDocuments(read('infra/k8s/cronjobs.yaml'), { logLevel: 'error' }).map((doc) => doc.toJS()).filter((doc) => doc?.kind === 'CronJob');
+    expect(sorted(jobs.map((job) => job.metadata.name.replace('spot-monitor-', '')))).toEqual(sorted(Object.keys(wanted)));
+  });
+
+  it('sends the alarms to one topic, by mail only to the address of the parameter, which the template does not hold', () => {
+    expect(ofType('AWS::SNS::Topic').map(([name, topic]) => [name, topic.Properties.TopicName])).toEqual([['AlarmTopic', 'spot-monitor-alarms']]);
+    const subscriptions = ofType('AWS::SNS::Subscription').map(([, subscription]) => subscription);
+    expect(subscriptions).toHaveLength(1);
+    expect(subscriptions[0]).toMatchObject({ Condition: 'HasAlarmEmail', Properties: { TopicArn: 'AlarmTopic', Protocol: 'email', Endpoint: 'AlarmEmail' } });
+    expect(template.Parameters.AlarmEmail).toMatchObject({ Type: 'String', Default: '', NoEcho: true });
+    expect(read('infra/core.yaml')).not.toMatch(/[\w.]+@[\w-]+\.\w/);
   });
 
   it('keeps the one bucket private, encrypted and reachable over TLS only', () => {

@@ -3,15 +3,16 @@
 #
 #   scripts/cleanup.sh all --yes
 #
-# Run it only when the owner of the app has said so. Nothing it deletes can be brought
-# back: the price history in the table, the snapshots in the bucket, the users of the pool.
+# Run it only when the owner of the app has said so. What it deletes cannot be brought back:
+# the snapshots in the bucket, the users of the pool. Of the table DynamoDB keeps a system
+# backup for 35 days, because point-in-time recovery is on; after that its history is gone too.
 # Without --yes it exits 2 and makes no call.
 #
 #   1. edge        the CloudFront distribution and the VPC origin (stack spot-monitor-edge).
 #                  First, because its VPC origin points at the ALB.
 #   2. manifests   the Ingress with its internal ALB, then the namespace spot-monitor
-#   3. core        empties the bucket, then stack spot-monitor-core (the stack empties the
-#                  image repository itself)
+#   3. core        turns the deletion protection of the table off, empties the bucket, then
+#                  stack spot-monitor-core (the stack empties the image repository itself)
 #
 # Between 2 and 3, when the forecast step was deployed: empties the model bucket, then stack
 # spot-monitor-forecast (the stack empties the serving image repository itself). The serving
@@ -80,12 +81,17 @@ stack_mark "$EDGE_STACK" || exit 1
 has_edge=0; [ -n "$STACK_JSON" ] && has_edge=1
 stack_mark "$CORE_STACK" || exit 1
 has_core=0; [ -n "$STACK_JSON" ] && has_core=1
-bucket=""
+bucket=""; table=""
 if [ "$has_core" = 1 ]; then
   bucket=$(json_output "$STACK_JSON" BucketName)
+  table=$(json_output "$STACK_JSON" TableName)
   case "$bucket" in
     ""|"$PROJECT"*) ;;
     *) refuse "the data bucket's name does not start with $PROJECT"; exit 1 ;;
+  esac
+  case "$table" in
+    ""|"$PROJECT"*) ;;
+    *) refuse "the table's name does not start with $PROJECT"; exit 1 ;;
   esac
 fi
 stack_mark "$FORECAST_STACK" || exit 1
@@ -162,7 +168,21 @@ else
 fi
 
 # ---------------------------------------------------------------- 3. core
+# unprotect_table <table>: turns its deletion protection off; a table that is gone already is fine
+unprotect_table() {
+  local out
+  if ! out=$(aws dynamodb describe-table --region "$AWS_REGION" --table-name "$1" --query Table.DeletionProtectionEnabled --output text 2>&1); then
+    echo "$out" | grep -q "ResourceNotFoundException" && return 0
+    echo "DynamoDB could not be asked about the table $1" >&2
+    return 1
+  fi
+  [ "$out" = True ] || return 0
+  aws dynamodb update-table --region "$AWS_REGION" --table-name "$1" --no-deletion-protection-enabled >/dev/null || return 1
+  # the table is UPDATING for some seconds, and a table in that state cannot be deleted
+  aws dynamodb wait table-exists --region "$AWS_REGION" --table-name "$1"
+}
 if [ "$has_core" = 1 ]; then
+  if [ -n "$table" ]; then unprotect_table "$table" || stop core; fi
   if [ -n "$bucket" ]; then
     aws s3 rm "s3://$bucket" --recursive --only-show-errors --region "$AWS_REGION" || stop core
     gone "the objects of the data bucket"

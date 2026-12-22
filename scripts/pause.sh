@@ -16,6 +16,8 @@
 # serving that scripts/deploy.sh forecast --off stopped stays stopped. scripts/deploy.sh forecast
 # applies 0 Pods while a pause is on and records 1 Pod for off.
 #
+# The alarms of the jobs (infra/core.yaml) send nothing while a pause is on: the silence is wanted.
+#
 # The forecast CronJob calls that Deployment, so off resumes it only when the Deployment has a
 # Pod afterwards. At 0 Pods it stays suspended, and scripts/deploy.sh forecast starts both.
 set -u
@@ -96,7 +98,26 @@ suspend_of() {
   if [ "$value" = false ] && [ "$serving" = 1 ] && [ "$after" = 0 ] && [ "$1" = "$FORECAST_CRONJOB" ]; then echo true; else echo "$value"; fi
 }
 
+# job_alarms <disable|enable>: whether the alarms of the jobs may send
+job_alarms() {
+  local names
+  if ! names=$(aws cloudwatch describe-alarms --region "$AWS_REGION" --alarm-name-prefix "$PROJECT-job-" --query 'MetricAlarms[].AlarmName' --output text); then
+    echo "the alarms of the jobs could not be asked about; they send as before" >&2
+    failed=1
+    return 1
+  fi
+  [ -n "$names" ] || return 0
+  # shellcheck disable=SC2086
+  if aws cloudwatch "$1-alarm-actions" --region "$AWS_REGION" --alarm-names $names; then
+    echo "alarms of the jobs: ${1}d"
+  else
+    echo "the alarms of the jobs could not be ${1}d" >&2
+    failed=1
+  fi
+}
+
 failed=0; after=$pods
+if [ "$value" = true ]; then job_alarms disable; fi
 if [ "$serving" = 1 ] && [ "$value" = false ]; then start_serving; fi
 for job in $jobs; do
   want=$(suspend_of "${job##*/}")
@@ -112,4 +133,5 @@ for job in $jobs; do
   fi
 done
 if [ "$serving" = 1 ] && [ "$value" = true ]; then stop_serving; fi
+if [ "$value" = false ]; then job_alarms enable; fi
 exit "$failed"
