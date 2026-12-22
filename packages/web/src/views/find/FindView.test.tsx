@@ -492,6 +492,23 @@ describe('FindView', () => {
     expect(container.querySelector('[data-missing]')?.textContent).toContain('데이터를 불러오지 못했습니다');
   });
 
+  it('lists nothing while a region can still add candidates: the lines would move under the pointer when it answers', async () => {
+    let answer: (response: Response) => void = () => {};
+    const late = new Promise<Response>((done) => {
+      answer = done;
+    });
+    const { container } = await mount('/find', { [snapshotPath(ICN.code)]: () => late });
+    expect(rowKeys(container)).toEqual([]);
+    expect(container.querySelector('[data-wait]')?.textContent).toBe('불러오는 중');
+    // the charts read the same list: no history is asked for a list that is about to change
+    expect(charts.scatter).toEqual([]);
+    expect(charts.line).toEqual([]);
+
+    answer(new Response(JSON.stringify(seoul), { headers: { 'content-type': 'application/json' } }));
+    await tick();
+    expect(rowKeys(container)).toEqual(ALL);
+  });
+
   it('waits for the regions before it says that nothing fits', async () => {
     const { container } = await mount('/find', Object.fromEntries(REGIONS.map((region) => [snapshotPath(region.code), error(503, 'not-ready')])));
     expect(rowKeys(container)).toEqual([]);

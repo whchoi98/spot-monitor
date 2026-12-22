@@ -18,16 +18,15 @@
 }
 
 /*
- * From 900px the screen is as tall as the room it has (App.module.css). The row of the table takes
- * what the other rows leave and never less than --table-min-h: under that the page scrolls instead.
- * A table with few rows is only as tall as its rows.
+ * From 900px the screen is as tall as the room it has (App.module.css). The room of the table takes
+ * what the other parts leave and never less than --table-min-h: under that the page scrolls instead.
+ * It starts from that height and not from the height of the list: a box as tall as the list has
+ * nothing to scroll, and the table would put every row in the document. A table with few rows is
+ * only as tall as its rows.
  */
 @media (min-width: 900px) {
   .view {
-    display: grid;
     flex: 1 0 auto;
-    grid-template-rows: auto auto auto minmax(var(--table-min-h), 1fr) auto;
-    grid-template-columns: minmax(0, 1fr);
   }
 
   /* side by side, the summary a little narrower than the two lists */
@@ -36,7 +35,11 @@
   }
 
   .tableRoom {
-    align-self: start;
+    flex: 1 0 var(--table-min-h);
+    align-items: flex-start;
+  }
+
+  .tableRoom > * {
     max-height: 100%;
   }
 }

@@ -86,11 +86,23 @@
   white-space: nowrap;
 }
 
+/* its place is kept while there is nothing to count yet: a count that took a line of its own later would push the table down */
 .count {
+  min-width: 136px;
   margin-left: auto;
   color: var(--text-muted);
   font-size: var(--fs-13);
+  text-align: right;
   white-space: nowrap;
+}
+
+/* the counts of the finder and of the GPU screen are sentences */
+.countLong {
+  min-width: min(100%, 220px);
+}
+
+.count:empty::before {
+  content: '\200b';
 }
 
 /* narrow screen: the typed filters fold under the choices, so the table starts higher */

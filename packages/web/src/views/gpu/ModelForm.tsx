@@ -183,7 +183,7 @@ export function ModelForm({ state, models, resolved, region, compact, count }: M
             </select>
           </label>
         ) : null}
-        <p className={ctl.count} role="status" data-count="">
+        <p className={`${ctl.count} ${ctl.countLong}`} role="status" data-count="">
           {count}
         </p>
       </div>

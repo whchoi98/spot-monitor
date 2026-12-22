@@ -24,6 +24,8 @@ import { TrendLines } from './TrendLines.js';
 const ALL_CODES = REGIONS.map((region) => region.code);
 const NOTHING: Selected = { keys: [], types: [], regions: [], mixedArch: [] };
 
+const NONE: Candidate[] = [];
+
 /** The notes under the table: what the columns that are not plain readings mean. */
 const NOTES: ReadonlyArray<[label: MessageKey, note: MessageKey]> = [
   ['find.col.score', 'find.note.score'],
@@ -52,7 +54,14 @@ export function FindView() {
     return data;
   }, [snapshots]);
 
-  const all = useMemo(() => (catalog.data ? buildCandidates(catalog.data, loaded, filters) : []), [catalog.data, loaded, filters]);
+  const wanted = REGIONS.filter((region) => filters.regions.length === 0 || filters.regions.includes(region.short));
+  const states = wanted.map((region) => loadState(snapshots[region.code]));
+  // the list is complete, and counted, when no region can still add candidates and one has answered
+  const waiting = waitingFor(states);
+  // Until then nothing is listed: the lines are in the order of their price, so every region that
+  // answers would move the ones on screen. A region that fails has answered.
+  const held = waiting === 'loading';
+  const all = useMemo(() => (catalog.data && !held ? buildCandidates(catalog.data, loaded, filters) : NONE), [catalog.data, held, loaded, filters]);
   // the score condition has nothing to read where candidates fit and none of them has a score
   const scoreless = all.length > 0 && !hasScores(all);
   const list = useMemo(() => sortCandidates(applyScore(all, filters.minScore), filters.sort), [all, filters.minScore, filters.sort]);
@@ -99,10 +108,6 @@ export function FindView() {
     );
   }
 
-  const wanted = REGIONS.filter((region) => filters.regions.length === 0 || filters.regions.includes(region.short));
-  const states = wanted.map((region) => loadState(snapshots[region.code]));
-  // the count is of a list that is complete: not while a region can still add candidates, or while none answered
-  const waiting = waitingFor(states);
   const missing = wanted.flatMap((region, i) => {
     const regionState = states[i];
     return regionState === 'failed' || regionState === 'notReady' ? [{ region, state: regionState }] : [];

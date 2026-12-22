@@ -73,7 +73,7 @@ export function GroupBars({ quotes, mode, period, pending }: GroupBarsProps) {
   return (
     <Panel title={t(mode === 'gpu' ? 'groups.title.gpu' : 'groups.title.general')} meta={<span className={styles.period}>{periodLabel(period, t)}</span>} data-panel="groups">
       {reason != null ? (
-        <p className={styles.message}>{reason}</p>
+        <p className={quotes ? styles.message : `${styles.message} ${mode === 'gpu' ? styles.waitGpu : styles.waitGeneral}`}>{reason}</p>
       ) : (
         <ol className={styles.groups}>
           {head.map(line)}

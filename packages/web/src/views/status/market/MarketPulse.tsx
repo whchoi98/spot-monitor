@@ -21,7 +21,7 @@ export function MarketPulse({ quotes, period, pending }: MarketPanelProps) {
   return (
     <Panel title={t('pulse.title')} meta={<span className={styles.period}>{periodLabel(period, t)}</span>} data-panel="pulse">
       {reason != null || !counts || counts.upShare == null ? (
-        <p className={styles.message}>{reason}</p>
+        <p className={quotes ? styles.message : `${styles.message} ${styles.waitPulse}`}>{reason}</p>
       ) : (
         <div className={styles.pulse}>
           <p className={styles.share}>

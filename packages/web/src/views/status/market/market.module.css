@@ -6,6 +6,24 @@
   line-height: 20px;
 }
 
+/*
+ * A panel that waits for its region is as tall as it will be with its figures, so nothing under it
+ * moves when they arrive: the share, the bar and the counts; the five classes or the eight lines of
+ * GPU models; the five lines of the largest changes.
+ */
+.waitPulse {
+  min-height: 104px;
+}
+
+.waitGeneral {
+  min-height: 100px;
+}
+
+.waitGpu,
+.waitMovers {
+  min-height: 160px;
+}
+
 /* The period next to a title is words, not an identifier: the text face. */
 .period {
   font-family: var(--font-sans);

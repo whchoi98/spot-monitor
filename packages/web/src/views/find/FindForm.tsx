@@ -237,7 +237,7 @@ export function FindForm({ filters, scoreless, count }: FindFormProps) {
           </button>
         ) : null}
 
-        <p className={ctl.count} role="status" data-count="">
+        <p className={`${ctl.count} ${ctl.countLong}`} role="status" data-count="">
           {count}
         </p>
       </div>

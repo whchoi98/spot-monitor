@@ -157,6 +157,11 @@
   background: var(--surface);
 }
 
+/* the list is longer than its box nearly always: the box keeps that height while the regions answer */
+.waiting {
+  min-height: min(560px, 56dvh);
+}
+
 .table {
   width: 100%;
   border-collapse: separate;

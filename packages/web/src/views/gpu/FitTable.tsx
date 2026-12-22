@@ -137,7 +137,7 @@ export function FitTable({ rows, regions, region, compact = false, empty }: FitT
   };
 
   return (
-    <div className={find.scroller}>
+    <div className={rows.length === 0 && empty.waiting ? `${find.scroller} ${find.waiting}` : find.scroller}>
       <table className={find.table} data-fit-table="">
         <caption className={util.visuallyHidden}>{t('gpu.tableCaption')}</caption>
         <thead>

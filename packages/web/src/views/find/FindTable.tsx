@@ -169,7 +169,7 @@ export function FindTable({ rows, mode, hours, selected, empty, compact = false,
   const full = selected.size >= MAX_SELECTED;
 
   return (
-    <div className={styles.scroller}>
+    <div className={rows.length === 0 && empty?.waiting ? `${styles.scroller} ${styles.waiting}` : styles.scroller}>
       <table className={styles.table} data-mode={mode}>
         <caption className={util.visuallyHidden}>{t('find.tableCaption')}</caption>
         <thead>

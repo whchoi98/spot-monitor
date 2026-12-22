@@ -48,7 +48,7 @@ export function Movers({ quotes, period, pending }: MarketPanelProps) {
       }
     >
       {reason != null ? (
-        <p className={styles.message}>{reason}</p>
+        <p className={quotes ? styles.message : `${styles.message} ${styles.waitMovers}`}>{reason}</p>
       ) : list.length === 0 ? (
         <p className={styles.message}>{t(dir === 'up' ? 'movers.none.up' : 'movers.none.down')}</p>
       ) : (

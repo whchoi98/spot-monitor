@@ -12,6 +12,7 @@
 }
 
 .cell {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
@@ -83,6 +84,18 @@
   justify-content: space-between;
   gap: var(--sp-4) var(--sp-12);
   min-width: 0;
+}
+
+/*
+ * Where both indexes do not fit on one line (119px, a gap and 129px with a change of two digits),
+ * the figures have two lines from the start: the GPU index arrives later than the other, and a
+ * strip that grew with it would push the whole screen down.
+ */
+@container (max-width: 263px) {
+  .figures {
+    flex-direction: column;
+    min-height: 40px;
+  }
 }
 
 .lead,
