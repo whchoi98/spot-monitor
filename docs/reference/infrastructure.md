@@ -39,7 +39,7 @@ The API and the jobs run as Pods in one namespace of an existing, shared Amazon 
 ### 5. Cross-references
 - Related modules: `packages/api`, `packages/collector`, `serving/chronos`
 - Related ADRs: none yet
-- Related runbooks: none yet
+- Related runbooks: [Deploy to production](../runbooks/deploy-production.md)
 
 ---
 
@@ -77,4 +77,4 @@ API와 작업은 기존 공용 Amazon EKS 클러스터의 네임스페이스 하
 ### 5. 상호 참조
 - 관련 모듈: `packages/api`, `packages/collector`, `serving/chronos`
 - 관련 ADR: 아직 없음
-- 관련 런북: 아직 없음
+- 관련 런북: [운영 배포](../runbooks/deploy-production.md)

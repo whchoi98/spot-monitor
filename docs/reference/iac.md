@@ -39,7 +39,7 @@ Three CloudFormation stacks hold the AWS resources, and plain manifests hold the
 ### 5. Cross-references
 - Related modules: `infra`, `scripts`
 - Related ADRs: none yet
-- Related runbooks: none yet
+- Related runbooks: [Deploy to production](../runbooks/deploy-production.md)
 
 ---
 
@@ -77,4 +77,4 @@ AWS 자원은 CloudFormation 스택 세 개로, Kubernetes 객체는 매니페�
 ### 5. 상호 참조
 - 관련 모듈: `infra`, `scripts`
 - 관련 ADR: 아직 없음
-- 관련 런북: 아직 없음
+- 관련 런북: [운영 배포](../runbooks/deploy-production.md)
