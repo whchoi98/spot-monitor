@@ -1,6 +1,6 @@
 ---
 description: Run the project's tests, and the harness tests when harness files changed, then report failures. Use after a change, or when asked to run the tests.
-allowed-tools: Read, Grep, Bash(npm test *), Bash(bash tests/run-all.sh *), Bash(git status *)
+allowed-tools: Read, Grep, Bash(npm test), Bash(bash tests/run-all.sh *), Bash(git status *)
 argument-hint: "[test file or pattern]"
 effort: low
 ---

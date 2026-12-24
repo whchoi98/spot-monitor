@@ -9,7 +9,9 @@
 # It follows `cd`/`pushd` earlier on the line (with -L, -P, or --), `git -C`, and
 # `--git-dir`/`--work-tree`.
 # Best effort: it reads the command text, so commits made by rebase, cherry-pick, am, merge, a git
-# alias, or a script are not seen, and a directory given as a variable ($DIR) is not followed.
+# alias, or a script are not seen, and a directory given as a variable ($DIR) is not followed: the
+# repository at hand is scanned, and a warning says that the commit may run in another one.
+# Every commit on the line is scanned.
 # Input: the command as $1 (tests), else the event JSON on stdin (tool_input.command, cwd).
 # Stdin is read only when no argument is given, so a test passing "" never blocks.
 # Exit 2 blocks the tool call (ADR-008). Any other command exits 0 with no output.
@@ -62,11 +64,19 @@ SKIP_PATTERNS=(
 
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
 START_DIR="$PWD"   # where Claude Code started the hook; the cd/-C logic below moves away from it
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/${BASH_SOURCE[0]##*/}"
+LATER=""           # the warning of a later commit on the same line
 
 # warn_unscanned <reason>: let the commit through, and say it was not scanned
 warn_unscanned() {
     echo "[secret-scan] $1; this commit was not scanned for secrets." >&2
     printf '{"systemMessage": "[secret-scan] %s; this commit was not scanned for secrets.", "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "[secret-scan] %s, so this commit was not scanned for secrets. Tell the user."}}\n' "$1" "$1"
+    exit 0
+}
+
+# pass: let the commit through, with the warning of a later commit on the line when there is one
+pass() {
+    [ -n "$LATER" ] && printf '%s\n' "$LATER"
     exit 0
 }
 
@@ -138,7 +148,7 @@ UNRESOLVED=false
 chdir() {
     local dir
     dir=$(unquote "$1") || { UNRESOLVED=true; return 0; }
-    cd "$dir" >/dev/null 2>&1 || true
+    cd "$dir" >/dev/null 2>&1 || UNRESOLVED=true
 }
 # follow_cd <text>: follow every cd or pushd in <text>, in order
 follow_cd() {
@@ -148,6 +158,14 @@ follow_cd() {
         text="${text#*"${BASH_REMATCH[0]}"}"
     done
 }
+
+# --- Later commits on the line: scan the line again without this one, so that each commit is read
+# with its own flags and in its own directory ---
+REST="${CMD%%"$COMMIT_MATCH"*} : $(args_after "$CMD" "$COMMIT_MATCH")"
+if [[ "$REST" =~ $COMMIT_RE ]]; then
+    LATER=$(cd "${HOOK_CWD:-$START_DIR}" 2>/dev/null; CLAUDE_PROJECT_DIR="$ROOT" bash "$SELF" "$REST")
+    [ $? -eq 2 ] && exit 2
+fi
 
 # --- Run git where the commit will run: Claude's cwd, earlier cd/pushd, then -C/--git-dir ---
 [ -n "$HOOK_CWD" ] && cd "$HOOK_CWD" 2>/dev/null
@@ -175,7 +193,7 @@ for location in "${LOCATIONS[@]}"; do
 done
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
     $UNRESOLVED && warn_unscanned "could not find the repository this commit runs in"
-    exit 0
+    pass
 fi
 
 # --- Work out what the commit will contain ---
@@ -259,7 +277,7 @@ done
 
 # Pathspecs are relative to this directory; git diff prints repo-relative paths from anywhere.
 COMMIT_DIR="$PWD"
-cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || exit 0
+cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || pass
 PREFIX=""   # the project's path inside the repository, when it is a subdirectory
 [ "$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null)" = "$PWD" ] &&
     PREFIX=$(git -C "$ROOT" rev-parse --show-prefix 2>/dev/null)
@@ -307,7 +325,7 @@ scan_list() {
 
 if ! python3 -c '' >/dev/null 2>&1; then
     [ -n "$(scan_list | tr '\000' '\n')" ] && warn_unscanned "python3 is not available"
-    exit 0
+    pass
 fi
 
 # --- Scan ---
@@ -380,4 +398,5 @@ if [ "$SCAN_RC" -eq 2 ]; then
     exit 2
 fi
 [ "$SCAN_RC" -ne 0 ] && warn_unscanned "the scan failed (rc=$SCAN_RC)"
-exit 0
+$UNRESOLVED && warn_unscanned "could not follow a directory on this line, and the repository at hand may be another one"
+pass

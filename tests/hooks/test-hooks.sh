@@ -168,6 +168,25 @@ assert_eq "secret-scan: git -C sub add -f .env && git commit blocks" "2" "$(hk_s
 assert_eq "secret-scan: cd -- sub && git add -f .env && git commit blocks" "2" \
     "$(hk_scan_rc "$HK_REPO" 'cd -- sub && git add -f .env && git commit -m x')"
 
+# every commit on the line is scanned, each with its own flags and in its own directory
+HK_REPO=$(hk_repo)
+printf 'key = "%s"\n' "$HK_AWS_ID" > "$HK_REPO/cfg.py"
+assert_eq "secret-scan: a second commit with -a on the line is scanned" "2" \
+    "$(hk_scan_rc "$HK_REPO" 'git commit --allow-empty -m a; git commit -am b')"
+HK_CLEAN=$(hk_repo)
+assert_eq "secret-scan: a second commit in another repository is scanned" "2" \
+    "$(hk_scan_rc "$HK_CLEAN" "git commit --allow-empty -m a && cd '$HK_REPO' && git commit -am b")"
+assert_eq "secret-scan: two commits without a secret pass" "0" \
+    "$(hk_scan_rc "$HK_CLEAN" 'git commit --allow-empty -m a; git commit --allow-empty -m b')"
+
+# a directory the hook cannot follow: what is here is scanned, and the user hears that it may be another place
+for hk_dir in '"$TARGET"' ./not-there; do
+    HK_OUT=$( (cd "$HK_CLEAN" && printf '{"tool_input":{"command":"cd %s && git commit -m x"}}' "${hk_dir//\"/\\\"}" |
+        bash "$HK_ROOT/.claude/hooks/secret-scan.sh" 2>/dev/null; echo "exit=$?") || true)
+    assert_contains "secret-scan: cd $hk_dir && git commit goes through" "$HK_OUT" "exit=0"
+    assert_contains "secret-scan: cd $hk_dir && git commit warns the user" "$HK_OUT" '"systemMessage"'
+done
+
 # CLAUDE.md is scanned despite '*.md'; tests/fixtures is scanned beyond the two sample files
 HK_REPO=$(hk_repo)
 mkdir -p "$HK_REPO/docs"
