@@ -32,7 +32,7 @@ Scheduled jobs read AWS and public data and store it in DynamoDB and S3; the API
 - **packages/shared/** -- condition search, GPU fit and survival estimate, used by the screens and by the chat.
 
 ### AI/ML Layer
-- **serving/chronos/** -- the HTTP server of Chronos-3 on a GPU node. A CronJob starts it at minute 20, and it ends when the forecast job tells it to.
+- **serving/chronos/** -- the HTTP server of Chronos-3 on a GPU node. A CronJob starts it at minute 22, and it ends when the forecast job tells it to.
 - **packages/api/src/chat/** -- the chat with Claude Haiku 5.5 on Amazon Bedrock. The model looks values up through seven fixed tools, in at most three calls per question.
 - **packages/forecast/src/explain.ts** -- explanations by Claude Sonnet 5.5 on Amazon Bedrock. The model makes no forecast value.
 
@@ -128,7 +128,7 @@ Spot Monitor는 4개 리전의 EC2 Spot 가격, 할인율, placement score, 중�
 - **packages/shared/** -- 조건 검색, GPU 적합성, 유지 확률 계산입니다. 화면과 챗봇이 함께 사용합니다.
 
 ### AI/ML 계층
-- **serving/chronos/** -- GPU 노드에서 동작하는 Chronos-3의 HTTP 서버입니다. CronJob이 매시 20분에 시작하고 예측 작업이 알리면 종료됩니다.
+- **serving/chronos/** -- GPU 노드에서 동작하는 Chronos-3의 HTTP 서버입니다. CronJob이 매시 22분에 시작하고 예측 작업이 알리면 종료됩니다.
 - **packages/api/src/chat/** -- Amazon Bedrock의 Claude Haiku 5.5를 사용하는 챗봇입니다. 모델은 정해진 도구 일곱 개로 값을 조회하고 질문 하나에 최대 세 번 호출됩니다.
 - **packages/forecast/src/explain.ts** -- Amazon Bedrock의 Claude Sonnet 5.5가 만드는 설명입니다. 이 모델은 예측값을 만들지 않습니다.
 

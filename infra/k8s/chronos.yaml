@@ -4,10 +4,10 @@
 # Applied by scripts/deploy.sh forecast, not by the manifests step: its image and bucket come from
 # the stack spot-monitor-forecast. A GPU costs money for every hour it is there and the forecasts
 # need it for six minutes, so the server is a Job:
-#   minute 20  the server starts; Karpenter makes a node for it (infra/k8s/gpu-nodepool.yaml) and
-#              the model is read from the bucket, together about two minutes
+#   minute 22  the server starts; Karpenter makes a node for it (infra/k8s/gpu-nodepool.yaml) and
+#              the model is read from the bucket, together about 2 minutes 40 seconds
 #   minute 25  the forecast job starts, and waits when the server is not ready yet
-#   minute 31  the forecast job sends /finish, the server ends with code 0, and the node goes
+#   minute 30  (about) the forecast job sends /finish, the server ends with code 0, and the node goes
 # A server nobody calls ends after IDLE_SECONDS. One that does not end at all is stopped by
 # activeDeadlineSeconds.
 apiVersion: v1
@@ -30,12 +30,12 @@ metadata:
     # what scripts/deploy.sh forecast reads to keep the model size of the last deployment
     spot-monitor/model: "${MODEL_LABEL}"
 spec:
-  schedule: "20 * * * *"
+  schedule: "22 * * * *"
   suspend: ${CHRONOS_SUSPEND}
   concurrencyPolicy: Forbid
   # A CronJob that was suspended starts the run it missed. This one and the forecast job both do so
   # until minute 30 and not later, so neither starts without the other.
-  startingDeadlineSeconds: 600
+  startingDeadlineSeconds: 480
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:

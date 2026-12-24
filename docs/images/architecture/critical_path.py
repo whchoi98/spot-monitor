@@ -21,7 +21,7 @@ T_EN = dict(
     a_store="values", a_read="stored values", a_hist="history", a_fore="forecasts", a_series="series", a_quant="quantiles",
     clock="One hour of runs", unit="minute",
     lanes=[("Prices", "blue", [0, 10, 20, 30, 40, 50], None), ("Scores", "blue", [5, 35], None),
-           ("GPU server", "orange", [20], "starts, loads the model, ends after the forecast"),
+           ("GPU server", "orange", [22], "starts, loads the model, ends after the forecast"),
            ("Forecast", "orange", [25], "waits for the server, then stores the next 7 days")],
 )
 T_KO = dict(
@@ -43,7 +43,7 @@ T_KO = dict(
     a_store="값", a_read="저장된 값", a_hist="이력", a_fore="예측", a_series="시계열", a_quant="분위수",
     clock="한 시간의 실행 시각", unit="분",
     lanes=[("가격", "blue", [0, 10, 20, 30, 40, 50], None), ("Score", "blue", [5, 35], None),
-           ("GPU 서버", "orange", [20], "시작, 모델 적재, 예측 후 종료"),
+           ("GPU 서버", "orange", [22], "시작, 모델 적재, 예측 후 종료"),
            ("예측", "orange", [25], "서버 준비를 기다린 뒤 향후 7일 저장")],
 )
 T = T_EN if LANG == "en" else T_KO

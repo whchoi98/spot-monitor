@@ -180,9 +180,9 @@
 <circle cx="1196.8" cy="968.0" r="6.5" fill="#41B3FF" stroke="#1C2430" stroke-width="2"/>
 <text x="64.0" y="999.0" font-size="14" font-weight="800" fill="#E2E4EC" data-box="48,884,1824,164">GPU 서버</text>
 <line x1="330.0" y1="994.0" x2="1816.0" y2="994.0" stroke="#3B4757" stroke-width="1" stroke-linecap="round"/>
-<circle cx="825.3" cy="994.0" r="6.5" fill="#FF9900" stroke="#1C2430" stroke-width="2"/>
-<rect x="837.3" y="983.0" width="162.0" height="22.0" fill="#1C2430"/>
-<text x="841.3" y="999.0" font-size="13" font-weight="700" fill="#E2E4EC" data-box="48,884,1824,164">시작, 모델 적재, 예측 후 종료</text>
+<circle cx="874.9" cy="994.0" r="6.5" fill="#FF9900" stroke="#1C2430" stroke-width="2"/>
+<rect x="886.9" y="983.0" width="162.0" height="22.0" fill="#1C2430"/>
+<text x="890.9" y="999.0" font-size="13" font-weight="700" fill="#E2E4EC" data-box="48,884,1824,164">시작, 모델 적재, 예측 후 종료</text>
 <text x="64.0" y="1025.0" font-size="14" font-weight="800" fill="#E2E4EC" data-box="48,884,1824,164">예측</text>
 <line x1="330.0" y1="1020.0" x2="1816.0" y2="1020.0" stroke="#3B4757" stroke-width="1" stroke-linecap="round"/>
 <circle cx="949.2" cy="1020.0" r="6.5" fill="#FF9900" stroke="#1C2430" stroke-width="2"/>

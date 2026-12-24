@@ -349,7 +349,7 @@ metadata:
 spec:
   schedule: "25 * * * *"
   concurrencyPolicy: Forbid
-  # the serving server starts at minute 20 and, after a pause, until minute 30: so does this job
+  # the serving server starts at minute 22 and, after a pause, until minute 30: so does this job
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3

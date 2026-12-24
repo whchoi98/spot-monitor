@@ -18,7 +18,7 @@ The API and the jobs run as Pods in one namespace of an existing, shared Amazon 
 | App image | `Dockerfile` | Builds one arm64 image that holds the API, the web files and the job CLI |
 | API | `infra/k8s/api.yaml` | Deployment with 2 Pods, its Service, probes and disruption budget |
 | Collection and forecast jobs | `infra/k8s/cronjobs.yaml` | Six CronJobs that run the same image on a schedule |
-| GPU server | `infra/k8s/chronos.yaml` | CronJob that starts Chronos-3 at minute 20, its Service and its NetworkPolicy |
+| GPU server | `infra/k8s/chronos.yaml` | CronJob that starts Chronos-3 at minute 22, its Service and its NetworkPolicy |
 | GPU node pool | `infra/k8s/gpu-nodepool.yaml` | Karpenter node pool for `g6` and `g5`, Spot first and On-Demand second |
 | Load balancer | `infra/k8s/ingress.yaml` | Internal ALB that forwards only requests from the CloudFront distribution |
 | GPU server image | `serving/chronos/Dockerfile` | amd64 image of the forecast model server, built by CodeBuild |
@@ -56,7 +56,7 @@ API와 작업은 기존 공용 Amazon EKS 클러스터의 네임스페이스 하
 | 앱 이미지 | `Dockerfile` | API, 웹 파일, 작업 CLI가 들어 있는 arm64 이미지 하나를 빌드합니다 |
 | API | `infra/k8s/api.yaml` | Pod 2개의 Deployment, Service, 상태 확인, 중단 예산을 정의합니다 |
 | 수집과 예측 작업 | `infra/k8s/cronjobs.yaml` | 같은 이미지를 일정에 따라 실행하는 CronJob 6개입니다 |
-| GPU 서버 | `infra/k8s/chronos.yaml` | 매시 20분에 Chronos-3를 시작하는 CronJob과 Service, NetworkPolicy입니다 |
+| GPU 서버 | `infra/k8s/chronos.yaml` | 매시 22분에 Chronos-3를 시작하는 CronJob과 Service, NetworkPolicy입니다 |
 | GPU 노드 풀 | `infra/k8s/gpu-nodepool.yaml` | `g6`와 `g5`용 Karpenter 노드 풀이며 Spot을 먼저, On-Demand를 다음으로 사용합니다 |
 | 로드 밸런서 | `infra/k8s/ingress.yaml` | CloudFront 배포를 거친 요청만 전달하는 내부 ALB입니다 |
 | GPU 서버 이미지 | `serving/chronos/Dockerfile` | CodeBuild가 빌드하는 예측 모델 서버의 amd64 이미지입니다 |

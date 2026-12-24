@@ -21,7 +21,7 @@ export const FACTS = {
   /** the minute of every hour the forecast job starts at */
   forecastMinute: 25,
   /** the minute of every hour the GPU server of the forecast starts at */
-  gpuMinute: 20,
+  gpuMinute: 22,
   /** series in one request to the model */
   chunk: 1024,
   minSteps: MIN_STEPS,

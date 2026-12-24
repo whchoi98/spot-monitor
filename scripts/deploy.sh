@@ -17,7 +17,7 @@
 #   forecast   the stack spot-monitor-forecast (image repository, model bucket, build project,
 #              role of the serving Pod), the serving image and the model copy when they are
 #              missing (both made by CodeBuild), then the node pool of the Chronos-3 serving server
-#              and the CronJob that starts it on a Spot GPU node at minute 20 of every hour, for the
+#              and the CronJob that starts it on a Spot GPU node at minute 22 of every hour, for the
 #              forecast job at minute 25. Run it after manifests: it needs the namespace.
 #              --model   the model size; without it the size of the last deployment, or base
 #              --off     suspends the forecast CronJob and the server's CronJob (the node pool, the
@@ -882,7 +882,7 @@ cmd_forecast() {
   fi
   # the forecast job has a server to call again (forecast --off suspended it)
   set_forecast_suspend false || return 1
-  echo "$CHRONOS_NAME: starts at minute 20 of every hour, model $label"
+  echo "$CHRONOS_NAME: starts at minute 22 of every hour, model $label"
 }
 
 # chronos_line: the serving server in one line; nothing when its CronJob is not there

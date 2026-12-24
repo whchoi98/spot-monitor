@@ -846,8 +846,9 @@ describe('infra/k8s/chronos.yaml', () => {
     expect(FILES).not.toContain('chronos');
   });
 
-  it('starts five minutes before the forecast job, every hour, and one at a time', () => {
-    expect(cronjob.spec.schedule).toBe('20 * * * *');
+  it('starts three minutes before the forecast job, every hour, and one at a time', () => {
+    // a new server is ready after about 2 minutes 40 seconds; the forecast job waits for a later one
+    expect(cronjob.spec.schedule).toBe('22 * * * *');
     expect(forecast.spec.schedule).toBe('25 * * * *');
     expect(cronjob.spec.concurrencyPolicy).toBe('Forbid');
     expect([cronjob.spec.successfulJobsHistoryLimit, cronjob.spec.failedJobsHistoryLimit]).toEqual([1, 3]);
@@ -863,13 +864,15 @@ describe('infra/k8s/chronos.yaml', () => {
     expect(last(forecast)).toBe(last(cronjob));
   });
 
-  it('gets another Pod when its Spot node is reclaimed, and ends before the next hour in any case', () => {
+  it('gets another Pod when its Spot node is reclaimed, and ends before the next one starts in any case', () => {
     expect(job.podFailurePolicy).toEqual({ rules: [{ action: 'Ignore', onPodConditions: [{ type: 'DisruptionTarget', status: 'True' }] }] });
     expect(job.backoffLimit).toBe(2);
     expect(spec.restartPolicy).toBe('Never');
     expect(job.activeDeadlineSeconds).toBe(2400);
     // it is there for as long as the forecast job may wait for it, and for its six minutes of work
-    expect(20 * 60 + job.activeDeadlineSeconds).toBeGreaterThanOrEqual(25 * 60 + 1200 + 600);
+    const start = Number(cronjob.spec.schedule.split(' ')[0]) * 60;
+    expect(start + job.activeDeadlineSeconds).toBeGreaterThanOrEqual(25 * 60 + 1200 + 600);
+    expect(job.activeDeadlineSeconds).toBeLessThan(3600);
     expect(read('packages/collector/src/forecast/http.ts')).toContain('readyWaitMs ?? 1_200_000');
   });
 
