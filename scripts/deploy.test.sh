@@ -706,6 +706,14 @@ echo "# changed" >> "$root/serving/chronos/server.py"; run deploy.sh forecast --
 echo "// changed" >> "$root/packages/api/src/a.ts"; run deploy.sh forecast --dry-run
 if [[ "$second" =~ ^[0-9a-f]{12}$ ]] && [ "$second" != "$first" ] && [ "$(chronos_tag_of)" = "$second" ]; then ok "$name"; else no "$name" "$first $second $(report)"; fi
 
+name="a CLAUDE.md, which neither image holds, changes no tag"
+fresh; run deploy.sh image --dry-run; first=$(tag_of)
+echo "# note" > "$root/packages/api/CLAUDE.md"; run deploy.sh image --dry-run; second=$(tag_of)
+with_cluster; run deploy.sh forecast --dry-run; third=$(chronos_tag_of)
+echo "# note" > "$root/serving/chronos/CLAUDE.md"; run deploy.sh forecast --dry-run
+if [[ "$first" =~ ^[0-9a-f]{12}$ ]] && [ "$second" = "$first" ] && [[ "$third" =~ ^[0-9a-f]{12}$ ]] \
+    && [ "$(chronos_tag_of)" = "$third" ]; then ok "$name"; else no "$name" "$first $second $third $(report)"; fi
+
 name="a build that fails stops forecast: nothing is applied"
 fresh; with_cluster; : > "$root/state/build-fails"; run deploy.sh forecast
 if [ "$code" != 0 ] && [ "$(called 'start-build')" = 1 ] && [ "$(called 'kubectl .*apply')" = 0 ] \

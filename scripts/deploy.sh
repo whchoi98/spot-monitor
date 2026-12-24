@@ -231,8 +231,9 @@ cmd_core() {
 
 # image_tag: the first 12 hex characters of a SHA-256 over every file the image is built
 # from (the Dockerfile, the lock file, the root manifests, the two scripts the image
-# carries and packages/ without node_modules and build output). The same files give the
-# same tag on any machine; one changed file gives another.
+# carries and packages/ without node_modules, build output and the CLAUDE.md files, which
+# the image does not hold). The same files give the same tag on any machine; one changed
+# file gives another.
 image_tag() {
   local tag
   if [ ! -f "$SM_ROOT/Dockerfile" ] || [ ! -f "$SM_ROOT/package-lock.json" ] || [ ! -d "$SM_ROOT/packages" ]; then
@@ -245,7 +246,7 @@ image_tag() {
       find . -maxdepth 1 -type f \( -name Dockerfile -o -name .dockerignore -o -name package.json -o -name package-lock.json -o -name 'tsconfig*.json' \) -print0
       find scripts -maxdepth 1 -type f \( -name check-web-dist.mjs -o -name bedrock-check.mjs \) -print0
       find packages \( -type d \( -name node_modules -o -name dist -o -name test-results -o -name playwright-report \) -prune \) \
-        -o \( -type f ! -name '*.tsbuildinfo' -print0 \)
+        -o \( -type f ! -name '*.tsbuildinfo' ! -name CLAUDE.md -print0 \)
     } | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12
   )
   if ! [[ "$tag" =~ ^[0-9a-f]{12}$ ]]; then echo "the image tag could not be computed" >&2; return 1; fi
@@ -683,13 +684,13 @@ cmd_backfill() {
 
 # ---------------------------------------------------------------- forecast (plan 3)
 # chronos_tag: the first 12 hex characters of a SHA-256 over the files of serving/chronos, the
-# folder the serving image is built from.
+# folder the serving image is built from, without its CLAUDE.md, which the image does not hold.
 chronos_tag() {
   local tag
   if [ ! -f "$SM_ROOT/serving/chronos/Dockerfile" ]; then echo "serving/chronos/Dockerfile is missing: no image tag" >&2; return 1; fi
   tag=$(
     cd "$SM_ROOT/serving/chronos" || exit 1
-    find . \( -type d -name __pycache__ -prune \) -o \( -type f ! -name '*.pyc' -print0 \) \
+    find . \( -type d -name __pycache__ -prune \) -o \( -type f ! -name '*.pyc' ! -name CLAUDE.md -print0 \) \
       | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12
   )
   if ! [[ "$tag" =~ ^[0-9a-f]{12}$ ]]; then echo "the serving image tag could not be computed" >&2; return 1; fi
