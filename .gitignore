@@ -11,3 +11,8 @@ playwright-report/
 test-results/
 *.log
 __pycache__/
+.env
+.claude/settings.local.json
+.claude/worktrees/
+docs/images/architecture/.aws-icon-bundle
+docs/images/architecture/build/*@1x.png
