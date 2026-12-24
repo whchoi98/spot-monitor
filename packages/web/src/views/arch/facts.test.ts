@@ -10,7 +10,7 @@ const text = (path: string): string => readFileSync(path, 'utf8');
 /** The schedule of each CronJob by its short name. */
 function schedules(): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const doc of text('infra/k8s/cronjobs.yaml').split(/^---$/m)) {
+  for (const doc of `${text('infra/k8s/cronjobs.yaml')}\n---\n${text('infra/k8s/chronos.yaml')}`.split(/^---$/m)) {
     const name = /^ {2}name: spot-monitor-(\w+)$/m.exec(doc)?.[1];
     const schedule = /^ {2}schedule: "([^"]+)"$/m.exec(doc)?.[1];
     if (name && schedule) out[name] = schedule;
@@ -26,8 +26,17 @@ describe('FACTS', () => {
     expect(second! - first!).toBe(FACTS.scoresMin);
     expect(jobs['advisor']).toBe(`15 */${FACTS.advisorHours} * * *`);
     expect(jobs['forecast']).toBe(`${FACTS.forecastMinute} * * * *`);
+    expect(jobs['chronos']).toBe(`${FACTS.gpuMinute} * * * *`);
     // once a day each
     for (const name of ['catalog', 'models']) expect(jobs[name]).toMatch(/^\d+ \d+ \* \* \*$/);
+  });
+  it('says that the GPU server is Spot capacity first and ends after the forecast, which is how it is set up', () => {
+    expect(text('infra/k8s/gpu-nodepool.yaml')).toContain('{ key: karpenter.sh/capacity-type, operator: In, values: [spot, on-demand] }');
+    expect(text('packages/collector/src/jobs/forecast.ts')).toContain('await deps.engine.finish()');
+    for (const messages of [ko, en]) {
+      expect(messages['arch.forecast.prepare.value']).toContain('{gpuMinute}');
+      expect(messages['arch.forecast.prepare.text']).toMatch(/\{gpuMinute\}.*Spot.*On-Demand/);
+    }
   });
   it('counts the hours, days and patches from the constants of the forecast', () => {
     expect(FACTS.contextSteps).toBe(CONTEXT_STEPS);

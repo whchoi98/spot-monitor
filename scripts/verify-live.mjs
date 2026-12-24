@@ -26,8 +26,8 @@ const NAMESPACE = 'spot-monitor';
 const ALB_NAME = 'spot-monitor-icn-private';
 const API_NAME = 'spot-monitor-api';
 const NODEPOOL = 'general';
-/** The serving Deployment of the forecasts: the one Pod that runs on a GPU node, On-Demand. */
-const SERVING = { name: 'spot-monitor-chronos', nodepool: 'gpu' };
+/** The serving server of the forecasts: a CronJob whose Pod has a GPU node of its own for some minutes of every hour. */
+const SERVING = { name: 'spot-monitor-chronos', nodepool: 'spot-monitor-gpu' };
 const FORECAST_JOB = 'spot-monitor-forecast';
 // the forecast job starts every hour (infra/k8s/cronjobs.yaml)
 const FORECAST_PERIOD_SEC = 3600;
@@ -441,18 +441,20 @@ try {
   }
 
   // -------------------------------------------------------------- the forecasts
-  // scripts/deploy.sh forecast --off suspends the CronJob and leaves the serving with 0 Pods: the
+  // scripts/deploy.sh forecast --off suspends the forecast job and the server it calls: the
   // stored forecast then grows old on purpose, so the checks that want a fresh forecast and a last
   // run are left out. A cluster that does not answer is not taken for "off": the checks run.
   let forecastJob = null;
+  let servingJob = null;
   let forecastIsOff = false;
   try {
     forecastJob = await kube(['-n', NAMESPACE, 'get', 'cronjob', FORECAST_JOB]);
-    forecastIsOff = forecastOff(forecastJob, await kube(['-n', NAMESPACE, 'get', 'deployment', SERVING.name]));
+    servingJob = await kube(['-n', NAMESPACE, 'get', 'cronjob', SERVING.name]);
+    forecastIsOff = forecastOff(forecastJob, servingJob);
   } catch {
     // the checks of the Pods and of the job name what could not be read
   }
-  if (forecastIsOff) console.log('- [SKIP] the checks of the forecast serving and job: the forecast is switched off (the CronJob is suspended and the serving has 0 Pods; scripts/deploy.sh forecast starts both)');
+  if (forecastIsOff) console.log('- [SKIP] the checks of the forecast serving and job: the forecast is switched off (the CronJobs of the forecast job and of its server are suspended; scripts/deploy.sh forecast starts both)');
 
   let forecastType = null;
   if (!forecastIsOff) await check('the forecast of the first GPU type of the home Region has two horizons for every AZ', async () => {
@@ -529,12 +531,11 @@ try {
     return `internal, 1 inbound rule over ${groups.length} security group(s): tcp 80 from the VPC origin group; ${subnets.length} private subnets`;
   });
 
-  const servingPlace = forecastIsOff ? 'no serving Pod while the forecast is off' : `the serving Pod on an On-Demand ${SERVING.nodepool} node`;
-  await check(`every Pod is on a ${NODEPOOL} node, ${servingPlace}, all in private subnets, the API Pods in two zones`, async () => {
+  await check(`every Pod is on a ${NODEPOOL} node, a serving Pod on a ${SERVING.nodepool} node, all in private subnets, the API Pods in two zones`, async () => {
     pods = (await kube(['-n', NAMESPACE, 'get', 'pods']))?.items ?? [];
     expect(pods.length > 0, `the namespace ${NAMESPACE} has no Pod`);
     const nodes = (await kube(['get', 'nodes']))?.items ?? [];
-    const placed = placementProblems(pods, nodes, { nodepool: NODEPOOL, apiName: API_NAME, serving: { ...SERVING, ready: forecastIsOff ? 0 : 1 } });
+    const placed = placementProblems(pods, nodes, { nodepool: NODEPOOL, apiName: API_NAME, serving: { ...SERVING, now: Math.floor(Date.now() / 1000) } });
     expect(placed.problems.length === 0, placed.problems.slice(0, 4).join('; '));
     expect(placed.nodeNames.length > 0, 'no Pod is on a node');
     const instances = placed.nodeNames.map((name) => nodes.find((node) => node.metadata.name === name)?.spec?.providerID?.split('/').pop() ?? '');
@@ -548,13 +549,17 @@ try {
     return `${pods.length} Pods on ${placed.nodeNames.length} node(s) in ${new Set(subnets).size} private subnet(s); API Pods in ${placed.apiZones.join(' and ')}; ${placed.servingReady} serving Pod ready${gone}`;
   });
 
-  if (!forecastIsOff) await check('the last run of the forecast job succeeded', async () => {
-    const cronjob = forecastJob ?? (await kube(['-n', NAMESPACE, 'get', 'cronjob', FORECAST_JOB]));
+  const lastRun = async (stored, name) => {
+    const cronjob = stored ?? (await kube(['-n', NAMESPACE, 'get', 'cronjob', name]));
     const now = Math.floor(Date.now() / 1000);
     const problems = cronJobProblems(cronjob, { now, periodSec: FORECAST_PERIOD_SEC });
     expect(problems.length === 0, problems.join('; '));
     return `${Math.floor((now - Date.parse(cronjob.status.lastSuccessfulTime) / 1000) / 60)} min ago`;
-  });
+  };
+  if (!forecastIsOff) {
+    await check('the last run of the forecast job succeeded', () => lastRun(forecastJob, FORECAST_JOB));
+    await check('the last run of the serving server ended well', () => lastRun(servingJob, SERVING.name));
+  }
 
   await check('no Pod carries injected instrumentation', async () => {
     expect(pods.length > 0, 'the Pods could not be read');

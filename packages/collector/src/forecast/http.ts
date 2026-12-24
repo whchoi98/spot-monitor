@@ -9,6 +9,8 @@ const READY_STEP_MS = 10_000;
 const READY_TIMEOUT_MS = 10_000;
 const RETRY_WAITS_MS = [1000, 4000, 16_000];
 const DEFAULT_BATCH = 256;
+/** How often one request is sent to another server after the one before it went away. */
+const NEXT_SERVERS = 2;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -53,16 +55,22 @@ type Outcome =
   | { kind: 'fatal'; error: EngineError };
 
 /**
- * The forecast engine behind `url`: GET <url>/readyz and POST <url>/predict, nothing else and no
- * redirect. `start` asks every 10 seconds until the server is ready, for `readyWaitMs` at most.
- * `predict` sends a request up to four times (after 1, 4 and 16 seconds) when the server is not
- * there, does not answer in `timeoutMs` or fails; a request the server refuses (400, 413) is not
- * sent again but halved, down to the one series that is refused, which then has no rows.
+ * The forecast engine behind `url`: GET <url>/readyz, POST <url>/predict and POST <url>/finish,
+ * nothing else and no redirect. `start` asks every 10 seconds until the server is ready. `predict`
+ * sends a request up to four times (after 1, 4 and 16 seconds) when the server is not there, does
+ * not answer in `timeoutMs` or fails; a request the server refuses (400, 413) is not sent again
+ * but halved, down to the one series that is refused, which then has no rows.
+ *
+ * The server runs on Spot capacity, which can be reclaimed during a run. When it is still not
+ * there after the four tries, `predict` waits for the next one and sends the request again.
+ * `readyWaitMs` is how long the engine waits for a server in all, at the start and later together,
+ * so a run without one ends before its Job's deadline.
  */
 export function makeHttpEngine(o: {
   url: string;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
   readyWaitMs?: number;
   timeoutMs?: number;
   batchSize?: number;
@@ -70,9 +78,12 @@ export function makeHttpEngine(o: {
   const base = o.url.replace(/\/+$/, '');
   const fetchFn = o.fetch ?? fetch;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const readyWaitMs = o.readyWaitMs ?? 600_000;
+  const now = o.now ?? Date.now;
+  const readyWaitMs = o.readyWaitMs ?? 1_200_000;
   const timeoutMs = o.timeoutMs ?? 120_000;
   const batchSize = o.batchSize ?? DEFAULT_BATCH;
+  let waitLeftMs = readyWaitMs;
+  let finished = false;
 
   async function ready(): Promise<{ model: string } | null> {
     let res: Response;
@@ -87,6 +98,18 @@ export function makeHttpEngine(o: {
       throw new EngineError('failed', 'forecast: the serving server is ready but does not name its model');
     }
     return { model: body['model'] };
+  }
+
+  async function waitReady(): Promise<{ model: string }> {
+    for (;;) {
+      const asked = now();
+      const answer = await ready();
+      waitLeftMs -= now() - asked;
+      if (answer) return answer;
+      if (waitLeftMs <= 0) throw new EngineError('unavailable', `forecast: the serving server was not ready in ${Math.round(readyWaitMs / 1000)} s`);
+      await sleep(READY_STEP_MS);
+      waitLeftMs -= READY_STEP_MS;
+    }
   }
 
   async function once(series: EngineSeries[]): Promise<Outcome> {
@@ -115,6 +138,7 @@ export function makeHttpEngine(o: {
   }
 
   async function send(series: EngineSeries[]): Promise<Map<string, number[][]>> {
+    let nextServers = NEXT_SERVERS;
     for (let attempt = 0; ; attempt += 1) {
       const outcome = await once(series);
       if (outcome.kind === 'ok') return outcome.rows;
@@ -127,22 +151,30 @@ export function makeHttpEngine(o: {
         return rows;
       }
       const wait = RETRY_WAITS_MS[attempt];
-      if (wait === undefined) throw outcome.error;
-      await sleep(wait);
+      if (wait !== undefined) {
+        await sleep(wait);
+        continue;
+      }
+      if (outcome.error.kind !== 'unavailable' || nextServers === 0) throw outcome.error;
+      nextServers -= 1;
+      await waitReady();
+      attempt = -1;
     }
   }
 
   return {
-    async start() {
-      for (let waited = 0; ; waited += READY_STEP_MS) {
-        const answer = await ready();
-        if (answer) return answer;
-        if (waited >= readyWaitMs) throw new EngineError('unavailable', `forecast: the serving server was not ready in ${Math.round(readyWaitMs / 1000)} s`);
-        await sleep(READY_STEP_MS);
-      }
-    },
+    start: waitReady,
     async predict(series) {
       return series.length === 0 ? new Map() : send(series);
+    },
+    async finish() {
+      if (finished) return;
+      finished = true;
+      try {
+        await fetchFn(`${base}/finish`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(READY_TIMEOUT_MS) });
+      } catch {
+        // a server that did not hear it ends by itself when no forecast comes for a while
+      }
     },
   };
 }

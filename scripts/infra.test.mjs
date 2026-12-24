@@ -470,7 +470,7 @@ describe('infra/k8s', () => {
       expect(spec.serviceAccountName, name).toBe('spot-monitor-collector');
       expect(spec.containers[0].command, name).toEqual(['node', 'packages/collector/dist/cli.js', name]);
       const env = { TABLE_NAME: 'table_name-value', BUCKET_NAME: 'bucket_name-value' };
-      // the forecast job alone calls the serving Deployment, by its Service inside the namespace
+      // the forecast job alone calls the serving server, by its Service inside the namespace
       if (name === 'forecast') Object.assign(env, { CHRONOS_URL: 'http://spot-monitor-chronos.spot-monitor.svc:8080', FORECAST_EFFORT: 'low' });
       expect(Object.fromEntries(spec.containers[0].env.map((entry) => [entry.name, entry.value])), name).toEqual(env);
     }
@@ -479,13 +479,14 @@ describe('infra/k8s', () => {
   it('runs the forecast job as the advisor job runs, with its own name, more time and more memory', () => {
     const jobs = Object.fromEntries(manifest('cronjobs').map((job) => [job.metadata.name, job]));
     const forecast = jobs['spot-monitor-forecast'];
-    // the serving Deployment lets in the Pods with this name, and no others
+    // the serving server lets in the Pods with this name, and no others
     expect(forecast.spec.jobTemplate.spec.template.metadata.labels['app.kubernetes.io/name']).toBe('spot-monitor-forecast');
     expect(forecast.spec.jobTemplate.spec.template.spec.containers[0].resources).toEqual({ requests: { cpu: '250m', memory: '512Mi' }, limits: { cpu: '1', memory: '1Gi' } });
     // everything else is what the advisor job has
     const rest = (name) => {
       const copy = JSON.parse(JSON.stringify(jobs[`spot-monitor-${name}`]).replaceAll(`spot-monitor-${name}`, 'spot-monitor-job'));
       delete copy.spec.schedule;
+      delete copy.spec.startingDeadlineSeconds;
       delete copy.spec.jobTemplate.spec.activeDeadlineSeconds;
       const container = copy.spec.jobTemplate.spec.template.spec.containers[0];
       delete container.command;
@@ -679,7 +680,7 @@ const MODEL_VALUES = {
   MODEL_BUCKET: 'model-bucket',
   MODEL_PREFIX: 'models/chronos-3-base/rev/',
   MODEL_LABEL: 'chronos-3-base@b65dbfd2',
-  CHRONOS_REPLICAS: '1',
+  CHRONOS_SUSPEND: 'false',
 };
 const CHRONOS_VARIABLES = sorted(Object.keys(MODEL_VALUES));
 const TWELVE_DIGITS = /(^|[^0-9])[0-9]{12}([^0-9]|$)/m;
@@ -818,15 +819,18 @@ describe('infra/forecast.yaml', () => {
 describe('infra/k8s/chronos.yaml', () => {
   const objects = manifest('chronos', MODEL_VALUES);
   const byKind = Object.fromEntries(objects.map((object) => [object.kind, object]));
-  const deployment = byKind.Deployment;
-  const spec = deployment?.spec.template.spec;
+  const cronjob = byKind.CronJob;
+  const job = cronjob?.spec.jobTemplate.spec;
+  const spec = job?.template.spec;
   const container = spec?.containers[0];
   const NAME = 'spot-monitor-chronos';
+  const [pool] = manifest('gpu-nodepool');
+  const forecast = manifest('cronjobs').find((object) => object.metadata.name === 'spot-monitor-forecast');
 
   it('holds four objects named spot-monitor-chronos in the spot-monitor namespace', () => {
     expect(objects.map((object) => `${object.kind}/${object.metadata.name}`)).toEqual([
       `ServiceAccount/${NAME}`,
-      `Deployment/${NAME}`,
+      `CronJob/${NAME}`,
       `Service/${NAME}`,
       `NetworkPolicy/${NAME}`,
     ]);
@@ -842,20 +846,41 @@ describe('infra/k8s/chronos.yaml', () => {
     expect(FILES).not.toContain('chronos');
   });
 
-  it('runs one Pod, replaced and never doubled, on an On-Demand node of the gpu node pool', () => {
-    expect(deployment.spec.replicas).toBe(1);
-    expect(manifest('chronos', { ...MODEL_VALUES, CHRONOS_REPLICAS: '0' })[1].spec.replicas).toBe(0);
-    expect(deployment.spec.strategy).toEqual({ type: 'Recreate' });
-    expect(deployment.metadata.annotations['spot-monitor/model']).toBe(MODEL_VALUES.MODEL_LABEL);
+  it('starts five minutes before the forecast job, every hour, and one at a time', () => {
+    expect(cronjob.spec.schedule).toBe('20 * * * *');
+    expect(forecast.spec.schedule).toBe('25 * * * *');
+    expect(cronjob.spec.concurrencyPolicy).toBe('Forbid');
+    expect([cronjob.spec.successfulJobsHistoryLimit, cronjob.spec.failedJobsHistoryLimit]).toEqual([1, 3]);
+    expect(cronjob.spec.suspend).toBe(false);
+    expect(manifest('chronos', { ...MODEL_VALUES, CHRONOS_SUSPEND: 'true' })[1].spec.suspend).toBe(true);
+    expect(cronjob.metadata.annotations['spot-monitor/model']).toBe(MODEL_VALUES.MODEL_LABEL);
+  });
+
+  it('is not started late without the forecast job, nor the forecast job without it', () => {
+    // After a pause a CronJob starts the run it missed. Both stop doing that at minute 30.
+    const last = (object) => Number(object.spec.schedule.split(' ')[0]) * 60 + object.spec.startingDeadlineSeconds;
+    expect(last(cronjob)).toBe(30 * 60);
+    expect(last(forecast)).toBe(last(cronjob));
+  });
+
+  it('gets another Pod when its Spot node is reclaimed, and ends before the next hour in any case', () => {
+    expect(job.podFailurePolicy).toEqual({ rules: [{ action: 'Ignore', onPodConditions: [{ type: 'DisruptionTarget', status: 'True' }] }] });
+    expect(job.backoffLimit).toBe(2);
+    expect(spec.restartPolicy).toBe('Never');
+    expect(job.activeDeadlineSeconds).toBe(2400);
+    // it is there for as long as the forecast job may wait for it, and for its six minutes of work
+    expect(20 * 60 + job.activeDeadlineSeconds).toBeGreaterThanOrEqual(25 * 60 + 1200 + 600);
+    expect(read('packages/collector/src/forecast/http.ts')).toContain('readyWaitMs ?? 1_200_000');
+  });
+
+  it('runs on a node of its own node pool, which no other Pod tolerates by accident', () => {
     expect(spec.serviceAccountName).toBe(NAME);
-    expect(spec.nodeSelector).toEqual({ 'node-pool': 'gpu', 'karpenter.sh/capacity-type': 'on-demand' });
-    expect(spec.tolerations).toEqual([{ key: 'nvidia.com/gpu', operator: 'Equal', value: 'true', effect: 'NoSchedule' }]);
-    const terms = spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms;
-    expect(terms).toHaveLength(1);
-    expect(terms[0].matchExpressions).toEqual([
-      { key: 'karpenter.k8s.aws/instance-family', operator: 'In', values: ['g6', 'g5'] },
-      { key: 'karpenter.k8s.aws/instance-size', operator: 'In', values: ['xlarge', '2xlarge'] },
-    ]);
+    expect(spec.nodeSelector).toEqual({ 'karpenter.sh/nodepool': pool.metadata.name });
+    expect(spec.affinity).toBeUndefined();
+    const [taint] = pool.spec.template.spec.taints;
+    expect(spec.tolerations).toEqual([{ key: taint.key, operator: 'Equal', value: taint.value, effect: taint.effect }]);
+    // the Pods for the shared pool gpu tolerate the value "true"
+    expect(taint).toEqual({ key: 'nvidia.com/gpu', value: 'spot-monitor', effect: 'NoSchedule' });
   });
 
   it('asks for one GPU, 1 CPU and 6Gi, with a memory limit of 12Gi', () => {
@@ -863,7 +888,7 @@ describe('infra/k8s/chronos.yaml', () => {
   });
 
   it('carries the injection opt-outs, a non-root user, a read-only root and the two scratch folders', () => {
-    const annotations = deployment.spec.template.metadata.annotations;
+    const annotations = job.template.metadata.annotations;
     for (const language of ['python', 'java', 'nodejs', 'dotnet']) expect(annotations[`instrumentation.opentelemetry.io/inject-${language}`], language).toBe('false');
     expect(annotations['sidecar.istio.io/inject']).toBe('false');
     expect(Object.keys(annotations)).toHaveLength(5);
@@ -886,6 +911,7 @@ describe('infra/k8s/chronos.yaml', () => {
       HF_HUB_OFFLINE: '1',
       TRANSFORMERS_OFFLINE: '1',
       HOME: '/tmp',
+      IDLE_SECONDS: '600',
     });
     expect(read('infra/k8s/chronos.yaml')).not.toContain('HF_TOKEN');
   });
@@ -898,16 +924,51 @@ describe('infra/k8s/chronos.yaml', () => {
   });
 
   it('is reached inside the cluster on port 8080, and only by the Pods of the forecast job', () => {
+    const labels = { 'app.kubernetes.io/name': NAME };
     const service = byKind.Service;
-    expect(service.spec).toMatchObject({ type: 'ClusterIP', selector: deployment.spec.selector.matchLabels, ports: [{ name: 'http', port: 8080, targetPort: 'http' }] });
+    expect(service.spec).toMatchObject({ type: 'ClusterIP', selector: labels, ports: [{ name: 'http', port: 8080, targetPort: 'http' }] });
     const policy = byKind.NetworkPolicy;
-    expect(policy.spec.podSelector).toEqual({ matchLabels: deployment.spec.selector.matchLabels });
+    expect(policy.spec.podSelector).toEqual({ matchLabels: labels });
     expect(policy.spec.policyTypes).toEqual(['Ingress']);
     expect(policy.spec.ingress).toEqual([
       { from: [{ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'spot-monitor-forecast' } } }], ports: [{ protocol: 'TCP', port: 8080 }] },
     ]);
-    expect(deployment.spec.selector.matchLabels).toEqual({ 'app.kubernetes.io/name': NAME });
-    expect(deployment.spec.template.metadata.labels['app.kubernetes.io/name']).toBe(NAME);
+    expect(job.template.metadata.labels['app.kubernetes.io/name']).toBe(NAME);
+  });
+});
+
+describe('infra/k8s/gpu-nodepool.yaml', () => {
+  const objects = manifest('gpu-nodepool');
+  const [pool] = objects;
+  const template = pool?.spec.template;
+
+  it('is one node pool with a name of its own, marked as part of this site', () => {
+    expect(objects).toHaveLength(1);
+    expect([pool.apiVersion, pool.kind, pool.metadata.name]).toEqual(['karpenter.sh/v1', 'NodePool', 'spot-monitor-gpu']);
+    expect(pool.metadata.labels).toEqual({ 'app.kubernetes.io/part-of': 'spot-monitor' });
+    // nothing to fill in, and not a file of the manifests step
+    expect(read('infra/k8s/gpu-nodepool.yaml')).not.toContain('${');
+    expect(FILES).not.toContain('gpu-nodepool');
+  });
+
+  it('takes Spot capacity, and On-Demand when there is none, of four sizes with one 24 GB GPU', () => {
+    expect(template.spec.requirements).toEqual([
+      { key: 'kubernetes.io/arch', operator: 'In', values: ['amd64'] },
+      { key: 'kubernetes.io/os', operator: 'In', values: ['linux'] },
+      { key: 'karpenter.sh/capacity-type', operator: 'In', values: ['spot', 'on-demand'] },
+      { key: 'karpenter.k8s.aws/instance-family', operator: 'In', values: ['g6', 'g5'] },
+      { key: 'karpenter.k8s.aws/instance-size', operator: 'In', values: ['xlarge', '2xlarge'] },
+    ]);
+    expect(template.spec.nodeClassRef).toEqual({ group: 'karpenter.k8s.aws', kind: 'EC2NodeClass', name: 'accelerator' });
+    // the NVIDIA device plugin of the cluster runs on the nodes with this label
+    expect(template.metadata.labels).toEqual({ 'node-pool': 'gpu' });
+  });
+
+  it('has one GPU at most, and gives the node back when it is empty or an hour old', () => {
+    expect(pool.spec.limits).toEqual({ 'nvidia.com/gpu': '1' });
+    expect(pool.spec.disruption).toEqual({ consolidationPolicy: 'WhenEmpty', consolidateAfter: '30s' });
+    expect(template.spec.expireAfter).toBe('1h');
+    expect(template.spec.terminationGracePeriod).toBe('5m');
   });
 });
 
@@ -974,10 +1035,11 @@ describe('scripts/deploy.sh forecast', () => {
   const text = read('scripts/deploy.sh');
   const shell = (name) => new RegExp(`^${name}="([^"]+)"`, 'm').exec(text)?.[1];
 
-  it('names the stack and the Deployment as the template and the manifest do', () => {
+  it('names the stack, the server and the node pool as the template and the manifests do', () => {
     expect(shell('FORECAST_STACK')).toBe('spot-monitor-forecast');
     expect(shell('CHRONOS_NAME')).toBe('spot-monitor-chronos');
     expect(cfn('infra/forecast.yaml').Resources.ChronosRepository.Properties.RepositoryName).toBe(shell('CHRONOS_NAME'));
+    expect(shell('GPU_POOL')).toBe(manifest('gpu-nodepool')[0].metadata.name);
   });
 
   it('fills exactly the variables chronos.yaml takes, and keeps that file out of the manifests step', () => {

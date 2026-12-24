@@ -1,0 +1,45 @@
+# The nodes of the Chronos-3 serving server (infra/k8s/chronos.yaml), and of nothing else.
+#
+# Applied by scripts/deploy.sh forecast and deleted by scripts/cleanup.sh. This is the one object of
+# the site outside its namespace: a NodePool belongs to the whole cluster. The shared node pool gpu
+# is not used, because it takes On-Demand capacity only.
+#
+# Karpenter asks for Spot capacity first and takes On-Demand when there is none. In Seoul one of
+# these four sizes alone is hard to get as Spot; the four together are not (placement score 1 and 9
+# on 2026-12-24).
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: spot-monitor-gpu
+  labels:
+    app.kubernetes.io/part-of: spot-monitor
+spec:
+  template:
+    metadata:
+      labels:
+        # the NVIDIA device plugin of the cluster runs on the nodes with this label
+        node-pool: gpu
+    spec:
+      requirements:
+        - { key: kubernetes.io/arch, operator: In, values: [amd64] }
+        - { key: kubernetes.io/os, operator: In, values: [linux] }
+        - { key: karpenter.sh/capacity-type, operator: In, values: [spot, on-demand] }
+        # One 24 GB GPU is enough; the larger sizes of these families cost more for the same GPU.
+        - { key: karpenter.k8s.aws/instance-family, operator: In, values: [g6, g5] }
+        - { key: karpenter.k8s.aws/instance-size, operator: In, values: [xlarge, 2xlarge] }
+      # The device plugin tolerates this key with any value. The Pods for the pool gpu tolerate the
+      # value "true", so they do not come here.
+      taints:
+        - { key: nvidia.com/gpu, value: spot-monitor, effect: NoSchedule }
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: accelerator
+      # The server ends by itself; these two take the node away when that did not happen.
+      expireAfter: 1h
+      terminationGracePeriod: 5m
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 30s
+  limits:
+    nvidia.com/gpu: "1"

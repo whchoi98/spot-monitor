@@ -16,6 +16,11 @@ export interface ForecastEngine {
    * failed. Throws EngineError when the request as a whole could not be answered.
    */
   predict(series: EngineSeries[]): Promise<Map<string, number[][]>>;
+  /**
+   * Says that no more forecasts are needed, so the server and its GPU can go. Never throws and
+   * may be called more than once; nothing can be forecast after it.
+   */
+  finish(): Promise<void>;
 }
 
 /** `unavailable`: the server was not there or not ready. `failed`: it was there and the request failed. */

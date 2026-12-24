@@ -208,8 +208,10 @@ cat > "$tmp/bin/kubectl" <<'FAKE'
 #   job-polls, job-outcome   how many more polls show it running, then complete or failed
 #   apply-fails              the server refuses the manifests
 #   applied.yaml             the last manifests the server took
-#   chronos, chronos-replicas    the serving Deployment exists (holds its model annotation), and its replicas
-#   chronos-paused           the replicas a pause recorded on the serving Deployment (its annotation)
+#   chronos                  the model annotation of the CronJob of the serving server
+#   chronos-off              the forecast was switched off (an annotation of that CronJob)
+#   gpu-pool                 the node pool of the serving server exists (holds its part-of label)
+#   gpu-node                 it has a node now
 all="$*"
 echo "kubectl $all" >> "$CALLS"
 case "$all" in
@@ -238,11 +240,13 @@ case "$all" in
       [ -f "$STATE/cronjob-$name" ] || echo false > "$STATE/cronjob-$name"
     done
     value=$(echo "$manifest" | grep -oE '^  suspend: (true|false)' | awk '{print $2}')
-    [ -n "$value" ] && echo "$value" > "$STATE/cronjob-spot-monitor-prices"
     if echo "$manifest" | grep -q '^  name: spot-monitor-chronos'; then
+      echo "$value" > "$STATE/cronjob-spot-monitor-chronos"
       echo "$manifest" | grep -oE 'spot-monitor/model: "[^"]+"' | cut -d'"' -f2 > "$STATE/chronos"
-      echo "$manifest" | grep -oE '^  replicas: [0-9]+' | awk '{print $2}' > "$STATE/chronos-replicas"
+    elif [ -n "$value" ]; then
+      echo "$value" > "$STATE/cronjob-spot-monitor-prices"
     fi
+    echo "$manifest" | grep -q '^kind: NodePool' && echo "spot-monitor" > "$STATE/gpu-pool"
     exit 0 ;;
   *"create namespace"*) : ;;
   *"get namespace"*jsonpath*) cat "$STATE/namespace" 2>/dev/null ;;
@@ -250,6 +254,8 @@ case "$all" in
     [ -f "$STATE/namespace" ] || { echo 'Error from server (NotFound): namespaces "spot-monitor" not found' >&2; exit 1; }
     echo "namespace/spot-monitor" ;;
   *"get ns"*) echo "namespace/default" ;;
+  *"get nodes -l karpenter.sh/nodepool=spot-monitor-gpu"*)
+    if [ -f "$STATE/gpu-node" ]; then echo '{"items":[{"metadata":{"labels":{"node.kubernetes.io/instance-type":"g6.xlarge","karpenter.sh/capacity-type":"spot"}}}]}'; else echo '{"items":[]}'; fi ;;
   *"get nodes"*) echo '{"items":[{"spec":{"providerID":"aws:///zone-a/i-a"}},{"spec":{"providerID":"aws:///zone-b/i-b"}}]}' ;;
   *"get cronjobs -o json"*)
     for f in "$STATE"/cronjob-*; do
@@ -261,7 +267,8 @@ case "$all" in
   *"patch cronjob"*)
     name=$(echo "$all" | grep -oE 'spot-monitor-[a-z]+' | head -1)
     [ -f "$STATE/cronjob-$name" ] || { echo "Error from server (NotFound): cronjobs.batch \"$name\" not found" >&2; exit 1; }
-    echo "$all" | grep -oE '"suspend":(true|false)' | cut -d: -f2 > "$STATE/cronjob-$name" ;;
+    echo "$all" | grep -oE '"suspend":(true|false)' | cut -d: -f2 > "$STATE/cronjob-$name"
+    case "$all" in *'"spot-monitor/off":"true"'*) : > "$STATE/chronos-off" ;; esac ;;
   *"get cronjob spot-monitor-prices"*) countdown prices-active && echo "spot-monitor-prices-1"; exit 0 ;;
   *"get job spot-monitor-backfill"*)
     [ -f "$STATE/job" ] || { echo 'Error from server (NotFound): jobs.batch "spot-monitor-backfill" not found' >&2; exit 1; }
@@ -270,24 +277,16 @@ case "$all" in
   *"logs"*) echo "last line of the job log" ;;
   *"rollout status"*) echo "deployment \"spot-monitor-api\" successfully rolled out" ;;
   *"get ingress"*) echo "internal-test-1234.region.elb.test" ;;
-  *"get deployment spot-monitor-chronos"*)
-    [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
-    case "$all" in
-      *"-o name"*) echo "deployment.apps/spot-monitor-chronos" ;;
-      *) jq -n --arg m "$(cat "$STATE/chronos")" --argjson r "$(cat "$STATE/chronos-replicas" 2>/dev/null || echo 1)" --arg p "$(cat "$STATE/chronos-paused" 2>/dev/null)" \
-           '{metadata: {name: "spot-monitor-chronos", annotations: ({"spot-monitor/model": $m} + (if $p == "" then {} else {"spot-monitor/paused-replicas": $p} end))}, spec: {replicas: $r}, status: {readyReplicas: $r}}' ;;
-    esac ;;
-  *"annotate deployment/spot-monitor-chronos"*)
-    [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
-    case "$all" in
-      *"spot-monitor/paused-replicas-") rm -f "$STATE/chronos-paused" ;;
-      *) echo "$all" | grep -oE 'spot-monitor/paused-replicas=[0-9]+' | cut -d= -f2 > "$STATE/chronos-paused" ;;
-    esac ;;
-  *"scale deployment/spot-monitor-chronos"*)
-    [ -f "$STATE/chronos" ] || { echo 'Error from server (NotFound): deployments.apps "spot-monitor-chronos" not found' >&2; exit 1; }
-    echo "$all" | grep -oE 'replicas=[0-9]+' | cut -d= -f2 > "$STATE/chronos-replicas" ;;
-  *"get pods"*"spot-monitor-chronos"*) echo "node-test" ;;
-  *"get node "*) echo "g6.xlarge" ;;
+  *"get cronjob spot-monitor-chronos"*)
+    [ -f "$STATE/cronjob-spot-monitor-chronos" ] || { echo 'Error from server (NotFound): cronjobs.batch "spot-monitor-chronos" not found' >&2; exit 1; }
+    echo "Warning: a line kubectl writes next to a good answer" >&2
+    jq -n --arg m "$(cat "$STATE/chronos")" --argjson s "$(cat "$STATE/cronjob-spot-monitor-chronos")" --argjson off "$([ -f "$STATE/chronos-off" ] && echo true || echo false)" \
+      '{metadata: {name: "spot-monitor-chronos", annotations: ({"spot-monitor/model": $m} + (if $off then {"spot-monitor/off": "true"} else {} end))}, spec: {suspend: $s}}' ;;
+  *"annotate cronjob/spot-monitor-chronos spot-monitor/off-") rm -f "$STATE/chronos-off" ;;
+  *"get nodepools.karpenter.sh spot-monitor-gpu"*)
+    [ -f "$STATE/gpu-pool" ] || { echo 'Error from server (NotFound): nodepools.karpenter.sh "spot-monitor-gpu" not found' >&2; exit 1; }
+    cat "$STATE/gpu-pool" ;;
+  *"delete nodepools.karpenter.sh spot-monitor-gpu"*) rm -f "$STATE/gpu-pool" ;;
   *"get pods"*) printf 'pod/a\npod/b\n' ;;
   *"get deployments"*) printf 'deployment/a\nservice/b\ningress/c\n' ;;
   *"delete ingress"*) rm -f "$STATE/alb" ;;   # the controller removes the ALB with the Ingress
@@ -403,8 +402,8 @@ with_forecast() {
     Tags: [{Key: "Project", Value: "spot-monitor"}], Parameters: [{ParameterKey: "ClusterName", ParameterValue: "icn-eks-01"}]}' \
     > "$root/state/stack-spot-monitor-forecast.json"
 }
-# the serving Deployment runs one Pod with the model of the label
-with_chronos() { echo "${1:-chronos-3-base@b65dbfd2}" > "$root/state/chronos"; echo 1 > "$root/state/chronos-replicas"; }
+# the CronJob of the serving server exists; $1 is its suspend value
+with_chronos() { echo "chronos-3-base@b65dbfd2" > "$root/state/chronos"; echo "${1:-false}" > "$root/state/cronjob-spot-monitor-chronos"; }
 # the forecast CronJob exists; $1 is its suspend value
 with_forecast_job() { echo "${1:-false}" > "$root/state/cronjob-spot-monitor-forecast"; }
 
@@ -506,17 +505,17 @@ name="manifests keeps the prices job suspended while a pause is on"
 fresh; with_image; with_price_state; with_cluster; with_chronos; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-prices)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="manifests without the serving Deployment says to run forecast first and applies nothing"
+name="manifests without the serving server says to run forecast first and applies nothing"
 fresh; with_image; with_cluster; run deploy.sh manifests
 if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "deploy.sh forecast first"; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="manifests applies the forecast job once the serving Deployment exists, at 0 Pods as well"
-fresh; with_image; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run deploy.sh manifests
+name="manifests applies the forecast job once the serving server exists, suspended as well"
+fresh; with_image; with_cluster; with_chronos true; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(called 'apply -f -')" = 1 ] && grep -q "name: spot-monitor-forecast" "$root/state/applied.yaml" \
     && grep -q 'CHRONOS_URL, value: "http://spot-monitor-chronos.spot-monitor.svc:8080"' "$root/state/applied.yaml"; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="manifests suspends the forecast job it creates while the serving has 0 Pods, and does not take that for a pause"
-fresh; with_image; with_price_state; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run deploy.sh manifests
+name="manifests suspends the forecast job it creates while the serving server is suspended, and does not take that for a pause"
+fresh; with_image; with_price_state; with_cluster; with_chronos true; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] && [ "$(state cronjob-spot-monitor-prices)" = false ] \
     && [ "$(called 'patch cronjob spot-monitor-forecast .*"suspend":true')" = 1 ] \
     && [ "$(echo "$calls" | grep -nE 'apply -f -|patch cronjob spot-monitor-forecast' | sed -E 's/^[0-9]+:.*(apply|patch).*/\1/' | tr '\n' ' ')" = "apply patch " ]; then ok "$name"; else no "$name" "$(report)"; fi
@@ -524,23 +523,23 @@ if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] && [ "
 name="manifests after forecast --off leaves the forecast job suspended and the prices job running"
 fresh; with_image; with_price_state; with_cluster; with_forecast; with_forecast_job; with_chronos; run deploy.sh forecast --off; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] && [ "$(state cronjob-spot-monitor-prices)" = false ] \
-    && [ "$(state chronos-replicas)" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+    && [ "$(state cronjob-spot-monitor-chronos)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="manifests leaves the forecast job alone while the serving has a Pod"
+name="manifests leaves the forecast job alone while the serving server runs on its schedule"
 fresh; with_image; with_price_state; with_cluster; with_forecast_job; with_chronos; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = false ] && [ "$(called 'patch cronjob')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="a forecast job that could not be suspended fails manifests after the apply"
-fresh; with_image; with_price_state; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; echo "patch cronjob" > "$root/state/broken"; run deploy.sh manifests
+fresh; with_image; with_price_state; with_cluster; with_chronos true; echo "patch cronjob" > "$root/state/broken"; run deploy.sh manifests
 if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 1 ] && echo "$out" | grep -q "spot-monitor-forecast: could not be changed"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="the first manifests of an installation applies, and says that forecast comes next"
 fresh; with_image; run deploy.sh manifests
 if [ "$code" = 0 ] && [ "$(called 'apply -f -')" = 1 ] && echo "$out" | grep -q "deploy.sh forecast next"; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="a cluster that cannot be asked about the serving Deployment stops manifests"
-fresh; with_image; with_cluster; with_chronos; echo "get deployment" > "$root/state/broken"; run deploy.sh manifests
-if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "could not be asked about the Deployment"; then ok "$name"; else no "$name" "$(report)"; fi
+name="a cluster that cannot be asked about the serving server stops manifests"
+fresh; with_image; with_cluster; with_chronos; echo "get cronjob spot-monitor-chronos" > "$root/state/broken"; run deploy.sh manifests
+if [ "$code" != 0 ] && [ "$(called 'apply -f -')" = 0 ] && echo "$out" | grep -q "could not be asked about the CronJob spot-monitor-chronos"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="a cluster that cannot be asked about the namespace stops manifests: it is never taken for a first installation"
 fresh; with_image; with_cluster; with_chronos; echo "get namespace" > "$root/state/broken"; run deploy.sh manifests
@@ -662,19 +661,19 @@ fresh; run deploy.sh forecast
 if [ "$code" != 0 ] && echo "$out" | grep -q "deploy.sh manifests first" \
     && [ "$(called 'create-change-set|codebuild|s3 cp|kubectl .*apply')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="the first forecast deploys the stack with the cluster name, builds the image, copies the model and waits for one Pod"
+name="the first forecast deploys the stack with the cluster name, builds the image, copies the model and applies the node pool and the server that starts every hour"
 fresh; with_cluster; run deploy.sh forecast; tag=$(chronos_tag_of)
 params=$(state changeset-spot-monitor-forecast.json | jq -r 'map("\(.ParameterKey)=\(.ParameterValue)") | join(" ")')
 applied=$(state applied.yaml)
-steps=$(echo "$calls" | grep -oE 'execute-change-set|s3 cp|start-build .*BUILD_MODE,value=(image|model)|apply -f -|rollout status deployment/spot-monitor-chronos' \
+steps=$(echo "$calls" | grep -oE 'execute-change-set|s3 cp|start-build .*BUILD_MODE,value=(image|model)|apply -f -|rollout status|annotate cronjob/spot-monitor-chronos spot-monitor/off-|patch cronjob spot-monitor-forecast' \
   | sed -E 's/start-build .*value=(image|model)/build-\1/' | tr '\n' ' ')
 if [ "$code" = 0 ] && [[ "$tag" =~ ^[0-9a-f]{12}$ ]] && [ "$params" = "ClusterName=icn-eks-01" ] \
-    && [ "$steps" = "execute-change-set s3 cp build-image build-model apply -f - rollout status deployment/spot-monitor-chronos " ] \
+    && [ "$steps" = "execute-change-set s3 cp build-image build-model apply -f - annotate cronjob/spot-monitor-chronos spot-monitor/off- patch cronjob spot-monitor-forecast " ] \
     && [ "$(called "s3 cp .* s3://$MODEL_BUCKET_TEST/build/$tag.zip ")" = 1 ] \
     && [ "$(called "start-build .*--project-name spot-monitor-chronos-build .*--source-type-override S3 --source-location-override $MODEL_BUCKET_TEST/build/$tag.zip .*$(variable BUILD_MODE image) $(variable IMAGE_TAG "$tag")")" = 1 ] \
     && [ "$(called "start-build .*$(variable BUILD_MODE model) $(variable MODEL_NAME chronos-3-base) $(variable MODEL_REPO amazon/chronos-3-base) $(variable MODEL_REVISION "$BASE_REVISION")")" = 1 ] \
-    && [ "$(echo "$applied" | grep -c '^kind: ')" = 4 ] && ! echo "$applied" | grep -v '^ *#' | grep -q '\${' \
-    && echo "$applied" | grep -q "^  replicas: 1$" \
+    && [ "$(echo "$applied" | grep '^kind: ' | cut -d' ' -f2 | tr '\n' ' ')" = "NodePool ServiceAccount CronJob Service NetworkPolicy " ] && ! echo "$applied" | grep -v '^ *#' | grep -q '\${' \
+    && echo "$applied" | grep -q "^  suspend: false$" \
     && echo "$applied" | grep -q "image: 111122223333.registry.test/spot-monitor-chronos:$tag$" \
     && echo "$applied" | grep -q "{ name: MODEL_BUCKET, value: \"$MODEL_BUCKET_TEST\" }" \
     && echo "$applied" | grep -q "{ name: MODEL_PREFIX, value: \"models/chronos-3-base/$BASE_REVISION/\" }" \
@@ -698,7 +697,7 @@ if [ "$code" = 0 ] && [ "$(called '^zip .* \(in chronos\)$')" = 1 ] && [ -f "$ro
 name="forecast with the image and the model copy in place starts no build"
 : > "$root/calls"; run deploy.sh forecast
 if [ "$code" = 0 ] && [[ "$(chronos_tag_of)" =~ ^[0-9a-f]{12}$ ]] && [ "$(called 'codebuild|s3 cp')" = 0 ] \
-    && [ "$(called 'apply -f -')" = 1 ] && [ "$(called 'rollout status')" = 1 ] \
+    && [ "$(called 'apply -f -')" = 1 ] \
     && echo "$out" | grep -q "not building again" && echo "$out" | grep -q "not copying again"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="a changed file of serving/chronos changes the serving tag, and a file of the app does not"
@@ -723,56 +722,61 @@ if [ "$code" = 0 ] && echo "$applied" | grep -q "{ name: MODEL_PREFIX, value: \"
     && echo "$applied" | grep -q "{ name: MODEL_LABEL, value: \"chronos-3-large@${LARGE_REVISION:0:8}\" }" \
     && [ "$(called "start-build .*$(variable MODEL_NAME chronos-3-large) $(variable MODEL_REPO amazon/chronos-3-large) $(variable MODEL_REVISION "$LARGE_REVISION")")" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="forecast without --model keeps the size the Deployment serves, and --model base goes back"
+name="forecast without --model keeps the size of the last deployment, and --model base goes back"
 : > "$root/calls"; rm "$root/state/applied.yaml"; run deploy.sh forecast; kept_code=$code; kept=$(grep -c "chronos-3-large@${LARGE_REVISION:0:8}" "$root/state/applied.yaml" 2>/dev/null)
 kept_builds=$(called 'codebuild')
 run deploy.sh forecast --model base
 if [ "$code" = 0 ] && [ "$kept_code" = 0 ] && [ "$kept" = 2 ] && [ "$kept_builds" = 0 ] \
     && [ "$(state chronos)" = "chronos-3-base@${BASE_REVISION:0:8}" ]; then ok "$name"; else no "$name" "kept: $kept_code $kept $kept_builds $(report)"; fi
 
-name="forecast --off suspends the forecast job, scales to 0, forgets the Pods a pause recorded, and makes no aws call"
-fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; echo 1 > "$root/state/chronos-paused"; run deploy.sh forecast --off
-if [ "$code" = 0 ] && [ "$(echo "$calls" | wc -l)" = 3 ] \
+OFF_PATCH='{"metadata":{"annotations":{"spot-monitor/off":"true"}},"spec":{"suspend":true}}'
+name="forecast --off suspends the forecast job, then the server with a mark that says so, and makes no aws call"
+fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; run deploy.sh forecast --off
+if [ "$code" = 0 ] && [ "$(echo "$calls" | wc -l)" = 2 ] \
     && [ "$(echo "$calls" | sed -n 1p)" = "kubectl --context $CONTEXT -n spot-monitor patch cronjob spot-monitor-forecast --type merge -p {\"spec\":{\"suspend\":true}}" ] \
-    && [ "$(echo "$calls" | sed -n 2p)" = "kubectl --context $CONTEXT -n spot-monitor scale deployment/spot-monitor-chronos --replicas=0" ] \
-    && [ "$(echo "$calls" | sed -n 3p)" = "kubectl --context $CONTEXT -n spot-monitor annotate deployment/spot-monitor-chronos spot-monitor/paused-replicas-" ] \
-    && [ "$(state chronos-replicas)" = 0 ] && [ ! -f "$root/state/chronos-paused" ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] \
+    && [ "$(echo "$calls" | sed -n 2p)" = "kubectl --context $CONTEXT -n spot-monitor patch cronjob spot-monitor-chronos --type merge -p $OFF_PATCH" ] \
+    && [ "$(cat "$root"/state/cronjob-spot-monitor-{forecast,chronos} | sort -u)" = true ] && [ -f "$root/state/chronos-off" ] \
     && [ "$(cat "$root"/state/cronjob-spot-monitor-{prices,scores,advisor,catalog,models} | sort -u)" = false ] \
     && echo "$out" | grep -q "spot-monitor-forecast: suspended: true"; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="forecast --off without a forecast job still scales to 0 and says the job is not there"
+name="forecast --off without a forecast job still suspends the server and says the job is not there"
 fresh; with_cluster; with_forecast; with_chronos; run deploy.sh forecast --off
-if [ "$code" = 0 ] && [ "$(state chronos-replicas)" = 0 ] && echo "$out" | grep -q "spot-monitor-forecast: not there"; then ok "$name"; else no "$name" "$(report)"; fi
+if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-chronos)" = true ] && echo "$out" | grep -q "spot-monitor-forecast: not there"; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="forecast --off with a forecast job that cannot be suspended still scales to 0, and fails"
-fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; echo "patch cronjob" > "$root/state/broken"; run deploy.sh forecast --off
-if [ "$code" != 0 ] && [ "$(state chronos-replicas)" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = false ] \
+name="forecast --off with a forecast job that cannot be suspended still suspends the server, and fails"
+fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; echo "patch cronjob spot-monitor-forecast" > "$root/state/broken"; run deploy.sh forecast --off
+if [ "$code" != 0 ] && [ "$(state cronjob-spot-monitor-chronos)" = true ] && [ "$(state cronjob-spot-monitor-forecast)" = false ] \
     && echo "$out" | grep -q "could not be suspended"; then ok "$name"; else no "$name" "$(report)"; fi
+
+name="forecast --off with a server that cannot be suspended fails and says that it goes on"
+fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; echo "patch cronjob spot-monitor-chronos" > "$root/state/broken"; run deploy.sh forecast --off
+if [ "$code" != 0 ] && [ "$(state cronjob-spot-monitor-chronos)" = false ] && [ ! -f "$root/state/chronos-off" ] \
+    && echo "$out" | grep -q "spot-monitor-chronos: could not be suspended"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="forecast --off --dry-run makes no call and says the steps it would take"
 fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; run deploy.sh forecast --off --dry-run
-if [ "$code" = 0 ] && [ -z "$calls" ] && [ "$(state chronos-replicas)" = 1 ] && [ "$(state cronjob-spot-monitor-forecast)" = false ] && echo "$out" | grep -q "dry run" \
-    && echo "$out" | grep -q "CronJob spot-monitor-forecast is suspended" \
-    && echo "$out" | grep -q "scale deployment/spot-monitor-chronos --replicas=0"; then ok "$name"; else no "$name" "$(report)"; fi
+if [ "$code" = 0 ] && [ -z "$calls" ] && [ "$(cat "$root"/state/cronjob-spot-monitor-{forecast,chronos} | sort -u)" = false ] && echo "$out" | grep -q "dry run" \
+    && echo "$out" | grep -q "spot-monitor-forecast and spot-monitor-chronos are suspended"; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="forecast after forecast --off starts the serving and then resumes the forecast job: --off is not a pause"
+name="forecast after forecast --off resumes the server and then the forecast job: --off is not a pause"
 fresh; with_cluster; with_forecast_job; run deploy.sh forecast; run deploy.sh forecast --off; off=$(state cronjob-spot-monitor-forecast); : > "$root/calls"; run deploy.sh forecast
-if [ "$code" = 0 ] && [ "$off" = true ] && [ "$(state cronjob-spot-monitor-forecast)" = false ] && [ "$(state chronos-replicas)" = 1 ] \
-    && grep -q "^  replicas: 1$" "$root/state/applied.yaml" && ! echo "$out" | grep -q "pause" \
-    && [ "$(echo "$calls" | grep -oE 'rollout status|patch cronjob spot-monitor-forecast' | tr '\n' ' ')" = "rollout status patch cronjob spot-monitor-forecast " ]; then ok "$name"; else no "$name" "off: $off $(report)"; fi
+if [ "$code" = 0 ] && [ "$off" = true ] && [ "$(cat "$root"/state/cronjob-spot-monitor-{forecast,chronos} | sort -u)" = false ] && [ ! -f "$root/state/chronos-off" ] \
+    && ! echo "$out" | grep -q "pause" \
+    && [ "$(echo "$calls" | grep -oE 'apply -f -|patch cronjob spot-monitor-forecast' | tr '\n' ' ')" = "apply -f - patch cronjob spot-monitor-forecast " ]; then ok "$name"; else no "$name" "off: $off $(report)"; fi
 
-name="forecast during a pause leaves the forecast job suspended"
-fresh; with_cluster; with_forecast_job true; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast
-if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] && [ "$(called 'patch cronjob')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+name="forecast during a pause applies the server suspended, leaves the forecast job suspended, and pause off starts both"
+fresh; with_cluster; with_forecast_job true; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast; first=$code; said=$out
+held=$(cat "$root"/state/cronjob-spot-monitor-{forecast,chronos} | sort -u); patches=$(called 'patch cronjob'); run pause.sh off
+if [ "$first" = 0 ] && [ "$held" = true ] && [ "$patches" = 0 ] && echo "$said" | grep -q "pause" \
+    && [ "$code" = 0 ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ]; then ok "$name"; else no "$name" "held: $held $said $(report)"; fi
 
-name="forecast during a pause applies 0 Pods and waits for none"
-fresh; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast
-if [ "$code" = 0 ] && grep -q "^  replicas: 0$" "$root/state/applied.yaml" && [ "$(called 'rollout status')" = 0 ] \
-    && echo "$out" | grep -q "pause"; then ok "$name"; else no "$name" "$(report)"; fi
+name="forecast during a pause that followed forecast --off switches the forecast on: pause off starts both"
+fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; run deploy.sh forecast --off; run pause.sh on; run deploy.sh forecast; run pause.sh off
+if [ "$code" = 0 ] && [ ! -f "$root/state/chronos-off" ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="forecast during a pause records 1 Pod, so pause off starts the serving"
-fresh; with_cluster; echo true > "$root/state/cronjob-spot-monitor-scores"; run deploy.sh forecast; first=$(state chronos-paused); run pause.sh off
-if [ "$code" = 0 ] && [ "$first" = 1 ] && [ "$(state chronos-replicas)" = 1 ] && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "first: $first $(report)"; fi
+name="a mark of forecast --off that cannot be removed fails forecast, with the next step"
+fresh; with_cluster; with_forecast_job true; echo "annotate cronjob" > "$root/state/broken"; run deploy.sh forecast
+if [ "$code" != 0 ] && echo "$out" | grep -q "Run this step again"; then ok "$name"; else no "$name" "$(report)"; fi
 
 name="forecast --dry-run deletes the change set, starts no build and asks the server to try the objects"
 fresh; with_cluster; run deploy.sh forecast --dry-run
@@ -786,11 +790,12 @@ run deploy.sh forecast --model huge; a=$code; run deploy.sh forecast --model; b=
 run deploy.sh manifests --off; c=$code; run deploy.sh status --model base; d=$code
 if [ "$a$b$c$d" = 2222 ] && [ -z "$calls" ] && echo "$out" | grep -q "forecast \[--off\] \[--model base|large\] \[--dry-run\]"; then ok "$name"; else no "$name" "$a$b$c$d $(report)"; fi
 
-name="status prints the forecast stack and the serving Deployment with its model and node type"
-fresh; with_cluster; with_forecast; with_chronos; run deploy.sh status
+name="status prints the forecast stack, the model of the server and the GPU node it has now"
+fresh; with_cluster; with_forecast; with_chronos; run deploy.sh status; none=$out; : > "$root/state/gpu-node"; run deploy.sh status
 if [ "$code" = 0 ] && echo "$out" | grep -q "spot-monitor-forecast .*CREATE_COMPLETE" \
-    && echo "$out" | grep -qE "spot-monitor-chronos[[:space:]]+ready: 1/1[[:space:]]+model: chronos-3-base@b65dbfd2[[:space:]]+node: g6.xlarge" \
-    && [ "$(called 'create-change-set|apply|patch|delete|scale')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+    && echo "$none" | grep -qE "spot-monitor-chronos[[:space:]]+model: chronos-3-base@b65dbfd2[[:space:]]+GPU node now: none" \
+    && echo "$out" | grep -qE "spot-monitor-chronos[[:space:]]+model: chronos-3-base@b65dbfd2[[:space:]]+GPU node now: g6.xlarge \(spot\)" \
+    && [ "$(called 'create-change-set|apply|patch|delete|scale')" = 0 ]; then ok "$name"; else no "$name" "$none $(report)"; fi
 
 # ---------------------------------------------------------------- create-user.sh
 typed="Made-Up-Test-Value-1"
@@ -875,6 +880,18 @@ steps=$(echo "$calls" | grep -oE 'delete-stack .*--stack-name [a-z-]+|delete ing
 if [ "$code" = 0 ] && [ "$steps" = "spot-monitor-edge delete ingress delete namespace empty $MODEL_BUCKET_TEST spot-monitor-forecast empty spot-monitor-data-test spot-monitor-core " ] \
     && [ "$(called "s3 rm s3://$MODEL_BUCKET_TEST --recursive")" = 1 ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
 
+name="cleanup deletes the node pool of the serving server after the namespace, also when the namespace is gone already"
+deployed; with_forecast; echo "spot-monitor" > "$root/state/gpu-pool"; run cleanup.sh all --yes
+steps=$(echo "$calls" | grep -oE 'delete namespace|delete nodepools.karpenter.sh [a-z-]+|delete-stack .*--stack-name spot-monitor-forecast' | sed -E 's/.*--stack-name //' | tr '\n' ' '); first=$code
+deployed; rm "$root"/state/cronjob-* "$root/state/namespace" "$root/state/alb"; echo "spot-monitor" > "$root/state/gpu-pool"; run cleanup.sh all --yes
+if [ "$first" = 0 ] && [ "$steps" = "delete namespace delete nodepools.karpenter.sh spot-monitor-gpu spot-monitor-forecast " ] \
+    && [ "$code" = 0 ] && [ ! -f "$root/state/gpu-pool" ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
+
+name="cleanup refuses a node pool without the label of the app, and one it cannot ask about, before the first delete"
+deployed; echo "other" > "$root/state/gpu-pool"; run cleanup.sh all --yes; first=$code; before=$(called 'delete-stack|kubectl .*delete|s3 rm')
+deployed; echo "get nodepools" > "$root/state/broken"; run cleanup.sh all --yes
+if [ "$first" != 0 ] && [ "$before" = 0 ] && [ "$code" != 0 ] && [ "$(called 'delete-stack|kubectl .*delete|s3 rm')" = 0 ] && echo "$out" | grep -q "refused"; then ok "$name"; else no "$name" "$(report)"; fi
+
 name="cleanup refuses a model bucket whose name does not start with spot-monitor, before the first delete"
 deployed; with_forecast
 jq '(.Outputs[] | select(.OutputKey == "ModelBucketName") | .OutputValue) = "other-bucket"' "$root/state/stack-spot-monitor-forecast.json" > "$root/keep" \
@@ -918,81 +935,24 @@ name="pause without on or off exits 2, and with no CronJob it fails"
 fresh; run pause.sh; first=$code; run pause.sh on
 if [ "$first" = 2 ] && [ "$code" != 0 ] && [ "$(called 'patch')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-# the order of the pause calls that matter, one word each
-pause_order() { echo "$calls" | grep -oE 'patch cronjob[^ ]* .*"suspend":(true|false)|scale deployment/spot-monitor-chronos --replicas=[0-9]+' \
-  | sed -E 's/.*"suspend":true/suspend/; s/.*"suspend":false/resume/; s/.*--replicas=/pods-/' | uniq | tr '\n' ' '; }
+name="pause on and off take the serving server and the forecast job along"
+fresh; with_cluster; with_forecast_job; with_chronos; run pause.sh on; held=$(cat "$root"/state/cronjob-* | sort -u); first=$code; run pause.sh off
+if [ "$first$code" = 00 ] && [ "$held" = true ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ] \
+    && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ]; then ok "$name"; else no "$name" "held: $held $(report)"; fi
 
-name="pause on suspends the CronJobs and then scales the serving Deployment to 0"
-fresh; with_cluster; with_chronos; run pause.sh on
-if [ "$code" = 0 ] && [ "$(pause_order)" = "suspend pods-0 " ] && [ "$(state chronos-replicas)" = 0 ] \
-    && [ "$(called "^kubectl ")" = "$(called "^kubectl --context $CONTEXT ")" ]; then ok "$name"; else no "$name" "$(pause_order)"$'\n'"$(report)"; fi
-
-name="pause off scales the serving Deployment to 1 and then resumes the CronJobs"
-: > "$root/calls"; run pause.sh off
-if [ "$code" = 0 ] && [ "$(pause_order)" = "pods-1 resume " ] && [ "$(state chronos-replicas)" = 1 ]; then ok "$name"; else no "$name" "$(pause_order)"$'\n'"$(report)"; fi
-
-# the calls of a pause that touch the serving Deployment or a CronJob, one word each
-serving_steps() { echo "$calls" | grep -oE 'patch cronjob[^ ]* .*"suspend":(true|false)|scale deployment/spot-monitor-chronos --replicas=[0-9]+|annotate deployment/spot-monitor-chronos [^ ]+' \
-  | sed -E 's/.*"suspend":true/suspend/; s/.*"suspend":false/resume/; s/.*--replicas=/pods-/; s#.*paused-replicas=#record-#; s#.*paused-replicas-$#forget#' | uniq | tr '\n' ' '; }
-
-name="pause on records the Pods of the serving Deployment before it scales to 0"
-fresh; with_cluster; with_chronos; run pause.sh on
-if [ "$code" = 0 ] && [ "$(serving_steps)" = "suspend record-1 pods-0 " ] && [ "$(state chronos-paused)" = 1 ]; then ok "$name"; else no "$name" "$(serving_steps)"$'\n'"$(report)"; fi
-
-name="pause off puts the recorded Pods back, forgets the record and then resumes the CronJobs"
-: > "$root/calls"; run pause.sh off
-if [ "$code" = 0 ] && [ "$(serving_steps)" = "pods-1 forget resume " ] && [ "$(state chronos-replicas)" = 1 ] \
-    && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "$(serving_steps)"$'\n'"$(report)"; fi
-
-name="a serving Deployment that was stopped on purpose stays at 0 Pods through a pause"
-fresh; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run pause.sh on; a=$code; first=$(state chronos-paused); run pause.sh off
-if [ "$a$code" = 00 ] && [ "$first" = 0 ] && [ "$(called 'scale .*--replicas=1')" = 0 ] && [ "$(state chronos-replicas)" = 0 ] \
-    && [ ! -f "$root/state/chronos-paused" ]; then ok "$name"; else no "$name" "first: $first $(report)"; fi
-
-name="pause off without a record leaves the serving Deployment alone and says so"
-fresh; with_cluster; with_chronos; echo 0 > "$root/state/chronos-replicas"; run pause.sh off
-if [ "$code" = 0 ] && [ "$(called 'scale|annotate')" = 0 ] && [ "$(state chronos-replicas)" = 0 ] \
-    && echo "$out" | grep -q "left at 0 Pods"; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="a second pause on keeps the record of the first"
-fresh; with_cluster; with_chronos; run pause.sh on; run pause.sh on
-if [ "$code" = 0 ] && [ "$(state chronos-paused)" = 1 ] && [ "$(called 'annotate')" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="a record that cannot be written stops pause on before it scales the serving Deployment"
-fresh; with_cluster; with_chronos; echo "annotate" > "$root/state/broken"; run pause.sh on
-if [ "$code" != 0 ] && [ "$(called 'scale')" = 0 ] && [ "$(state chronos-replicas)" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="forecast --off during a pause holds after it: pause off does not start the serving"
-fresh; with_cluster; with_forecast; with_chronos; run pause.sh on; run deploy.sh forecast --off; run pause.sh off
-if [ "$code" = 0 ] && [ "$(called 'scale .*--replicas=1')" = 0 ] && [ "$(state chronos-replicas)" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="pause off keeps the forecast job suspended while the serving stays at 0 Pods, and says so"
-fresh; with_cluster; with_forecast_job; with_chronos; echo 0 > "$root/state/chronos-replicas"; run pause.sh off
-if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] \
-    && [ "$(cat "$root"/state/cronjob-spot-monitor-{prices,scores,advisor,catalog,models} | sort -u)" = false ] \
-    && [ "$(echo "$out" | grep -c "spot-monitor-forecast: suspended: true: spot-monitor-chronos has 0 Pods")" = 1 ]; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="forecast --off, then a pause on and off: the forecast job stays suspended and the others resume"
+name="forecast --off, then a pause on and off: the server and the forecast job stay suspended, and the others resume"
 fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; run deploy.sh forecast --off; run pause.sh on; run pause.sh off
-if [ "$code" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] && [ "$(state chronos-replicas)" = 0 ] \
-    && [ "$(cat "$root"/state/cronjob-spot-monitor-{prices,scores,advisor,catalog,models} | sort -u)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
+if [ "$code" = 0 ] && [ "$(cat "$root"/state/cronjob-spot-monitor-{forecast,chronos} | sort -u)" = true ] \
+    && [ "$(cat "$root"/state/cronjob-spot-monitor-{prices,scores,advisor,catalog,models} | sort -u)" = false ] \
+    && [ "$(echo "$out" | grep -cE "spot-monitor-(forecast|chronos): suspended: true: the forecast was switched off")" = 2 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="pause off resumes the forecast job when it puts the serving Pod back"
-fresh; with_cluster; with_forecast_job; with_chronos; run pause.sh on; held=$(state cronjob-spot-monitor-forecast); run pause.sh off
-if [ "$code" = 0 ] && [ "$held" = true ] && [ "$(state chronos-replicas)" = 1 ] && [ "$(cat "$root"/state/cronjob-* | sort -u)" = false ]; then ok "$name"; else no "$name" "held: $held $(report)"; fi
+name="forecast --off during a pause holds after it: pause off does not start the server"
+fresh; with_cluster; with_forecast; with_forecast_job; with_chronos; run pause.sh on; run deploy.sh forecast --off; run pause.sh off
+if [ "$code" = 0 ] && [ "$(cat "$root"/state/cronjob-spot-monitor-{forecast,chronos} | sort -u)" = true ]; then ok "$name"; else no "$name" "$(report)"; fi
 
-name="a serving that pause off could not scale back keeps the forecast job suspended"
-fresh; with_cluster; with_forecast_job; with_chronos; run pause.sh on; echo "scale deployment" > "$root/state/broken"; run pause.sh off
-if [ "$code" != 0 ] && [ "$(state chronos-replicas)" = 0 ] && [ "$(state cronjob-spot-monitor-forecast)" = true ] \
-    && [ "$(state cronjob-spot-monitor-scores)" = false ]; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="pause without a serving Deployment scales nothing"
-fresh; with_cluster; run pause.sh on
-if [ "$code" = 0 ] && [ "$(called 'scale')" = 0 ] && [ "$(called 'patch cronjob.* .*"suspend":true')" = 5 ]; then ok "$name"; else no "$name" "$(report)"; fi
-
-name="a cluster that does not answer about the serving Deployment stops pause before any change"
-fresh; with_cluster; with_chronos; echo "get deployment" > "$root/state/broken"; run pause.sh on
-if [ "$code" != 0 ] && [ "$(called 'patch|scale')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
+name="a cluster that does not answer about the serving server stops pause before any change"
+fresh; with_cluster; with_chronos; echo "get cronjob spot-monitor-chronos" > "$root/state/broken"; run pause.sh off
+if [ "$code" != 0 ] && [ "$(called 'patch|alarm-actions')" = 0 ]; then ok "$name"; else no "$name" "$(report)"; fi
 
 # ---------------------------------------------------------------- preflight.sh
 name="preflight --emit-env writes the environment file and prints no ID in full"

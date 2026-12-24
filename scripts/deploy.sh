@@ -16,12 +16,16 @@
 #
 #   forecast   the stack spot-monitor-forecast (image repository, model bucket, build project,
 #              role of the serving Pod), the serving image and the model copy when they are
-#              missing (both made by CodeBuild), then the Chronos-3 serving Deployment with
-#              one Pod on a GPU node. Run it after manifests: it needs the namespace.
-#              --model   the model size; without it the size the Deployment serves now, or base
-#              --off     suspends the forecast CronJob, then scales the Deployment to 0 Pods (the
-#                        GPU node goes away after 10 minutes; the stack, the image and the model
-#                        copy stay). Without --off the step starts both again.
+#              missing (both made by CodeBuild), then the node pool of the Chronos-3 serving server
+#              and the CronJob that starts it on a Spot GPU node at minute 20 of every hour, for the
+#              forecast job at minute 25. Run it after manifests: it needs the namespace.
+#              --model   the model size; without it the size of the last deployment, or base
+#              --off     suspends the forecast CronJob and the server's CronJob (the node pool, the
+#                        stack, the image and the model copy stay). Without --off the step starts
+#                        both again.
+#              A forecast by hand needs both Jobs, the server first:
+#                kubectl -n spot-monitor create job --from=cronjob/spot-monitor-chronos <name>
+#                kubectl -n spot-monitor create job --from=cronjob/spot-monitor-forecast <name>
 #
 # --dry-run makes a change set, prints what would change and deletes it; for manifests and
 # backfill the cluster tries the objects without storing them.
@@ -41,15 +45,17 @@ BACKFILL_JOB="spot-monitor-backfill"
 FORECAST_STACK="spot-monitor-forecast"
 CHRONOS_NAME="spot-monitor-chronos"
 FORECAST_CRONJOB="spot-monitor-forecast"
-# The annotation in which scripts/pause.sh on keeps the Pods the serving Deployment had, for off to put back.
-PAUSE_RECORD="spot-monitor/paused-replicas"
+# The node pool of the serving server (infra/k8s/gpu-nodepool.yaml).
+GPU_POOL="spot-monitor-gpu"
+# The annotation forecast --off leaves on the server's CronJob: scripts/pause.sh off does not start it then.
+OFF_MARK="spot-monitor/off"
 export AWS_PAGER=""
 
 # The variables the manifests take. envsubst replaces these and nothing else.
 MANIFEST_VARS='${IMAGE} ${TABLE_NAME} ${BUCKET_NAME} ${COGNITO_DOMAIN} ${COGNITO_CLIENT_ID} ${COGNITO_USER_POOL_ID} ${COOKIE_KEY_SECRET_ID} ${PUBLIC_BASE_URL} ${ALB_SUBNET_IDS} ${ALB_SG_ID} ${ALB_BACKEND_SG_ID} ${ORIGIN_VERIFY_VALUES} ${PRICES_SUSPEND}'
 MANIFEST_FILES="namespace.yaml api.yaml ingress.yaml cronjobs.yaml"
 # The variables of infra/k8s/chronos.yaml, which only the forecast step applies.
-CHRONOS_VARS='${CHRONOS_IMAGE} ${MODEL_BUCKET} ${MODEL_PREFIX} ${MODEL_LABEL} ${CHRONOS_REPLICAS}'
+CHRONOS_VARS='${CHRONOS_IMAGE} ${MODEL_BUCKET} ${MODEL_PREFIX} ${MODEL_LABEL} ${CHRONOS_SUSPEND}'
 
 # Reads infra/env.local.sh. The Region of every call is the home Region of regions.json,
 # the one file that holds region codes; an environment file for another Region is refused.
@@ -342,20 +348,37 @@ price_state() {
 }
 
 # paused: 0 when a pause is on, 1 when not, 2 when the cluster could not be asked.
-# A CronJob other than prices and forecast is suspended only by scripts/pause.sh on: prices
-# follows the price state, and forecast follows the serving Deployment (set_forecast_suspend).
+# A CronJob other than these three is suspended only by scripts/pause.sh on: prices follows the
+# price state, and forecast and its server follow forecast --off.
 paused() {
   local json
   json=$(kube -n "$NAMESPACE" get cronjobs -o json 2>/dev/null) || return 2
   [ -n "$json" ] || return 2
-  printf '%s' "$json" | jq -e --arg p "$PRICES_CRONJOB" --arg f "$FORECAST_CRONJOB" \
-    'any(.items[]?; .metadata.name != $p and .metadata.name != $f and .spec.suspend == true)' >/dev/null
+  printf '%s' "$json" | jq -e --arg p "$PRICES_CRONJOB" --arg f "$FORECAST_CRONJOB" --arg c "$CHRONOS_NAME" \
+    'any(.items[]?; ([.metadata.name] | inside([$p, $f, $c]) | not) and .spec.suspend == true)' >/dev/null
 }
 
-# set_forecast_suspend <true|false>: the forecast job calls the serving Deployment, so its
-# CronJob is suspended while that Deployment has no Pod (forecast --off, or a pause) and runs
-# again when forecast started one. Says what it did in one line. A CronJob that is not there
-# is no error: scripts/deploy.sh manifests creates it.
+# serving_cronjob: sets SERVING_JSON to the CronJob of the serving server, empty when it is not
+# there. Fails when the cluster could not be asked.
+serving_cronjob() {
+  local err status=0
+  err=$(mktemp)
+  SERVING_JSON=$(kube -n "$NAMESPACE" get cronjob "$CHRONOS_NAME" -o json 2>"$err") || status=$?
+  if [ "$status" != 0 ]; then
+    SERVING_JSON=""
+    if grep -q "NotFound" "$err"; then status=0; fi
+  fi
+  rm -f "$err"
+  return "$status"
+}
+# serving_suspended, serving_off: what the last serving_cronjob found
+serving_suspended() { printf '%s' "$SERVING_JSON" | jq -e '.spec.suspend == true' >/dev/null; }
+serving_off() { printf '%s' "$SERVING_JSON" | jq -e --arg k "$OFF_MARK" '.metadata.annotations[$k] == "true"' >/dev/null; }
+
+# set_forecast_suspend <true|false>: the forecast job calls the serving server, so its CronJob is
+# suspended while the server's is (forecast --off, or a pause) and runs again when forecast
+# started that one. Says what it did in one line. A CronJob that is not there is no error:
+# scripts/deploy.sh manifests creates it.
 set_forecast_suspend() {
   local out
   if out=$(kube -n "$NAMESPACE" patch cronjob "$FORECAST_CRONJOB" --type merge -p "{\"spec\":{\"suspend\":$1}}" 2>&1); then
@@ -370,18 +393,15 @@ set_forecast_suspend() {
   return 1
 }
 
-# hold_forecast_job: after an apply, the forecast CronJob is suspended when the serving
-# Deployment exists with 0 Pods. kubectl apply leaves a suspend value that a patch set, but it
-# creates a CronJob that was deleted as one that runs.
+# hold_forecast_job: after an apply, the forecast CronJob is suspended when the CronJob of the
+# serving server is. kubectl apply leaves a suspend value that a patch set, but it creates a
+# CronJob that was deleted as one that runs.
 hold_forecast_job() {
-  local out replicas
-  if ! out=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o json 2>&1); then
-    if echo "$out" | grep -q "NotFound"; then return 0; fi
-    echo "the cluster could not be asked about the Deployment $CHRONOS_NAME: the CronJob $FORECAST_CRONJOB was left as it is" >&2
+  if ! serving_cronjob; then
+    echo "the cluster could not be asked about the CronJob $CHRONOS_NAME: the CronJob $FORECAST_CRONJOB was left as it is" >&2
     return 1
   fi
-  replicas=$(printf '%s' "$out" | jq -r '.spec.replicas // 1')
-  [ "$replicas" = 0 ] || return 0
+  serving_suspended || return 0
   set_forecast_suspend true
 }
 
@@ -467,25 +487,25 @@ require_image() {
   return 1
 }
 
-# serving_ready: the forecast CronJob of the manifests has a serving Deployment to call. On a
+# serving_ready: the forecast CronJob of the manifests has a serving server to call. On a
 # first installation there is no namespace yet and the forecast step needs one, so the manifests
 # go first there; in a namespace that exists they wait for the forecast step.
 serving_ready() {
   local out
   if ! out=$(kube get namespace "$NAMESPACE" 2>&1); then
     if echo "$out" | grep -q "NotFound"; then
-      echo "first installation: run scripts/deploy.sh forecast next. The forecast job fails until the Deployment $CHRONOS_NAME exists."
+      echo "first installation: run scripts/deploy.sh forecast next. The forecast job fails until the CronJob $CHRONOS_NAME exists."
       return 0
     fi
     echo "the cluster could not be asked about the namespace $NAMESPACE. Nothing was applied." >&2
     return 1
   fi
-  if out=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o name 2>&1); then return 0; fi
-  if echo "$out" | grep -q "NotFound"; then
-    echo "run scripts/deploy.sh forecast first: the Deployment $CHRONOS_NAME does not exist, and the forecast job of the manifests calls it. Nothing was applied." >&2
-  else
-    echo "the cluster could not be asked about the Deployment $CHRONOS_NAME. Nothing was applied." >&2
+  if ! serving_cronjob; then
+    echo "the cluster could not be asked about the CronJob $CHRONOS_NAME. Nothing was applied." >&2
+    return 1
   fi
+  [ -z "$SERVING_JSON" ] || return 0
+  echo "run scripts/deploy.sh forecast first: the CronJob $CHRONOS_NAME does not exist, and the forecast job of the manifests calls its server. Nothing was applied." >&2
   return 1
 }
 
@@ -676,20 +696,18 @@ chronos_tag() {
   printf '%s' "$tag"
 }
 
-# chronos_model: base or large, the size the Deployment serves now. Prints nothing when there
-# is no Deployment or its annotation names no model of models.json; fails when the cluster
-# could not be asked.
+# chronos_model: base or large, the size of the last deployment. Prints nothing when there is no
+# CronJob or its annotation names no model of models.json; fails when the cluster could not be
+# asked.
 chronos_model() {
-  local out label
-  if out=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o json 2>&1); then
-    label=$(printf '%s' "$out" | jq -r '.metadata.annotations["spot-monitor/model"] // empty')
-    jq -r --arg l "$label" 'to_entries[] | (.value.name + "@") as $start | select($l | startswith($start)) | .key' "$SM_ROOT/serving/chronos/models.json"
-  elif echo "$out" | grep -q "NotFound"; then
-    return 0
-  else
-    echo "the cluster could not be asked about the Deployment $CHRONOS_NAME. Nothing was changed." >&2
+  local label
+  if ! serving_cronjob; then
+    echo "the cluster could not be asked about the CronJob $CHRONOS_NAME. Nothing was changed." >&2
     return 1
   fi
+  [ -n "$SERVING_JSON" ] || return 0
+  label=$(printf '%s' "$SERVING_JSON" | jq -r '.metadata.annotations["spot-monitor/model"] // empty')
+  jq -r --arg l "$label" 'to_entries[] | (.value.name + "@") as $start | select($l | startswith($start)) | .key' "$SM_ROOT/serving/chronos/models.json"
 }
 
 # model_copy_state <bucket> <prefix>: present or missing, for the _COMPLETE marker of a model
@@ -749,38 +767,40 @@ upload_build_source() {
   return "$result"
 }
 
-# render_chronos <image> <bucket> <prefix> <label> <replicas>: infra/k8s/chronos.yaml with its variables filled
-render_chronos() {
-  CHRONOS_IMAGE=$1 MODEL_BUCKET=$2 MODEL_PREFIX=$3 MODEL_LABEL=$4 CHRONOS_REPLICAS=$5 \
+# render_serving <image> <bucket> <prefix> <label> <suspend>: the node pool, then
+# infra/k8s/chronos.yaml with its variables filled
+render_serving() {
+  cat "$SM_ROOT/infra/k8s/gpu-nodepool.yaml" || return 1
+  echo "---"
+  CHRONOS_IMAGE=$1 MODEL_BUCKET=$2 MODEL_PREFIX=$3 MODEL_LABEL=$4 CHRONOS_SUSPEND=$5 \
     envsubst "$CHRONOS_VARS" < "$SM_ROOT/infra/k8s/chronos.yaml"
 }
 
-# The forecast serving: the stack, the image and the model copy when missing, then the
-# Deployment. The repository address and the bucket name are read from the stack and go to the
-# cluster only; the terminal sees the tag and the model.
+# The forecast serving: the stack, the image and the model copy when missing, then the node pool
+# and the CronJob of the server. The repository address and the bucket name are read from the
+# stack and go to the cluster only; the terminal sees the tag and the model.
 cmd_forecast() {
   local model=${FORECAST_MODEL:-} name repo revision prefix label tag forecast repository bucket project
-  local sourced=0 replicas=1 rc=0 held=1
+  local sourced=0 suspend=false rc=0 held=1
 
   if [ "${FORECAST_OFF:-0}" = 1 ]; then
     if [ "${DRY_RUN:-0}" = 1 ]; then
-      echo "dry run: nothing is changed. Without --dry-run: the CronJob $FORECAST_CRONJOB is suspended, kubectl -n $NAMESPACE scale deployment/$CHRONOS_NAME --replicas=0, and the Pods a pause recorded are forgotten."
+      echo "dry run: nothing is changed. Without --dry-run: the CronJobs $FORECAST_CRONJOB and $CHRONOS_NAME are suspended until scripts/deploy.sh forecast runs again, also when a pause ends."
       return 0
     fi
-    # no new forecast Job first, then the Pod it would call. A CronJob that could not be
-    # suspended does not keep the GPU node running: the Pod goes anyway and the step fails.
+    # no new forecast Job first, then the server it would call. A forecast CronJob that could not
+    # be suspended does not keep the GPU: the server is suspended anyway and the step fails.
     set_forecast_suspend true || held=0
-    kube -n "$NAMESPACE" scale "deployment/$CHRONOS_NAME" --replicas=0 || return 1
-    # stopped on purpose: scripts/pause.sh off must not start it again
-    if ! kube -n "$NAMESPACE" annotate "deployment/$CHRONOS_NAME" "$PAUSE_RECORD-" >/dev/null; then
-      echo "$CHRONOS_NAME: 0 Pods, but the Pods a pause recorded could not be forgotten: scripts/pause.sh off may start it again. Run this step again." >&2
+    if ! kube -n "$NAMESPACE" patch cronjob "$CHRONOS_NAME" --type merge \
+        -p "{\"metadata\":{\"annotations\":{\"$OFF_MARK\":\"true\"}},\"spec\":{\"suspend\":true}}" >/dev/null; then
+      echo "$CHRONOS_NAME: could not be suspended: its server starts every hour until it is. Run this step again." >&2
       return 1
     fi
     if [ "$held" = 0 ]; then
-      echo "$CHRONOS_NAME: 0 Pods, but the CronJob $FORECAST_CRONJOB could not be suspended: its Job fails every hour until it is. Run this step again." >&2
+      echo "$CHRONOS_NAME: suspended, but the CronJob $FORECAST_CRONJOB could not be suspended: its Job fails every hour until it is. Run this step again." >&2
       return 1
     fi
-    echo "$CHRONOS_NAME: 0 Pods. Its GPU node is removed about 10 minutes after the Pod left. scripts/deploy.sh forecast starts the serving and the forecast job again."
+    echo "$CHRONOS_NAME: suspended. A server that runs now ends by itself, 10 minutes after its last forecast at the latest. scripts/deploy.sh forecast starts the server and the forecast job again."
     return 0
   fi
 
@@ -816,7 +836,7 @@ cmd_forecast() {
   if [ "${DRY_RUN:-0}" = 1 ]; then
     echo "dry run: no build is started and nothing is applied"
     # a stack that does not exist yet has no repository or bucket to name: the server tries the objects with stand-ins
-    render_chronos "${repository:-registry.invalid/$CHRONOS_NAME}:$tag" "${bucket:-pending}" "$prefix" "$label" 1 \
+    render_serving "${repository:-registry.invalid/$CHRONOS_NAME}:$tag" "${bucket:-pending}" "$prefix" "$label" false \
       | kube apply --dry-run=server -f - || return 1
     return 0
   fi
@@ -843,41 +863,37 @@ cmd_forecast() {
 
   paused || rc=$?
   case "$rc" in
-    0) replicas=0 ;;
-    1) replicas=1 ;;
+    0) suspend=true ;;
+    1) ;;
     *) echo "the cluster could not be asked about its CronJobs. Nothing was applied." >&2; return 1 ;;
   esac
-  if ! render_chronos "$repository:$tag" "$bucket" "$prefix" "$label" "$replicas" | kube apply -f -; then
+  if ! render_serving "$repository:$tag" "$bucket" "$prefix" "$label" "$suspend" | kube apply -f -; then
     echo "the serving manifests were not applied: the cluster keeps what it had" >&2
     return 1
   fi
-  if [ "$replicas" = 0 ]; then
-    # the Pod this step would have started is what scripts/pause.sh off puts back
-    if ! kube -n "$NAMESPACE" annotate "deployment/$CHRONOS_NAME" "$PAUSE_RECORD=1" --overwrite >/dev/null; then
-      echo "$CHRONOS_NAME: applied with 0 Pods (a pause is on), but its Pod could not be recorded: after scripts/pause.sh off, run this step again." >&2
-      return 1
-    fi
-    echo "$CHRONOS_NAME: applied with 0 Pods (a pause is on). scripts/pause.sh off starts it."
+  # an earlier forecast --off is over; without its mark scripts/pause.sh off starts both CronJobs
+  if ! kube -n "$NAMESPACE" annotate "cronjob/$CHRONOS_NAME" "$OFF_MARK-" >/dev/null; then
+    echo "$CHRONOS_NAME: applied, but the mark of forecast --off could not be removed. Run this step again." >&2
+    return 1
+  fi
+  if [ "$suspend" = true ]; then
+    echo "$CHRONOS_NAME: applied and suspended (a pause is on), model $label. scripts/pause.sh off starts it."
     return 0
   fi
-  # a new GPU node, the image pull, the model copy and the load: the startup probe allows 15 minutes
-  kube -n "$NAMESPACE" rollout status "deployment/$CHRONOS_NAME" --timeout=1200s || return 1
-  # the forecast job has a Pod to call again (forecast --off suspended it)
+  # the forecast job has a server to call again (forecast --off suspended it)
   set_forecast_suspend false || return 1
-  echo "$CHRONOS_NAME: ready, model $label"
+  echo "$CHRONOS_NAME: starts at minute 20 of every hour, model $label"
 }
 
-# chronos_line: the serving Deployment in one line; nothing when it is not there
+# chronos_line: the serving server in one line; nothing when its CronJob is not there
 chronos_line() {
-  local json node type="-"
-  json=$(kube -n "$NAMESPACE" get deployment "$CHRONOS_NAME" -o json 2>/dev/null) || return 0
-  [ -n "$json" ] || return 0
-  node=$(kube -n "$NAMESPACE" get pods -l "app.kubernetes.io/name=$CHRONOS_NAME" -o jsonpath='{.items[0].spec.nodeName}' 2>/dev/null) || node=""
-  if [ -n "$node" ]; then
-    type=$(kube get node "$node" -o jsonpath='{.metadata.labels.node\.kubernetes\.io/instance-type}' 2>/dev/null) || type="-"
-  fi
-  printf '%s' "$json" | jq -r --arg t "${type:--}" \
-    '"\(.metadata.name)\tready: \(.status.readyReplicas // 0)/\(.spec.replicas // 0)\tmodel: \(.metadata.annotations["spot-monitor/model"] // "-")\tnode: \($t)"'
+  local nodes
+  serving_cronjob || return 0
+  [ -n "$SERVING_JSON" ] || return 0
+  nodes=$(kube get nodes -l "karpenter.sh/nodepool=$GPU_POOL" -o json 2>/dev/null \
+    | jq -r '[.items[].metadata.labels | "\(.["node.kubernetes.io/instance-type"]) (\(.["karpenter.sh/capacity-type"]))"] | join(", ") | if . == "" then "none" else . end') || nodes="-"
+  printf '%s' "$SERVING_JSON" | jq -r --arg n "${nodes:--}" \
+    '"\(.metadata.name)\tmodel: \(.metadata.annotations["spot-monitor/model"] // "-")\tGPU node now: \($n)"'
 }
 
 cmd_status() {

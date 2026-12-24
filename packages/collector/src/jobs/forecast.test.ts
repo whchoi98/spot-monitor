@@ -186,6 +186,45 @@ describe('runForecast: one run', () => {
   });
 });
 
+describe('runForecast: the end of the serving server', () => {
+  // the server has a GPU of its own and runs only while there is something to forecast
+  it('ends it after the last forecast and before the explanations, which take minutes and need no GPU', async () => {
+    const engine = fakeEngine();
+    const fixed = fixedExplainer();
+    const finishedAtExplanation: number[] = [];
+    const { deps } = setup({ engine, explainer: { explain: (input) => { finishedAtExplanation.push(engine.finished); return fixed.explain(input); } } });
+    await seed(deps);
+    // the first run has the backtest to do as well: a forecast after the end would fail it
+    await runForecast(deps, { config: CONFIG });
+    expect(finishedAtExplanation).toEqual([1, 1]);
+    expect(await deps.objects.get(FORECAST_BACKTEST_KEY)).toMatchObject({ status: 'ok' });
+  });
+  it('ends it when every region failed', async () => {
+    const engine = fakeEngine({ fail: () => 'failed' });
+    const { deps } = setup({ engine });
+    await seed(deps);
+    await expect(runForecast(deps, { config: CONFIG })).rejects.toThrow();
+    expect(engine.finished).toBeGreaterThan(0);
+  });
+  it('ends it when it did not become ready in time, so it does not start for nobody', async () => {
+    const engine = fakeEngine({ down: true });
+    const { deps } = setup({ engine });
+    await seed(deps);
+    await expect(runForecast(deps, { config: CONFIG })).rejects.toThrow('forecast: engine');
+    expect(engine.finished).toBeGreaterThan(0);
+  });
+  it('ends it when the run stops before it asks for a forecast, and after the backtest alone', async () => {
+    const noCatalog = fakeEngine();
+    await expect(runForecast(setup({ engine: noCatalog }).deps, { config: CONFIG })).rejects.toThrow('catalog');
+    expect(noCatalog.finished).toBeGreaterThan(0);
+    const only = fakeEngine();
+    const { deps } = setup({ engine: only });
+    await seed(deps);
+    await runForecast(deps, { config: CONFIG, backtestOnly: true });
+    expect(only.finished).toBeGreaterThan(0);
+  });
+});
+
 describe('runForecast: series that are left out', () => {
   it('does not send a series of 4 steps and records it as short', async () => {
     const { deps, engine } = setup();
@@ -226,6 +265,7 @@ describe('runForecast: series that are left out', () => {
     const engine: ForecastEngine & { calls: EngineSeries[][] } = {
       calls: inner.calls,
       start: () => inner.start(),
+      finish: () => inner.finish(),
       async predict(series) {
         const rows = await inner.predict(series);
         if (rows.has(p(R1, 'c7i.xlarge', 'a'))) rows.set(p(R1, 'c7i.xlarge', 'a'), PATH_STEPS.map(() => [0.06, Number.NaN, 0.08]));
@@ -343,6 +383,7 @@ describe('runForecast: failures', () => {
     deps.clock.now = NOW;
     deps.engine = {
       start: () => inner.start(),
+      finish: () => inner.finish(),
       async predict(series) {
         const rows = await inner.predict(series);
         for (const id of [...rows.keys()]) if (id.split('|')[1] === R2) rows.delete(id);

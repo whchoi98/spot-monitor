@@ -503,9 +503,18 @@ async function explainList(
 /**
  * Runs the forecast of every Region. `count` is the number of series this run wrote a forecast
  * of. With `backtestOnly` it does the backtest and nothing else, also when there is one already,
- * and `count` is the number of series the backtest forecast.
+ * and `count` is the number of series the backtest forecast. However the run ends, it tells the
+ * serving server that it can go: the server has a GPU and runs only for this job.
  */
 export async function runForecast(deps: Deps, o: { config?: ForecastConfig; backtestOnly?: boolean } = {}): Promise<JobResult> {
+  try {
+    return await forecastRegions(deps, o);
+  } finally {
+    await deps.engine.finish();
+  }
+}
+
+async function forecastRegions(deps: Deps, o: { config?: ForecastConfig; backtestOnly?: boolean }): Promise<JobResult> {
   const config = o.config ?? FORECAST_CONFIG;
   const now = deps.now();
   const catalog = await readJsonGz<InstanceCatalog>(deps.objects, INSTANCE_CATALOG_KEY);
@@ -583,6 +592,9 @@ export async function runForecast(deps: Deps, o: { config?: ForecastConfig; back
     backtest = back.day;
     changed = back.day !== null;
   }
+
+  // That was the last forecast of the run. What follows needs no GPU, and the explanations take minutes.
+  await deps.engine.finish();
 
   // what the copies of earlier days missed by; a cell that is there already stays as it is
   for (const [day, { madeAt, add }] of adds) {

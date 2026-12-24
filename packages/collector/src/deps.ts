@@ -79,6 +79,7 @@ export function forecastDeps(env: NodeJS.ProcessEnv): Pick<Deps, 'engine' | 'exp
     predict: async () => {
       throw new EngineError('unavailable', 'CHRONOS_URL is not set');
     },
+    finish: async () => {},
   };
   let explainer: Explainer | null = null;
   // an empty value is an unset one, as the API reads it: Number('') would be 0, which turns the explanations off

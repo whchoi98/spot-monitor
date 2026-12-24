@@ -238,53 +238,60 @@ describe('readScoreCells', () => {
   });
 });
 
-describe('placementProblems with a serving Pod', () => {
-  const node = (name, zone, pool = 'general', capacity = 'on-demand') => ({
-    metadata: { name, labels: { 'karpenter.sh/nodepool': pool, 'topology.kubernetes.io/zone': zone, 'karpenter.sh/capacity-type': capacity } },
+describe('placementProblems with a serving server', () => {
+  const NOW = Date.parse('2026-12-24T10:40:00Z') / 1000;
+  const POOL = 'spot-monitor-gpu';
+  const node = (name, zone, pool = 'general', created = '2026-12-20T00:00:00Z') => ({
+    metadata: { name, creationTimestamp: created, labels: { 'karpenter.sh/nodepool': pool, 'topology.kubernetes.io/zone': zone } },
   });
   const pod = (name, nodeName, over = {}) => ({
     metadata: { name, labels: { 'app.kubernetes.io/name': over.app ?? 'spot-monitor-api' } },
     spec: { nodeName, nodeSelector: over.selector ?? { 'karpenter.sh/nodepool': 'general' }, containers: [{ name: 'main' }] },
     status: { phase: over.phase ?? 'Running', conditions: [{ type: 'Ready', status: over.ready === false ? 'False' : 'True' }] },
   });
-  const serving = (nodeName, over = {}) => pod(over.name ?? 'chronos', nodeName, { app: 'spot-monitor-chronos', selector: { 'node-pool': 'gpu', 'karpenter.sh/capacity-type': 'on-demand' }, ...over });
-  const nodes = [node('n1', 'zone-a'), node('n2', 'zone-b'), node('g1', 'zone-a', 'gpu'), node('g2', 'zone-b', 'gpu', 'spot')];
+  const serving = (nodeName, over = {}) => pod(over.name ?? 'chronos', nodeName, { app: 'spot-monitor-chronos', selector: { 'karpenter.sh/nodepool': POOL }, ...over });
+  const general = [node('n1', 'zone-a'), node('n2', 'zone-b')];
+  const nodes = [...general, node('g1', 'zone-a', POOL, '2026-12-24T10:20:30Z')];
   const plain = { nodepool: 'general', apiName: 'spot-monitor-api' };
-  const options = { ...plain, serving: { name: 'spot-monitor-chronos', nodepool: 'gpu' } };
+  const options = { ...plain, serving: { name: 'spot-monitor-chronos', nodepool: POOL, now: NOW } };
   const api = [pod('a', 'n1'), pod('b', 'n2')];
 
-  it('lets the serving Pod, and no other, run on an On-Demand node of the gpu pool', () => {
+  it('lets the serving Pod, and no other, run on a node of its own pool', () => {
     const found = placementProblems([...api, serving('g1')], nodes, options);
     expect(found.problems).toEqual([]);
     expect(found.nodeNames).toEqual(['g1', 'n1', 'n2']);
     expect(found.servingReady).toBe(1);
-    expect(placementProblems([...api, serving('g1'), pod('job', 'g1', { app: 'spot-monitor-forecast' })], nodes, options).problems).toEqual(['Pod job runs on a node of the pool gpu']);
+    expect(placementProblems([...api, serving('g1'), pod('job', 'g1', { app: 'spot-monitor-forecast' })], nodes, options).problems).toEqual([`Pod job runs on a node of the pool ${POOL}`]);
   });
 
-  it('names a serving Pod on a general node, on a Spot node, and one that does not ask for On-Demand', () => {
+  it('wants no serving Pod between two forecasts: it is gone, waits for a node, or has ended with its node', () => {
+    expect(placementProblems(api, general, options)).toMatchObject({ problems: [], servingReady: 0 });
+    expect(placementProblems([...api, serving(undefined, { phase: 'Pending', ready: false })], general, options).problems).toEqual([]);
+    expect(placementProblems([...api, serving('g0', { phase: 'Succeeded', ready: false })], general, options)).toMatchObject({ problems: [], goneNodes: 1, nodeNames: ['n1', 'n2'] });
+  });
+
+  it('names a serving Pod on another node, one that does not select its pool, and one whose node is missing while it runs', () => {
     expect(placementProblems([...api, serving('n1')], nodes, options).problems).toEqual(['Pod chronos runs on a node of the pool general']);
-    expect(placementProblems([...api, serving('g2')], nodes, options).problems).toEqual(['Pod chronos runs on a spot node (need on-demand)']);
-    expect(placementProblems([...api, serving('g1', { selector: { 'node-pool': 'gpu' } })], nodes, options).problems).toEqual(['Pod chronos does not select On-Demand capacity']);
+    expect(placementProblems([...api, serving('g1', { selector: { 'node-pool': 'gpu' } })], nodes, options).problems).toEqual([`Pod chronos does not select the node pool ${POOL}`]);
+    expect(placementProblems([...api, serving('g0')], nodes, options).problems).toEqual(['the node of Pod chronos is not in the node list']);
   });
 
-  it('wants exactly one serving Pod that is ready', () => {
-    expect(placementProblems(api, nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
-    expect(placementProblems([...api, serving('g1', { ready: false })], nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
+  it('names a second serving Pod that is ready', () => {
+    expect(placementProblems([...api, serving('g1'), serving('g1', { name: 'chronos-2' })], nodes, options).problems).toEqual(['2 serving Pods ready (need 1 at most)']);
     // a Pod that has ended can still carry the condition of its last moment
-    expect(placementProblems([...api, serving('g1', { phase: 'Failed' })], nodes, options).problems).toEqual(['0 serving Pod(s) ready (need 1)']);
-    expect(placementProblems([...api, serving('g1'), serving('g1', { name: 'chronos-2' })], nodes, options).problems).toEqual(['2 serving Pod(s) ready (need 1)']);
+    expect(placementProblems([...api, serving('g1'), serving('g1', { name: 'chronos-2', phase: 'Failed' })], nodes, options).problems).toEqual([]);
   });
 
-  it('wants no serving Pod that is ready while the forecast is switched off', () => {
-    const off = { ...options, serving: { ...options.serving, ready: 0 } };
-    expect(placementProblems(api, nodes, off).problems).toEqual([]);
-    expect(placementProblems([...api, serving('g1', { ready: false })], nodes, off).problems).toEqual([]);
-    expect(placementProblems([...api, serving('g1')], nodes, off).problems).toEqual(['1 serving Pod(s) ready (need 0)']);
+  it('names a GPU node that stayed: the pool takes one away after an hour, and it costs money for every hour', () => {
+    const old = node('g1', 'zone-a', POOL, '2026-12-24T09:20:00Z');
+    expect(placementProblems(api, [...general, old], options).problems).toEqual([`a node of the pool ${POOL} is 80 min old (it goes after 60)`]);
+    // the last minutes of a node that is being taken away
+    expect(placementProblems(api, [...general, node('g1', 'zone-a', POOL, '2026-12-24T09:32:00Z')], options).problems).toEqual([]);
   });
 
-  it('asks nothing about a serving Pod when none is named: a Pod on the gpu pool is then a problem', () => {
+  it('asks nothing about a serving Pod when none is named: a Pod on the GPU pool is then a problem', () => {
     const found = placementProblems([...api, serving('g1')], nodes, plain);
-    expect(found.problems).toEqual(['Pod chronos does not select the node pool general', 'Pod chronos runs on a node of the pool gpu']);
+    expect(found.problems).toEqual(['Pod chronos does not select the node pool general', `Pod chronos runs on a node of the pool ${POOL}`]);
     expect(found.servingReady).toBe(0);
   });
 });
@@ -377,20 +384,18 @@ describe('cronJobProblems', () => {
 });
 
 describe('forecastOff', () => {
-  const job = (suspend) => ({ metadata: { name: 'spot-monitor-forecast' }, spec: { suspend } });
-  const serving = (replicas) => ({ metadata: { name: 'spot-monitor-chronos' }, spec: { replicas } });
+  const job = (suspend) => ({ spec: { suspend } });
 
-  it('is true only for a suspended CronJob together with a serving Deployment of 0 Pods', () => {
-    expect(forecastOff(job(true), serving(0))).toBe(true);
-    expect(forecastOff(job(false), serving(0))).toBe(false);
-    expect(forecastOff(job(undefined), serving(0))).toBe(false);
-    expect(forecastOff(job(true), serving(1))).toBe(false);
-    // a Deployment without a number of Pods runs one
+  it('is true only when the forecast job and the server it calls are both suspended', () => {
+    expect(forecastOff(job(true), job(true))).toBe(true);
+    expect(forecastOff(job(false), job(true))).toBe(false);
+    expect(forecastOff(job(true), job(false))).toBe(false);
+    expect(forecastOff(job(undefined), job(true))).toBe(false);
     expect(forecastOff(job(true), { spec: {} })).toBe(false);
   });
 
-  it('is false when the CronJob or the Deployment could not be read', () => {
-    expect(forecastOff(null, serving(0))).toBe(false);
+  it('is false when one of the two could not be read', () => {
+    expect(forecastOff(null, job(true))).toBe(false);
     expect(forecastOff(job(true), null)).toBe(false);
     expect(forecastOff(undefined, undefined)).toBe(false);
   });

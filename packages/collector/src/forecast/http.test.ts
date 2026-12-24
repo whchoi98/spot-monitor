@@ -109,12 +109,12 @@ describe('makeHttpEngine start', () => {
     expect(calls).toHaveLength(3);
     expect(waits).toEqual([10_000, 10_000]);
   });
-  it('gives up after 600 seconds', async () => {
+  it('gives up after 20 minutes: a new server with a GPU may have to be found first', async () => {
     const { fetchFn, calls } = fakeFetch(() => ({ status: 503 }));
     const { sleep, waits } = sleeper();
     await expect(makeHttpEngine({ url: URL_, fetch: fetchFn, sleep }).start()).rejects.toMatchObject({ name: 'EngineError', kind: 'unavailable' });
-    expect(waits.reduce((a, b) => a + b, 0)).toBe(600_000);
-    expect(calls).toHaveLength(61);
+    expect(waits.reduce((a, b) => a + b, 0)).toBe(1_200_000);
+    expect(calls).toHaveLength(121);
   });
   it('waits as long as it is told', async () => {
     const { fetchFn } = fakeFetch(() => 'down');
@@ -150,9 +150,7 @@ describe('makeHttpEngine predict', () => {
     expect(calls).toEqual([]);
   });
   it.each([
-    ['a connection failure', 'down' as Reply, 'unavailable'],
     ['a timeout', 'timeout' as Reply, 'failed'],
-    ['503', { status: 503 } as Reply, 'unavailable'],
     ['500', { status: 500, body: { error: { code: 'failed' } } } as Reply, 'failed'],
     ['an answer that is not JSON', { status: 200, body: '<html>' } as Reply, 'failed'],
   ])('sends again after 1, 4 and 16 seconds on %s and then gives up', async (_name, reply, kind) => {
@@ -161,6 +159,41 @@ describe('makeHttpEngine predict', () => {
     await expect(makeHttpEngine({ url: URL_, fetch: fetchFn, sleep }).predict(three)).rejects.toMatchObject({ name: 'EngineError', kind });
     expect(calls).toHaveLength(4);
     expect(waits).toEqual([1000, 4000, 16_000]);
+  });
+  it.each([['a connection failure', 'down' as Reply], ['503', { status: 503 } as Reply]])(
+    'waits for the next server after four tries that ended in %s, and sends the same request to it', async (_name, reply) => {
+      // the server is gone for the first four tries and two questions more: its Spot capacity was reclaimed
+      const { fetchFn, calls } = fakeFetch((url, body, n) => (n <= 6 ? reply : url.endsWith('/readyz') ? { status: 200, body: { model: 'm@1' } } : { status: 200, body: answerFor(idsOf(body)) }));
+      const { sleep, waits } = sleeper();
+      expect([...(await makeHttpEngine({ url: URL_, fetch: fetchFn, sleep }).predict(three)).keys()]).toEqual(['a', 'b', 'c']);
+      expect(calls.map((c) => c.url.slice(URL_.length))).toEqual(['/predict', '/predict', '/predict', '/predict', '/readyz', '/readyz', '/readyz', '/predict']);
+      expect(calls[7]?.body).toEqual(calls[0]?.body);
+      expect(waits).toEqual([1000, 4000, 16_000, 10_000, 10_000]);
+    });
+  it('waits for a server 20 minutes in a whole run, not in each request', async () => {
+    const { fetchFn } = fakeFetch((url) => (url.endsWith('/readyz') ? { status: 503 } : 'down'));
+    const { sleep, waits } = sleeper();
+    const engine = makeHttpEngine({ url: URL_, fetch: fetchFn, sleep, readyWaitMs: 30_000 });
+    await expect(engine.predict(three)).rejects.toMatchObject({ name: 'EngineError', kind: 'unavailable' });
+    expect(waits).toEqual([1000, 4000, 16_000, 10_000, 10_000, 10_000]);
+    waits.length = 0;
+    await expect(engine.predict(three)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(waits).toEqual([1000, 4000, 16_000]);
+  });
+  it('counts the time a question took, so a server that does not answer is not waited for twice as long', async () => {
+    let now = 0;
+    const { fetchFn, calls } = fakeFetch(() => ((now += 10_000), 'timeout'));
+    const engine = makeHttpEngine({ url: URL_, fetch: fetchFn, sleep: async (ms) => void (now += ms), now: () => now, readyWaitMs: 60_000 });
+    await expect(engine.start()).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(now).toBeLessThanOrEqual(70_000);
+    expect(calls).toHaveLength(4);
+  });
+  it('sends one request to three servers at most', async () => {
+    // a request that ends every server it reaches
+    const { fetchFn, calls } = fakeFetch((url) => (url.endsWith('/readyz') ? { status: 200, body: { model: 'm@1' } } : 'down'));
+    await expect(makeHttpEngine({ url: URL_, fetch: fetchFn, sleep: sleeper().sleep }).predict(three)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(calls.filter((c) => c.url.endsWith('/predict'))).toHaveLength(12);
+    expect(calls.filter((c) => c.url.endsWith('/readyz'))).toHaveLength(2);
   });
   it('goes on when a later try answers', async () => {
     const { fetchFn, calls } = fakeFetch((_u, body, n) => (n < 3 ? { status: 503 } : { status: 200, body: answerFor(idsOf(body)) }));
@@ -190,7 +223,7 @@ describe('makeHttpEngine predict', () => {
     expect(calls).toHaveLength(1);
     expect(waits).toEqual([]);
   });
-  it('asks only the two paths of its own address and follows no redirect', async () => {
+  it('asks only the three paths of its own address and follows no redirect', async () => {
     const seen: any[] = [];
     const fetchFn = (async (input: any, init?: any) => {
       seen.push({ url: String(input), redirect: init?.redirect, signal: init?.signal });
@@ -199,7 +232,8 @@ describe('makeHttpEngine predict', () => {
     const engine = makeHttpEngine({ url: URL_, fetch: fetchFn });
     await engine.start();
     await engine.predict(three);
-    expect(seen.map((s) => s.url)).toEqual([`${URL_}/readyz`, `${URL_}/predict`]);
+    await engine.finish();
+    expect(seen.map((s) => s.url)).toEqual([`${URL_}/readyz`, `${URL_}/predict`, `${URL_}/finish`]);
     expect(seen.every((s) => s.redirect === 'error' && s.signal instanceof AbortSignal)).toBe(true);
   });
   it('sends the batch size it was given', async () => {
@@ -207,4 +241,23 @@ describe('makeHttpEngine predict', () => {
     await makeHttpEngine({ url: URL_, fetch: fetchFn, batchSize: 128 }).predict(three);
     expect(calls[0]?.body.parameters.batch_size).toBe(128);
   });
+});
+
+describe('makeHttpEngine finish', () => {
+  it('tells the server once that no more forecasts are needed', async () => {
+    const { fetchFn, calls } = fakeFetch(() => ({ status: 200, body: { ok: true } }));
+    const engine = makeHttpEngine({ url: URL_, fetch: fetchFn });
+    await engine.finish();
+    await engine.finish();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ url: `${URL_}/finish`, method: 'POST' });
+  });
+  it.each([['is not there', 'down' as Reply], ['does not answer', 'timeout' as Reply], ['fails', { status: 500 } as Reply]])(
+    'does not fail when the server %s: it ends by itself later', async (_name, reply) => {
+      const { fetchFn, calls } = fakeFetch(() => reply);
+      const { sleep, waits } = sleeper();
+      await expect(makeHttpEngine({ url: URL_, fetch: fetchFn, sleep }).finish()).resolves.toBeUndefined();
+      expect(calls).toHaveLength(1);
+      expect(waits).toEqual([]);
+    });
 });

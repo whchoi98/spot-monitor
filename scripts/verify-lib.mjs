@@ -5,7 +5,6 @@
 export const NODEPOOL_LABEL = 'karpenter.sh/nodepool';
 export const ZONE_LABEL = 'topology.kubernetes.io/zone';
 export const APP_LABEL = 'app.kubernetes.io/name';
-export const CAPACITY_LABEL = 'karpenter.sh/capacity-type';
 /** A forecast older than this is shown as old: the forecast job runs once an hour. */
 export const MAX_FORECAST_AGE_SEC = 3 * 3600;
 export const MAX_PRICE_AGE_SEC = 30 * 60;
@@ -97,14 +96,18 @@ export function hasIgwRoute(routeTable) {
 
 const FINISHED = new Set(['Succeeded', 'Failed']);
 
+/** expireAfter of infra/k8s/gpu-nodepool.yaml, and how much later the node may still be there while it is taken away. */
+const SERVING_NODE_MIN = 60;
+const SERVING_NODE_GRACE_MIN = 15;
+
 /**
  * Where the namespace's Pods run: every Pod selects the node pool and sits on one of its nodes, and
  * the running API Pods are spread over two or more zones. A finished job Pod whose node Karpenter
  * has already removed is counted, not failed. `nodeNames` are the nodes to check the subnets of.
  *
- * `serving` names the one Deployment that runs elsewhere: its Pod asks for On-Demand capacity and
- * sits on an On-Demand node of the pool `serving.nodepool`, and exactly one such Pod is ready
- * (`serving.ready` Pods when given: 0 while the forecast is switched off).
+ * `serving` names the server that runs elsewhere, for some minutes of every hour: its Pod selects
+ * the pool `serving.nodepool` and sits on a node of it, one Pod at most is ready, and no node of
+ * that pool is older than the hour after which the pool takes it away (`serving.now`, epoch seconds).
  */
 export function placementProblems(pods, nodes, { nodepool, apiName, serving }) {
   const byName = new Map(nodes.map((node) => [node.metadata.name, node]));
@@ -121,18 +124,17 @@ export function placementProblems(pods, nodes, { nodepool, apiName, serving }) {
     const isApi = pod.metadata.labels?.[APP_LABEL] === apiName && phase === 'Running';
     if (isApi) apiRunning += 1;
     if (serving && pod.metadata.labels?.[APP_LABEL] === serving.name) {
-      // the serving Pod names its pool by a label of the shared node pool: what is checked is the node it got
-      if (pod.spec.nodeSelector?.[CAPACITY_LABEL] !== 'on-demand') problems.push(`Pod ${name} does not select On-Demand capacity`);
-      const node = pod.spec.nodeName ? byName.get(pod.spec.nodeName) : undefined;
+      if (pod.spec.nodeSelector?.[NODEPOOL_LABEL] !== serving.nodepool) problems.push(`Pod ${name} does not select the node pool ${serving.nodepool}`);
+      if (!pod.spec.nodeName) continue;
+      const node = byName.get(pod.spec.nodeName);
       if (!node) {
-        if (pod.spec.nodeName && !FINISHED.has(phase)) problems.push(`the node of Pod ${name} is not in the node list`);
+        if (FINISHED.has(phase)) goneNodes += 1;
+        else problems.push(`the node of Pod ${name} is not in the node list`);
         continue;
       }
       nodeNames.add(node.metadata.name);
       const pool = node.metadata.labels?.[NODEPOOL_LABEL];
-      const capacity = node.metadata.labels?.[CAPACITY_LABEL];
       if (pool !== serving.nodepool) problems.push(`Pod ${name} runs on a node of the pool ${pool ?? 'none'}`);
-      else if (capacity !== 'on-demand') problems.push(`Pod ${name} runs on a ${capacity ?? 'unknown'} node (need on-demand)`);
       if (phase === 'Running' && (pod.status?.conditions ?? []).some((condition) => condition.type === 'Ready' && condition.status === 'True')) servingReady += 1;
       continue;
     }
@@ -154,8 +156,12 @@ export function placementProblems(pods, nodes, { nodepool, apiName, serving }) {
   if (apiRunning < 2) problems.push(`${apiRunning} API Pod(s) running (need 2 or more)`);
   else if (apiZones.length < 2) problems.push(`${apiZones.length} API Pod(s) on a known node (need 2 or more)`);
   else if (zones.length < 2) problems.push(`the ${apiZones.length} running API Pods are in ${zones.length} zone(s)`);
-  const servingWanted = serving?.ready ?? 1;
-  if (serving && servingReady !== servingWanted) problems.push(`${servingReady} serving Pod(s) ready (need ${servingWanted})`);
+  if (servingReady > 1) problems.push(`${servingReady} serving Pods ready (need 1 at most)`);
+  for (const node of serving ? nodes : []) {
+    if (node.metadata.labels?.[NODEPOOL_LABEL] !== serving.nodepool) continue;
+    const age = Math.floor((serving.now - Date.parse(node.metadata.creationTimestamp) / 1000) / 60);
+    if (age > SERVING_NODE_MIN + SERVING_NODE_GRACE_MIN) problems.push(`a node of the pool ${serving.nodepool} is ${age} min old (it goes after ${SERVING_NODE_MIN})`);
+  }
 
   return { problems, nodeNames: [...nodeNames].sort(), apiZones: zones, goneNodes, servingReady };
 }
@@ -301,11 +307,11 @@ export function cronJobProblems(cronjob, { now, periodSec }) {
 
 /**
  * Whether the forecast was switched off as a whole (scripts/deploy.sh forecast --off, or a
- * pause): its CronJob is suspended and its serving Deployment has 0 Pods. One of the two alone
- * is not "off": the checks of the forecast then run and name what is wrong.
+ * pause): the CronJob of the forecast job and the one of its server are suspended. One of the two
+ * alone is not "off": the checks of the forecast then run and name what is wrong.
  */
-export function forecastOff(cronjob, deployment) {
-  return cronjob?.spec?.suspend === true && deployment?.spec?.replicas === 0;
+export function forecastOff(cronjob, server) {
+  return cronjob?.spec?.suspend === true && server?.spec?.suspend === true;
 }
 
 /** What in a public answer has the form of an AWS account ID. The numbers themselves are not repeated. */

@@ -10,17 +10,18 @@
 #
 #   1. edge        the CloudFront distribution and the VPC origin (stack spot-monitor-edge).
 #                  First, because its VPC origin points at the ALB.
-#   2. manifests   the Ingress with its internal ALB, then the namespace spot-monitor
+#   2. manifests   the Ingress with its internal ALB, then the namespace spot-monitor and the
+#                  node pool spot-monitor-gpu with its nodes
 #   3. core        turns the deletion protection of the table off, empties the bucket, then
 #                  stack spot-monitor-core (the stack empties the image repository itself)
 #
 # Between 2 and 3, when the forecast step was deployed: empties the model bucket, then stack
 # spot-monitor-forecast (the stack empties the serving image repository itself). The serving
-# Deployment is gone with the namespace by then, so its Pod Identity association has no Pod.
+# server is gone with the namespace by then, so its Pod Identity association has no Pod.
 #
 # It handles only what carries the mark of the app: a stack and an ALB the tag
-# Project=spot-monitor, the namespace the label app.kubernetes.io/part-of=spot-monitor, a
-# bucket a name that starts with spot-monitor. Every mark is checked before the first
+# Project=spot-monitor, the namespace and the node pool the label
+# app.kubernetes.io/part-of=spot-monitor, a bucket a name that starts with spot-monitor. Every mark is checked before the first
 # delete, and a check that cannot be made (the API or the cluster does not answer) counts
 # as failed. What is already gone is skipped, so the command can be run again after a failure.
 set -u
@@ -112,6 +113,13 @@ case "$(namespace_state)" in
     label=$(kube get namespace "$NAMESPACE" -o jsonpath='{.metadata.labels.app\.kubernetes\.io/part-of}' 2>/dev/null)
     if [ "$label" != "$PROJECT" ]; then refuse "namespace $NAMESPACE does not carry the label app.kubernetes.io/part-of=$PROJECT"; exit 1; fi ;;
 esac
+has_pool=0
+if label=$(kube get nodepools.karpenter.sh "$GPU_POOL" -o jsonpath='{.metadata.labels.app\.kubernetes\.io/part-of}' 2>&1); then
+  has_pool=1
+  if [ "$label" != "$PROJECT" ]; then refuse "the node pool $GPU_POOL does not carry the label app.kubernetes.io/part-of=$PROJECT"; exit 1; fi
+elif ! echo "$label" | grep -q "NotFound"; then
+  refuse "the cluster could not be asked about the node pool $GPU_POOL"; exit 1
+fi
 if ! alb_lookup; then refuse "ELB could not be asked about ALB $ALB_NAME"; exit 1; fi
 if [ -n "$ALB_ARN" ]; then
   tag=$(aws elbv2 describe-tags --region "$AWS_REGION" --resource-arns "$ALB_ARN" --query "TagDescriptions[0].Tags[?Key=='Project'].Value | [0]" --output text 2>/dev/null)
@@ -154,6 +162,11 @@ else
     kube delete namespace "$NAMESPACE" --wait=true --timeout=600s || stop manifests
   fi
   gone "namespace $NAMESPACE and the internal ALB $ALB_NAME"
+fi
+# after the namespace: no Pod asks for a node of the pool any more
+if [ "$has_pool" = 1 ]; then
+  kube delete nodepools.karpenter.sh "$GPU_POOL" --wait=true --timeout=600s || stop manifests
+  gone "the node pool $GPU_POOL"
 fi
 
 # ---------------------------------------------------------------- forecast (between 2 and 3)

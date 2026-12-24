@@ -116,19 +116,28 @@ export async function seedEmptyCatalog(deps: FakeDeps): Promise<void> {
 /**
  * A forecast engine without a model: at every stored step it answers 0.95, 1 and 1.08 times the
  * last value of a series. `down` makes start fail as a server that is not there, `fail` decides
- * per request whether it fails, `drop` names series it leaves out of its answers.
+ * per request whether it fails, `drop` names series it leaves out of its answers. `finished`
+ * counts how often the job said that it needs no more forecasts.
  */
 export function fakeEngine(
   o: { model?: string; down?: boolean; fail?(series: EngineSeries[]): 'unavailable' | 'failed' | null; drop?: string[] } = {},
-): ForecastEngine & { calls: EngineSeries[][] } {
+): ForecastEngine & { calls: EngineSeries[][]; finished: number } {
   const calls: EngineSeries[][] = [];
+  let ended = false;
   return {
     calls,
+    finished: 0,
+    async finish() {
+      ended = true;
+      this.finished += 1;
+    },
     async start() {
       if (o.down) throw new EngineError('unavailable', 'forecast: the serving server was not ready');
+      ended = false;
       return { model: o.model ?? 'chronos-3-base@test' };
     },
     async predict(series) {
+      if (ended) throw new EngineError('unavailable', 'forecast: the serving server has ended');
       calls.push(series);
       const kind = o.fail?.(series) ?? null;
       if (kind) throw new EngineError(kind, `forecast: ${kind}`);

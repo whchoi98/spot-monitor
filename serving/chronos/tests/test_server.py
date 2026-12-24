@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -6,7 +9,7 @@ import urllib.error
 import urllib.request
 
 from pipeline import OutOfMemory
-from server import App, make_server
+from server import App, make_server, serve
 from tests import LOGGED, FakePipeline, contract, contract_bytes, request_bytes
 
 LABEL = "chronos-3-base@b65dbfd2"
@@ -131,18 +134,121 @@ class Predict(unittest.TestCase):
 
 
 class Loading(unittest.TestCase):
-    def test_a_failing_loader_keeps_the_process_alive_and_reports_the_reason(self):
+    def test_a_failing_loader_ends_the_server_with_an_error(self):
         def loader():
             raise RuntimeError("model copy is not complete")
 
         app = App(loader, LABEL)
         app.start_loading().join(5)
-        self.assertEqual(app.handle("GET", "/healthz", b"")[0], 200)
-        status, payload = app.handle("GET", "/readyz", b"")
-        self.assertEqual((status, payload["error"]["code"]), (503, "not-ready"))
-        self.assertIn("model copy is not complete", payload["error"]["message"])
+        self.assertTrue(app.ended.is_set())
+        self.assertEqual(app.exit_code, 1)
+        event, fields = LOGGED[-2]
+        self.assertEqual(event, "load-failed")
+        self.assertIn("model copy is not complete", fields["reason"])
         status, payload = app.handle("POST", "/predict", contract_bytes("predict-request.json"))
         self.assertEqual((status, payload["error"]["code"]), (503, "not-ready"))
+
+
+class Ending(unittest.TestCase):
+    """The server is the Pod of a Job: its exit code says whether the Job starts another one."""
+
+    def serve(self, app, idle_seconds=60):
+        server = make_server(app, 0, host="127.0.0.1")
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        codes = []
+        thread = threading.Thread(target=lambda: codes.append(serve(app, server, idle_seconds, tick=0.01)))
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(app.end, "test", 99)
+        return thread, codes
+
+    def post(self, path, data=b""):
+        with urllib.request.urlopen(urllib.request.Request(self.base + path, data=data), timeout=5) as response:
+            return response.status, json.loads(response.read())
+
+    def test_finish_is_answered_and_then_ends_the_server_with_success(self):
+        thread, codes = self.serve(App(FakePipeline, LABEL))
+        self.assertEqual(self.post("/finish"), (200, {"ok": True}))
+        thread.join(5)
+        self.assertEqual(codes, [0])
+        self.assertEqual(LOGGED[-1], ("ended", {"reason": "finish", "code": 0}))
+        with self.assertRaises(urllib.error.URLError):
+            self.post("/finish")
+
+    def test_finish_is_taken_while_the_model_is_loading(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        thread, codes = self.serve(App(lambda: release.wait(5) and FakePipeline(), LABEL))
+        self.assertEqual(self.post("/finish"), (200, {"ok": True}))
+        thread.join(5)
+        self.assertEqual(codes, [0])
+
+    def test_only_a_post_finishes(self):
+        app, _ = ready_app()
+        self.assertEqual(app.handle("GET", "/finish", b"")[0], 405)
+        app.answered()
+        self.assertFalse(app.ended.is_set())
+
+    def test_the_server_ends_with_success_when_no_forecast_comes(self):
+        thread, codes = self.serve(App(FakePipeline, LABEL), idle_seconds=0.1)
+        thread.join(5)
+        self.assertEqual(codes, [0])
+        self.assertEqual(LOGGED[-1], ("ended", {"reason": "idle", "code": 0}))
+
+    def test_a_probe_is_not_a_forecast(self):
+        app, _ = ready_app()
+        before = app.idle_for()
+        time.sleep(0.05)
+        app.handle("GET", "/readyz", b"")
+        self.assertGreaterEqual(app.idle_for() - before, 0.05)
+
+    def test_loading_and_forecasting_are_not_idle_time(self):
+        release = threading.Event()
+        app = App(lambda: release.wait(5) and FakePipeline(delay=0.2), LABEL)
+        loading = app.start_loading()
+        time.sleep(0.05)
+        self.assertEqual(app.idle_for(), 0)
+        release.set()
+        loading.join(5)
+        time.sleep(0.05)
+        self.assertGreaterEqual(app.idle_for(), 0.05)
+        call = threading.Thread(target=app.handle, args=("POST", "/predict", contract_bytes("predict-request.json")))
+        call.start()
+        time.sleep(0.1)
+        self.assertEqual(app.idle_for(), 0)
+        call.join(5)
+        self.assertLess(app.idle_for(), 0.1)
+
+    def test_the_first_reason_counts(self):
+        app, _ = ready_app()
+        app.end("finish", 0)
+        app.end("terminated", 143)
+        self.assertEqual(app.exit_code, 0)
+
+    def test_a_terminated_process_does_not_look_finished(self):
+        """A reclaimed Spot server gets SIGTERM. With exit code 0 its Job would not start another."""
+        code = (
+            "import server\n"
+            "server.fetch_model = lambda *args: None\n"
+            "import sys, types, time\n"
+            "sys.modules['boto3'] = types.SimpleNamespace(client=lambda name: None)\n"
+            "server.load_pipeline = lambda *args: time.sleep(30)\n"
+            "server.main()\n"
+        )
+        environment = dict(os.environ, MODEL_BUCKET="b", MODEL_PREFIX="p", MODEL_LABEL=LABEL, IDLE_SECONDS="600")
+        # The port of a server that has been closed: free, and not the default one of the machine.
+        spare = make_server(App(FakePipeline, LABEL), 0, host="127.0.0.1")
+        environment["PORT"] = str(spare.server_address[1])
+        spare.server_close()
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        process = subprocess.Popen(
+            [sys.executable, "-c", code], cwd=root, env=environment, stderr=subprocess.PIPE, text=True
+        )
+        self.addCleanup(process.stderr.close)
+        self.addCleanup(process.kill)
+        self.assertIn("listening", process.stderr.readline())
+        process.terminate()
+        self.assertEqual(process.wait(5), 143)
 
 
 class Routing(unittest.TestCase):

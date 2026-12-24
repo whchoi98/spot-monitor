@@ -3,6 +3,13 @@
   GET  /healthz   200 {"ok": true}, also while the model is loading
   GET  /readyz    200 {"model", "device", "gpu"} once the model is loaded, else 503 not-ready
   POST /predict   quantile forecasts; see contract/predict-request.json and predict-response.json
+  POST /finish    200 {"ok": true}, and the server ends: the caller needs no more forecasts
+
+The server runs only while there is something to forecast. It is the Pod of a Job, and the Job
+starts another Pod unless this one ends with code 0:
+  0    /finish, or IDLE_SECONDS (default 600) without a forecast after the model was loaded
+  1    the model could not be loaded
+  143  SIGTERM: the machine is being taken away, for example a Spot server that is reclaimed
 
 Errors are {"error": {"code", "message", "item_id"?}} with 400 invalid, 413 too-large (also when
 the batch does not fit in GPU memory), 503 not-ready and 500 failed. The model is read from the
@@ -57,9 +64,14 @@ class App:
         self._loader = loader
         self._label = label
         self._pipeline = None
-        self._failure = None
         # One GPU and one model: predictions run one at a time.
         self._predicting = threading.Lock()
+        self._state = threading.Lock()
+        self._active = 0
+        self._last_used = None
+        self._finish_asked = False
+        self.ended = threading.Event()
+        self.exit_code = None
 
     def start_loading(self):
         thread = threading.Thread(target=self._load, name="model-load", daemon=True)
@@ -70,34 +82,65 @@ class App:
         started = time.monotonic()
         try:
             pipeline = self._loader()
-        except BaseException as error:  # the process stays up so /readyz can say why
-            self._failure = ("%s: %s" % (type(error).__name__, error))[:REASON_LENGTH]
-            log("load-failed", reason=self._failure)
+        except BaseException as error:
+            log("load-failed", reason=("%s: %s" % (type(error).__name__, error))[:REASON_LENGTH])
+            self.end("load-failed", 1)
             return
+        self._last_used = time.monotonic()
         self._pipeline = pipeline
         log("loaded", model=self._label, seconds=round(time.monotonic() - started, 1))
+
+    def end(self, reason, code):
+        """Ask the process to end with this exit code. Only the first reason counts."""
+        with self._state:
+            if self.exit_code is not None:
+                return
+            self.exit_code = code
+        log("ended", reason=reason, code=code)
+        self.ended.set()
+
+    def answered(self):
+        """Called after each answer has been sent: /finish ends the server only then."""
+        if self._finish_asked:
+            self.end("finish", 0)
+
+    def idle_for(self):
+        """Seconds since the last forecast, or since the model was loaded. 0 while either goes on."""
+        with self._state:
+            if self._last_used is None or self._active > 0:
+                return 0
+            return time.monotonic() - self._last_used
 
     def handle(self, method, path, body):
         """(status, payload) for one request. Never raises."""
         route = path.split("?", 1)[0]
-        if route not in ("/healthz", "/readyz", "/predict"):
+        if route not in ("/healthz", "/readyz", "/predict", "/finish"):
             return 404, _error("not-found", "no such path")
-        if method != ("POST" if route == "/predict" else "GET"):
+        if method != ("POST" if route in ("/predict", "/finish") else "GET"):
             return 405, _error("method", "this path does not take %s" % method)
         if route == "/healthz":
+            return 200, {"ok": True}
+        if route == "/finish":
+            self._finish_asked = True
             return 200, {"ok": True}
 
         pipeline = self._pipeline
         if pipeline is None:
-            reason = "the model failed to load: %s" % self._failure if self._failure else "the model is loading"
-            return 503, _error("not-ready", reason)
+            return 503, _error("not-ready", "the model is not loaded")
         if route == "/readyz":
             try:
                 return 200, dict(pipeline.stats(), model=self._label)
             except Exception as error:
                 log("stats-failed", error=type(error).__name__)
                 return 200, {"model": self._label}
-        return self._predict(pipeline, body)
+        with self._state:
+            self._active += 1
+        try:
+            return self._predict(pipeline, body)
+        finally:
+            with self._state:
+                self._active -= 1
+                self._last_used = time.monotonic()
 
     def _predict(self, pipeline, body):
         try:
@@ -149,11 +192,14 @@ def make_server(app, port, host="0.0.0.0"):
 
         def _send(self, status, payload):
             data = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode("utf-8")
-            self.send_response(status)
-            self.send_header("content-type", "application/json")
-            self.send_header("content-length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            finally:  # also when the caller has gone away: a /finish still counts
+                app.answered()
 
         def do_GET(self):
             self._send(*app.handle("GET", self.path, b""))
@@ -177,6 +223,18 @@ def make_server(app, port, host="0.0.0.0"):
     return server
 
 
+def serve(app, server, idle_seconds, tick=1.0):
+    """Load the model and answer requests until the app ends. Returns the exit code."""
+    threading.Thread(target=server.serve_forever, name="http", daemon=True).start()
+    app.start_loading()
+    while not app.ended.wait(tick):
+        if app.idle_for() >= idle_seconds:
+            app.end("idle", 0)
+    server.shutdown()
+    server.server_close()
+    return app.exit_code
+
+
 def main():
     try:
         bucket = os.environ["MODEL_BUCKET"]
@@ -187,6 +245,7 @@ def main():
     model_dir = os.environ.get("MODEL_DIR", "/models")
     port = int(os.environ.get("PORT", "8080"))
     device = os.environ.get("DEVICE", "cuda")
+    idle_seconds = float(os.environ.get("IDLE_SECONDS", "600"))
 
     def loader():
         import boto3
@@ -196,12 +255,14 @@ def main():
 
     app = App(loader, label)
     server = make_server(app, port)
-    # As process 1 of the container, SIGTERM is ignored unless a handler is set.
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
-    app.start_loading()
+    # As process 1 of the container, SIGTERM is ignored unless a handler is set. The handler runs
+    # inside the main thread, which may hold the lock that end() takes: end from another thread.
+    signal.signal(
+        signal.SIGTERM,
+        lambda *_: threading.Thread(target=app.end, args=("terminated", 143), daemon=True).start(),
+    )
     log("listening", port=port, model=label, device=device)
-    server.serve_forever()
-    server.server_close()
+    sys.exit(serve(app, server, idle_seconds))
 
 
 if __name__ == "__main__":
