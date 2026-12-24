@@ -66,7 +66,7 @@ spec:
           terminationGracePeriodSeconds: 30
           restartPolicy: Never
           nodeSelector:
-            karpenter.sh/nodepool: spot-monitor-gpu
+            karpenter.sh/nodepool: chronos-gpu
           tolerations:
             - { key: nvidia.com/gpu, operator: Equal, value: spot-monitor, effect: NoSchedule }
           securityContext:

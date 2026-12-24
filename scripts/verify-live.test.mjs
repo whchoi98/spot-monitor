@@ -64,7 +64,7 @@ const node = (name, zone, n, pool = 'general') => ({
   spec: { providerID: `aws:///${zone}/${id('i', n)}` },
 });
 /** the serving Pod of the forecasts, on its GPU node: as it is for some minutes of every hour */
-const servingPod = () => pod('chronos-1', 'spot-monitor-chronos', 'n3', 'Running', { 'karpenter.sh/nodepool': 'spot-monitor-gpu' });
+const servingPod = () => pod('chronos-1', 'spot-monitor-chronos', 'n3', 'Running', { 'karpenter.sh/nodepool': 'chronos-gpu' });
 /** five seconds more than that: the script counts whole seconds and rounds the minutes down */
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
 const inbound = (group) => ({ IsEgress: false, IpProtocol: 'tcp', FromPort: 80, ToPort: 80, ReferencedGroupInfo: { GroupId: group } });
@@ -83,7 +83,7 @@ function fixture(change = {}) {
     routes: { RouteTables: [{ Routes: [{ GatewayId: 'local' }, { NatGatewayId: 'nat-1', DestinationCidrBlock: '0.0.0.0/0' }] }] },
     instances: { Reservations: [{ Instances: [{ SubnetId: id('subnet', 3) }, { SubnetId: id('subnet', 4) }, { SubnetId: id('subnet', 5) }] }] },
     pods: { items: [pod('api-1', 'spot-monitor-api', 'n1'), pod('api-2', 'spot-monitor-api', 'n2'), pod('prices-1', 'spot-monitor-prices', 'n1', 'Succeeded'), servingPod()] },
-    nodes: { items: [node('n1', 'zone-a', 1), node('n2', 'zone-b', 2), node('n3', 'zone-a', 3, 'spot-monitor-gpu')] },
+    nodes: { items: [node('n1', 'zone-a', 1), node('n2', 'zone-b', 2), node('n3', 'zone-a', 3, 'chronos-gpu')] },
     cronjob: { metadata: { name: 'spot-monitor-forecast' }, spec: { suspend: false }, status: { lastScheduleTime: minutesAgo(15), lastSuccessfulTime: minutesAgo(10) } },
     server: { metadata: { name: 'spot-monitor-chronos' }, spec: { suspend: false }, status: { lastScheduleTime: minutesAgo(20), lastSuccessfulTime: minutesAgo(9) } },
     ...change,
@@ -157,7 +157,7 @@ describe('scripts/verify-live.mjs', () => {
     expect(out).toContain('[FAIL] the forecast of the first GPU type of the home Region has two horizons for every AZ');
     expect(out).toContain('[FAIL] an explanation is refused without a visitor pass, and from another site');
     expect(out).toContain('[FAIL] the forecast screen shows the estimates of both horizons');
-    expect(out).toContain('[PASS] every Pod is on a general node, a serving Pod on a spot-monitor-gpu node, all in private subnets, the API Pods in two zones: 4 Pods on 3 node(s) in 3 private subnet(s); API Pods in zone-a and zone-b; 1 serving Pod ready');
+    expect(out).toContain('[PASS] every Pod is on a general node, a serving Pod on a chronos-gpu node, all in private subnets, the API Pods in two zones: 4 Pods on 3 node(s) in 3 private subnet(s); API Pods in zone-a and zone-b; 1 serving Pod ready');
     expect(out).toContain('[PASS] no Pod carries injected instrumentation: 4 Pods with one container each and no init container');
     expect(out).toContain('[PASS] the last run of the forecast job succeeded: 10 min ago');
     expect(out).toContain('[PASS] the last run of the serving server ended well: 9 min ago');
@@ -208,7 +208,7 @@ describe('scripts/verify-live.mjs', () => {
     const { code, out } = await verify();
     expect(code).toBe(1);
     expect(out).toContain('[FAIL] the ALB is internal and lets in only the CloudFront VPC origins on port 80: 2 inbound rules (want 1)');
-    expect(out).toContain('[FAIL] every Pod is on a general node, a serving Pod on a spot-monitor-gpu node, all in private subnets, the API Pods in two zones: 3 node subnet(s) have a route to an internet gateway');
+    expect(out).toContain('[FAIL] every Pod is on a general node, a serving Pod on a chronos-gpu node, all in private subnets, the API Pods in two zones: 3 node subnet(s) have a route to an internet gateway');
   });
 
   it('reports a GPU node that stayed, and a forecast job and a server whose last runs did not succeed', { timeout: 120_000 }, async () => {
@@ -223,7 +223,7 @@ describe('scripts/verify-live.mjs', () => {
     writeFileSync(join(fake(), 'fixture.json'), JSON.stringify(fixture(change)));
     const { code, out } = await verify();
     expect(code).toBe(1);
-    expect(out).toContain('[FAIL] every Pod is on a general node, a serving Pod on a spot-monitor-gpu node, all in private subnets, the API Pods in two zones: a node of the pool spot-monitor-gpu is 130 min old (it goes after 60)');
+    expect(out).toContain('[FAIL] every Pod is on a general node, a serving Pod on a chronos-gpu node, all in private subnets, the API Pods in two zones: a node of the pool chronos-gpu is 130 min old (it goes after 60)');
     expect(out).toContain('[FAIL] the last run of the forecast job succeeded: the last run did not succeed: the last success is 75 min old');
     expect(out).toContain('[FAIL] the last run of the serving server ended well: the last run did not succeed: the last success is 80 min old');
   });
@@ -249,7 +249,7 @@ describe('scripts/verify-live.mjs', () => {
     for (const name of ['the forecast of the first GPU type', 'the forecast screen shows the estimates', 'the last run of the forecast job', 'the last run of the serving server']) expect(out).not.toContain(name);
     // an explanation is still refused without a pass, and the Pods that run are still placed
     expect(out).toContain('[FAIL] an explanation is refused without a visitor pass, and from another site');
-    expect(out).toContain('[PASS] every Pod is on a general node, a serving Pod on a spot-monitor-gpu node, all in private subnets, the API Pods in two zones: 3 Pods on 2 node(s) in 2 private subnet(s); API Pods in zone-a and zone-b; 0 serving Pod ready');
+    expect(out).toContain('[PASS] every Pod is on a general node, a serving Pod on a chronos-gpu node, all in private subnets, the API Pods in two zones: 3 Pods on 2 node(s) in 2 private subnet(s); API Pods in zone-a and zone-b; 0 serving Pod ready');
     expect(calls().filter((line) => line.startsWith('kubectl ')).length).toBe(4);
   });
 

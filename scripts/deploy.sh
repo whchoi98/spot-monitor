@@ -46,7 +46,7 @@ FORECAST_STACK="spot-monitor-forecast"
 CHRONOS_NAME="spot-monitor-chronos"
 FORECAST_CRONJOB="spot-monitor-forecast"
 # The node pool of the serving server (infra/k8s/gpu-nodepool.yaml).
-GPU_POOL="spot-monitor-gpu"
+GPU_POOL="chronos-gpu"
 # The annotation forecast --off leaves on the server's CronJob: scripts/pause.sh off does not start it then.
 OFF_MARK="spot-monitor/off"
 export AWS_PAGER=""

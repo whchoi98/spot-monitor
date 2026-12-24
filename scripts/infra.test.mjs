@@ -873,13 +873,12 @@ describe('infra/k8s/chronos.yaml', () => {
     expect(read('packages/collector/src/forecast/http.ts')).toContain('readyWaitMs ?? 1_200_000');
   });
 
-  it('runs on a node of its own node pool, which no other Pod tolerates by accident', () => {
+  it('runs on a node of its own node pool', () => {
     expect(spec.serviceAccountName).toBe(NAME);
     expect(spec.nodeSelector).toEqual({ 'karpenter.sh/nodepool': pool.metadata.name });
     expect(spec.affinity).toBeUndefined();
     const [taint] = pool.spec.template.spec.taints;
     expect(spec.tolerations).toEqual([{ key: taint.key, operator: 'Equal', value: taint.value, effect: taint.effect }]);
-    // the Pods for the shared pool gpu tolerate the value "true"
     expect(taint).toEqual({ key: 'nvidia.com/gpu', value: 'spot-monitor', effect: 'NoSchedule' });
   });
 
@@ -944,11 +943,20 @@ describe('infra/k8s/gpu-nodepool.yaml', () => {
 
   it('is one node pool with a name of its own, marked as part of this site', () => {
     expect(objects).toHaveLength(1);
-    expect([pool.apiVersion, pool.kind, pool.metadata.name]).toEqual(['karpenter.sh/v1', 'NodePool', 'spot-monitor-gpu']);
+    expect([pool.apiVersion, pool.kind, pool.metadata.name]).toEqual(['karpenter.sh/v1', 'NodePool', 'chronos-gpu']);
     expect(pool.metadata.labels).toEqual({ 'app.kubernetes.io/part-of': 'spot-monitor' });
     // nothing to fill in, and not a file of the manifests step
     expect(read('infra/k8s/gpu-nodepool.yaml')).not.toContain('${');
     expect(FILES).not.toContain('gpu-nodepool');
+  });
+
+  // The cluster lets every Pod that asks for a GPU tolerate nvidia.com/gpu with any value, so the
+  // taint does not keep the Pods of other projects away. Of two pools with the same weight Karpenter
+  // takes the one with the later name first.
+  it('comes after the shared node pool gpu for the Pods that fit both', () => {
+    const first = [pool, { metadata: { name: 'gpu' }, spec: {} }]
+      .sort((a, b) => (b.spec.weight ?? 0) - (a.spec.weight ?? 0) || (a.metadata.name > b.metadata.name ? -1 : 1))[0];
+    expect(first.metadata.name).toBe('gpu');
   });
 
   it('takes Spot capacity, and On-Demand when there is none, of four sizes with one 24 GB GPU', () => {

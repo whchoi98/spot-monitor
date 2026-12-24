@@ -7,10 +7,14 @@
 # Karpenter asks for Spot capacity first and takes On-Demand when there is none. In Seoul one of
 # these four sizes alone is hard to get as Spot; the four together are not (placement score 1 and 9
 # on 2026-12-24).
+#
+# The name has to come before gpu in the alphabet. A GPU Pod of another project fits both pools, and
+# of two pools with the same weight Karpenter takes the one with the later name first: the shared
+# pool gpu. Such a Pod still comes here when gpu is at its limit, or when it asks for Spot capacity.
 apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata:
-  name: spot-monitor-gpu
+  name: chronos-gpu
   labels:
     app.kubernetes.io/part-of: spot-monitor
 spec:
@@ -27,8 +31,8 @@ spec:
         # One 24 GB GPU is enough; the larger sizes of these families cost more for the same GPU.
         - { key: karpenter.k8s.aws/instance-family, operator: In, values: [g6, g5] }
         - { key: karpenter.k8s.aws/instance-size, operator: In, values: [xlarge, 2xlarge] }
-      # The device plugin tolerates this key with any value. The Pods for the pool gpu tolerate the
-      # value "true", so they do not come here.
+      # The device plugin tolerates this key only. The value keeps away the Pods that ask for no GPU;
+      # the cluster lets every Pod that asks for one tolerate the key with any value.
       taints:
         - { key: nvidia.com/gpu, value: spot-monitor, effect: NoSchedule }
       nodeClassRef:

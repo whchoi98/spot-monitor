@@ -27,7 +27,7 @@ const ALB_NAME = 'spot-monitor-icn-private';
 const API_NAME = 'spot-monitor-api';
 const NODEPOOL = 'general';
 /** The serving server of the forecasts: a CronJob whose Pod has a GPU node of its own for some minutes of every hour. */
-const SERVING = { name: 'spot-monitor-chronos', nodepool: 'spot-monitor-gpu' };
+const SERVING = { name: 'spot-monitor-chronos', nodepool: 'chronos-gpu' };
 const FORECAST_JOB = 'spot-monitor-forecast';
 // the forecast job starts every hour (infra/k8s/cronjobs.yaml)
 const FORECAST_PERIOD_SEC = 3600;

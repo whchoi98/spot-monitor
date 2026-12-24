@@ -22,7 +22,7 @@
 
 ## 구성
 
-- **노드 풀 `spot-monitor-gpu`** (`infra/k8s/gpu-nodepool.yaml`): Spot과 On-Demand를 허용한다. Karpenter는 Spot을 먼저 요청하고 없으면 On-Demand로 만든다. `g6`, `g5`의 `xlarge`, `2xlarge`, GPU 1개까지. 노드가 비면 30초 뒤, 늦어도 1시간 뒤 삭제한다. 라벨은 `node-pool: gpu`, 테인트는 `nvidia.com/gpu=spot-monitor:NoSchedule`이다.
+- **노드 풀 `chronos-gpu`** (`infra/k8s/gpu-nodepool.yaml`): Spot과 On-Demand를 허용한다. Karpenter는 Spot을 먼저 요청하고 없으면 On-Demand로 만든다. `g6`, `g5`의 `xlarge`, `2xlarge`, GPU 1개까지. 노드가 비면 30초 뒤, 늦어도 1시간 뒤 삭제한다. 라벨은 `node-pool: gpu`, 테인트는 `nvidia.com/gpu=spot-monitor:NoSchedule`이다. GPU를 요청하는 Pod에는 클러스터가 `nvidia.com/gpu`의 모든 값을 허용하는 톨러레이션을 추가하므로 테인트로는 다른 프로젝트의 GPU Pod를 막지 못한다. Karpenter는 가중치가 같으면 이름이 알파벳에서 뒤에 오는 노드 풀을 먼저 쓴다. 그래서 이름을 `gpu`보다 앞에 오게 정했고 두 노드 풀에 모두 맞는 Pod는 공용 노드 풀로 간다. 공용 노드 풀이 한도에 도달했거나 Pod가 Spot을 요청한 경우에는 전용 노드로 들어올 수 있다.
 - **CronJob `spot-monitor-chronos`** (`infra/k8s/chronos.yaml`): Deployment를 대신한다. 매시 20분에 시작하고 40분이 지나면 종료된다. 노드 회수로 끝난 Pod는 실패 횟수에 넣지 않고 다시 만든다. Service와 NetworkPolicy는 그대로다.
 - **서버**: `POST /finish`를 받으면 응답한 뒤 코드 0으로 끝난다. 모델을 읽은 뒤 10분 동안 요청이 없어도 끝난다. SIGTERM은 143, 모델 로딩 실패는 1로 끝나서 Job이 Pod를 다시 만든다.
 - **예측 작업**: 서버를 최대 20분 기다린다. 이 시간은 한 번의 실행 전체에서 함께 쓴다. 서버가 사라지면 새 서버가 준비될 때까지 기다린 뒤 같은 요청을 다시 보낸다. 마지막 계산이 끝나면 설명을 만들기 전에 `/finish`를 보낸다. 실패해도 보낸다.

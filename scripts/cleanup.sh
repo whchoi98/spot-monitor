@@ -11,7 +11,7 @@
 #   1. edge        the CloudFront distribution and the VPC origin (stack spot-monitor-edge).
 #                  First, because its VPC origin points at the ALB.
 #   2. manifests   the Ingress with its internal ALB, then the namespace spot-monitor and the
-#                  node pool spot-monitor-gpu with its nodes
+#                  node pool chronos-gpu with its nodes
 #   3. core        turns the deletion protection of the table off, empties the bucket, then
 #                  stack spot-monitor-core (the stack empties the image repository itself)
 #

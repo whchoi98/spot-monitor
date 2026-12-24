@@ -254,7 +254,7 @@ case "$all" in
     [ -f "$STATE/namespace" ] || { echo 'Error from server (NotFound): namespaces "spot-monitor" not found' >&2; exit 1; }
     echo "namespace/spot-monitor" ;;
   *"get ns"*) echo "namespace/default" ;;
-  *"get nodes -l karpenter.sh/nodepool=spot-monitor-gpu"*)
+  *"get nodes -l karpenter.sh/nodepool=chronos-gpu"*)
     if [ -f "$STATE/gpu-node" ]; then echo '{"items":[{"metadata":{"labels":{"node.kubernetes.io/instance-type":"g6.xlarge","karpenter.sh/capacity-type":"spot"}}}]}'; else echo '{"items":[]}'; fi ;;
   *"get nodes"*) echo '{"items":[{"spec":{"providerID":"aws:///zone-a/i-a"}},{"spec":{"providerID":"aws:///zone-b/i-b"}}]}' ;;
   *"get cronjobs -o json"*)
@@ -283,10 +283,10 @@ case "$all" in
     jq -n --arg m "$(cat "$STATE/chronos")" --argjson s "$(cat "$STATE/cronjob-spot-monitor-chronos")" --argjson off "$([ -f "$STATE/chronos-off" ] && echo true || echo false)" \
       '{metadata: {name: "spot-monitor-chronos", annotations: ({"spot-monitor/model": $m} + (if $off then {"spot-monitor/off": "true"} else {} end))}, spec: {suspend: $s}}' ;;
   *"annotate cronjob/spot-monitor-chronos spot-monitor/off-") rm -f "$STATE/chronos-off" ;;
-  *"get nodepools.karpenter.sh spot-monitor-gpu"*)
-    [ -f "$STATE/gpu-pool" ] || { echo 'Error from server (NotFound): nodepools.karpenter.sh "spot-monitor-gpu" not found' >&2; exit 1; }
+  *"get nodepools.karpenter.sh chronos-gpu"*)
+    [ -f "$STATE/gpu-pool" ] || { echo 'Error from server (NotFound): nodepools.karpenter.sh "chronos-gpu" not found' >&2; exit 1; }
     cat "$STATE/gpu-pool" ;;
-  *"delete nodepools.karpenter.sh spot-monitor-gpu"*) rm -f "$STATE/gpu-pool" ;;
+  *"delete nodepools.karpenter.sh chronos-gpu"*) rm -f "$STATE/gpu-pool" ;;
   *"get pods"*) printf 'pod/a\npod/b\n' ;;
   *"get deployments"*) printf 'deployment/a\nservice/b\ningress/c\n' ;;
   *"delete ingress"*) rm -f "$STATE/alb" ;;   # the controller removes the ALB with the Ingress
@@ -884,7 +884,7 @@ name="cleanup deletes the node pool of the serving server after the namespace, a
 deployed; with_forecast; echo "spot-monitor" > "$root/state/gpu-pool"; run cleanup.sh all --yes
 steps=$(echo "$calls" | grep -oE 'delete namespace|delete nodepools.karpenter.sh [a-z-]+|delete-stack .*--stack-name spot-monitor-forecast' | sed -E 's/.*--stack-name //' | tr '\n' ' '); first=$code
 deployed; rm "$root"/state/cronjob-* "$root/state/namespace" "$root/state/alb"; echo "spot-monitor" > "$root/state/gpu-pool"; run cleanup.sh all --yes
-if [ "$first" = 0 ] && [ "$steps" = "delete namespace delete nodepools.karpenter.sh spot-monitor-gpu spot-monitor-forecast " ] \
+if [ "$first" = 0 ] && [ "$steps" = "delete namespace delete nodepools.karpenter.sh chronos-gpu spot-monitor-forecast " ] \
     && [ "$code" = 0 ] && [ ! -f "$root/state/gpu-pool" ]; then ok "$name"; else no "$name" "$steps"$'\n'"$(report)"; fi
 
 name="cleanup refuses a node pool without the label of the app, and one it cannot ask about, before the first delete"

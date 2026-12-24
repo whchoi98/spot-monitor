@@ -240,7 +240,7 @@ describe('readScoreCells', () => {
 
 describe('placementProblems with a serving server', () => {
   const NOW = Date.parse('2026-12-24T10:40:00Z') / 1000;
-  const POOL = 'spot-monitor-gpu';
+  const POOL = 'chronos-gpu';
   const node = (name, zone, pool = 'general', created = '2026-12-20T00:00:00Z') => ({
     metadata: { name, creationTimestamp: created, labels: { 'karpenter.sh/nodepool': pool, 'topology.kubernetes.io/zone': zone } },
   });
