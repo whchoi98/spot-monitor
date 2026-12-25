@@ -51,6 +51,7 @@ DATA_DIR=fixtures/dev-data DEV_AUTH=1 CHAT_FAKE_MODEL=1 node packages/api/dist/s
 npm run dev -w @spot-monitor/web               # web with hot reload, next to that server
 
 scripts/deploy.sh status                       # what is deployed; other steps need approval
+node scripts/release.mjs version X.Y.Z         # sets the version everywhere; the whole procedure is under Releases in README.md
 ```
 
 Verify a change: `npm run typecheck`, then `npx vitest run <the test files of the change>`

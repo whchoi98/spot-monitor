@@ -1,6 +1,6 @@
 {
   "name": "@spot-monitor/collector",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -14,9 +14,9 @@
   "dependencies": {
     "@aws-sdk/client-ec2": "^3.1194.0",
     "@aws-sdk/client-pricing": "^3.1194.0",
-    "@spot-monitor/forecast": "0.1.0",
-    "@spot-monitor/shared": "0.1.0",
-    "@spot-monitor/store": "0.1.0",
+    "@spot-monitor/forecast": "1.0.0",
+    "@spot-monitor/shared": "1.0.0",
+    "@spot-monitor/store": "1.0.0",
     "zod": "^4.6.7"
   }
 }

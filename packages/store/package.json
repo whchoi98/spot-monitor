@@ -1,6 +1,6 @@
 {
   "name": "@spot-monitor/store",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -15,6 +15,6 @@
     "@aws-sdk/client-dynamodb": "^3.1194.0",
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/lib-dynamodb": "^3.1194.0",
-    "@spot-monitor/shared": "0.1.0"
+    "@spot-monitor/shared": "1.0.0"
   }
 }

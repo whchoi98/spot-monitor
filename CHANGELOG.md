@@ -15,9 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-25
+
 ### Added
 - Add a dashboard that compares Spot prices, savings, placement scores and interruption bands in four Regions
-- Add a condition search with an estimate of how long an instance runs without an interruption
+- Add a condition search with an estimate of the chance that an instance runs without an interruption
 - Add a GPU and model screen that lists the GPU types an open-weight model fits on
 - Add price and score history charts for up to 90 days
 - Add forecasts of price and placement score for the next 7 days with Chronos-3, compared with simple forecasts
@@ -39,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep the status table inside the window, and keep the screens still while data arrives
 - Let a chat search carry its Region
 
+[Unreleased]: https://github.com/whchoi98/spot-monitor/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/whchoi98/spot-monitor/releases/tag/v1.0.0
+
 ---
 
 <a id="korean"></a>
@@ -50,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)을 따릅니다.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-25
 
 ### Added
 - 4개 리전의 Spot 가격, 할인율, placement score, 중단 빈도 구간을 비교하는 대시보드 추가
@@ -74,3 +81,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - 현황 표가 창을 벗어나는 문제와 데이터가 도착할 때 화면이 움직이는 문제 수정
 - 챗봇 검색에 리전 조건이 전달되지 않는 문제 수정
+
+[Unreleased]: https://github.com/whchoi98/spot-monitor/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/whchoi98/spot-monitor/releases/tag/v1.0.0
