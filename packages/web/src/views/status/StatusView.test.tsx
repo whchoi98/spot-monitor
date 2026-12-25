@@ -369,7 +369,7 @@ describe('StatusView', () => {
     const { container } = await mount();
     const notes = container.querySelector('dl[data-notes]');
     expect(notes?.textContent).toContain('최저가');
-    expect(notes?.textContent).toContain('가장 싼 AZ와 그 AZ의 Spot 가격(시간당 USD)');
+    expect(notes?.textContent).toContain('가장 저렴한 AZ와 그 AZ의 Spot 가격(시간당 USD)');
     expect(notes?.textContent).toContain('Spot Advisor의 중단 빈도 구간');
     // the index of the strip and of the comparison is explained here as well
     expect(notes?.textContent).toContain('Spot 지수');

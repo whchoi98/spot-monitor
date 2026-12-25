@@ -62,7 +62,7 @@ export const ko = {
   'col.familyScore': '계열 점수',
   'col.interruption': '중단',
 
-  'note.spot': '가장 싼 AZ와 그 AZ의 Spot 가격(시간당 USD)',
+  'note.spot': '가장 저렴한 AZ와 그 AZ의 Spot 가격(시간당 USD)',
   'note.change': '24시간 전 또는 7일 전 최저가와 비교한 변동률',
   'note.trend': '최근 7일의 최저가 흐름(6시간 간격). 선 색은 첫 값과 마지막 값을 비교한 방향',
   'note.savings': 'On-Demand 가격 대비 할인율',
@@ -272,7 +272,7 @@ export const ko = {
   'find.note.score': '수집한 placement score(1~10)이고 리전 전체에 1대를 요청한 점수입니다. 필요 대수에 맞는 점수는 "점수 조회" 명령으로 자기 계정에서 확인합니다',
   'find.note.perVcpu': '시간당 가격을 vCPU 수로 나눈 값',
   'find.note.survival': '리전 전체 기준의 추정값이고 최저가 AZ의 값이 아닙니다. Spot Advisor의 지난 한 달 중단 빈도 구간에서 계산한 추정값입니다. 인스턴스 한 대를 기준으로 하고 중단이 사용 시간 동안 같은 비율로 일어난다고 가정하며 한 달을 720시간으로 봅니다. 여러 대를 쓰면 그중 한 대 이상이 중단될 확률은 더 높습니다. 실제 중단은 그 시점의 여유 용량에 따라 달라집니다',
-  'find.note.az': '그 리전에서 가장 싼 AZ의 AZ ID와 그 가격입니다. AZ ID(예: apne2-az1)는 모든 계정에서 같은 AZ를 가리킵니다. AZ 이름(예: ap-northeast-2a)은 계정마다 다른 AZ에 대응하므로 표에는 AZ ID를 쓰고 복사 형식에는 AZ를 넣지 않습니다. 유지 추정과 중단 빈도와 점수는 이 AZ가 아니라 리전 전체의 값입니다',
+  'find.note.az': '그 리전에서 가장 저렴한 AZ의 AZ ID와 그 가격입니다. AZ ID(예: apne2-az1)는 모든 계정에서 같은 AZ를 가리킵니다. AZ 이름(예: ap-northeast-2a)은 계정마다 다른 AZ에 대응하므로 표에는 AZ ID를 쓰고 복사 형식에는 AZ를 넣지 않습니다. 유지 추정과 중단 빈도와 점수는 이 AZ가 아니라 리전 전체의 값입니다',
   'survival.atLeast': '{a}% 이상',
   'survival.between': '{a}~{b}%',
   'survival.atMost': '{a}% 이하',
