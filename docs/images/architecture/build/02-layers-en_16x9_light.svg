@@ -91,7 +91,7 @@
 <text x="1176.0" y="692.0" font-size="16" font-weight="800" fill="#232F3E" data-box="1162,610,218,178">Amazon Bedrock</text>
 <text x="1176.0" y="712.0" font-size="13" font-weight="700" fill="#5F6B7A" data-box="1162,610,218,178">Claude models</text>
 <circle cx="1180.0" cy="734.2" r="2.8" fill="#5F6B7A"/>
-<text x="1192.0" y="739.0" font-size="14.5" font-weight="700" fill="#2E3A4A" data-box="1162,610,218,178">Sonnet 5.5 explains</text>
+<text x="1192.0" y="739.0" font-size="14.5" font-weight="700" fill="#2E3A4A" data-box="1162,610,218,178">Sonnet 5.6 explains</text>
 <circle cx="1180.0" cy="762.2" r="2.8" fill="#5F6B7A"/>
 <text x="1192.0" y="767.0" font-size="14.5" font-weight="700" fill="#2E3A4A" data-box="1162,610,218,178">Haiku 5.5 chats</text>
 <rect x="48.0" y="848.0" width="1348.0" height="196.0" rx="14.0" fill="#F5F7F9" stroke="#DFE4EA" stroke-width="1.2"/>

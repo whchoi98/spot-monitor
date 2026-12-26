@@ -34,7 +34,7 @@ Scheduled jobs read AWS and public data and store it in DynamoDB and S3; the API
 ### AI/ML Layer
 - **serving/chronos/** -- the HTTP server of Chronos-3 on a GPU node. A CronJob starts it at minute 22, and it ends when the forecast job tells it to.
 - **packages/api/src/chat/** -- the chat with Claude Haiku 5.5 on Amazon Bedrock. The model looks values up through seven fixed tools, in at most three calls per question.
-- **packages/forecast/src/explain.ts** -- explanations by Claude Sonnet 5.5 on Amazon Bedrock. The model makes no forecast value.
+- **packages/forecast/src/explain.ts** -- explanations by Claude Sonnet 5.6 on Amazon Bedrock. The model makes no forecast value.
 
 ### Query Layer
 - **packages/api/** -- a Fastify server in 2 Pods. Snapshots and catalogs stay in memory and are read from S3 again every 60 seconds; history, status and visitors come from DynamoDB.
@@ -69,7 +69,7 @@ A value goes from a data source through a collection job into DynamoDB and S3, a
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/architecture/build/01-critical-path-en_16x9_dark.png">
-  <img src="images/architecture/build/01-critical-path-en_16x9_light.png" alt="Data sources, collection jobs, DynamoDB and S3, API, internal load balancer, CloudFront, browser; below them S3 for models, Chronos-3 server, forecast job, Claude Sonnet 5.5 and Claude Haiku 5.5; at the bottom the start minutes of the jobs in one hour">
+  <img src="images/architecture/build/01-critical-path-en_16x9_light.png" alt="Data sources, collection jobs, DynamoDB and S3, API, internal load balancer, CloudFront, browser; below them S3 for models, Chronos-3 server, forecast job, Claude Sonnet 5.6 and Claude Haiku 5.5; at the bottom the start minutes of the jobs in one hour">
 </picture>
 
 ## Infrastructure
@@ -130,7 +130,7 @@ Spot Monitor는 4개 리전의 EC2 Spot 가격, 할인율, placement score, 중�
 ### AI/ML 계층
 - **serving/chronos/** -- GPU 노드에서 동작하는 Chronos-3의 HTTP 서버입니다. CronJob이 매시 22분에 시작하고 예측 작업이 알리면 종료됩니다.
 - **packages/api/src/chat/** -- Amazon Bedrock의 Claude Haiku 5.5를 사용하는 챗봇입니다. 모델은 정해진 도구 일곱 개로 값을 조회하고 질문 하나에 최대 세 번 호출됩니다.
-- **packages/forecast/src/explain.ts** -- Amazon Bedrock의 Claude Sonnet 5.5가 만드는 설명입니다. 이 모델은 예측값을 만들지 않습니다.
+- **packages/forecast/src/explain.ts** -- Amazon Bedrock의 Claude Sonnet 5.6이 만드는 설명입니다. 이 모델은 예측값을 만들지 않습니다.
 
 ### 조회 계층
 - **packages/api/** -- Pod 2개로 동작하는 Fastify 서버입니다. 스냅샷과 카탈로그는 메모리에 두고 60초마다 S3에서 다시 읽으며, 이력과 상태와 방문자 수는 DynamoDB에서 읽습니다.
@@ -165,7 +165,7 @@ Spot Monitor는 4개 리전의 EC2 Spot 가격, 할인율, placement score, 중�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/architecture/build/01-critical-path-ko_16x9_dark.png">
-  <img src="images/architecture/build/01-critical-path-ko_16x9_light.png" alt="데이터 원본, 수집 작업, DynamoDB와 S3, API, 내부 로드 밸런서, CloudFront, 브라우저 순서의 흐름, 그 아래에 모델용 S3, Chronos-3 서버, 예측 작업, Claude Sonnet 5.5, Claude Haiku 5.5, 맨 아래에 한 시간 동안의 작업 시작 시각">
+  <img src="images/architecture/build/01-critical-path-ko_16x9_light.png" alt="데이터 원본, 수집 작업, DynamoDB와 S3, API, 내부 로드 밸런서, CloudFront, 브라우저 순서의 흐름, 그 아래에 모델용 S3, Chronos-3 서버, 예측 작업, Claude Sonnet 5.6, Claude Haiku 5.5, 맨 아래에 한 시간 동안의 작업 시작 시각">
 </picture>
 
 ## 인프라

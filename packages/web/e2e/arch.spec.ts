@@ -42,7 +42,7 @@ test('the four flows light their way, and the address keeps the chosen one', asy
   await expect(flow(page).locator('[data-node="chronos"][data-lit]')).toHaveCount(1);
   await step(flow(page), 'explain').click();
   await expect(flow(page).locator('[data-node][data-lit]')).toHaveCount(3);
-  await expect(flow(page).locator('[data-detail]')).toContainText('Claude Sonnet 5.5');
+  await expect(flow(page).locator('[data-detail]')).toContainText('Claude Sonnet 5.6');
 
   // the browser's way back leads to the flow before, without its step
   await page.goBack();

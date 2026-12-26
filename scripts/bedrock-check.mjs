@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks that both models answer from this environment and measures what the chatbot and the
-// forecast depend on: streaming with one tool call (Haiku 5.5) and structured output (Sonnet 5.5).
+// forecast depend on: streaming with one tool call (Haiku 5.5) and structured output (Sonnet 5.6).
 //
 //   AWS_REGION=<region> node scripts/bedrock-check.mjs [--runs 3] [--clients runtime,mantle]   (default: runtime)
 //
@@ -28,12 +28,13 @@ const CLIENTS = {
   runtime: {
     make: () => new AnthropicBedrock({ awsRegion: region }),
     haiku: 'global.anthropic.claude-haiku-5-5',
-    sonnet: 'global.anthropic.claude-sonnet-5-5',
+    sonnet: 'global.anthropic.claude-sonnet-5-6',
   },
   mantle: {
     make: () => new AnthropicBedrockMantle({ awsRegion: region }),
     haiku: 'anthropic.claude-haiku-5-5',
-    sonnet: 'anthropic.claude-sonnet-5-5',
+    // Sonnet 5.6 is served by bedrock-runtime only
+    sonnet: null,
   },
 };
 
@@ -156,7 +157,7 @@ for (const name of wanted) {
     });
   }
 
-  {
+  if (spec.sonnet) {
     const ok = [];
     const errors = [];
     for (let i = 0; i < runs; i++) {
@@ -184,7 +185,7 @@ for (const name of wanted) {
 console.log(`region ${region}, ${runs} runs per row, medians`);
 console.log('\nHaiku 5.5: streaming, one tool call (get_time), time to first answer text');
 console.table(haikuRows);
-console.log('\nSonnet 5.5: structured output {low, mid, high}, default thinking');
+console.log('\nSonnet 5.6: structured output {low, mid, high}, default thinking');
 console.table(sonnetRows);
 if (failed > 0) {
   console.error(`${failed} row(s) failed`);

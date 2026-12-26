@@ -9,7 +9,7 @@ import type { ExplainInput } from './input.js';
 // only says in sentences what they mean and recommends one AZ by price. An answer is used only
 // when it passes every check below: nothing else is stored or shown.
 
-export const EXPLAIN_MODEL = 'global.anthropic.claude-sonnet-5-5';
+export const EXPLAIN_MODEL = 'global.anthropic.claude-sonnet-5-6';
 export const EXPLAIN_MAX_TOKENS = 4000;
 /** One request, no retry. */
 export const EXPLAIN_TIMEOUT_MS = 40_000;
@@ -18,7 +18,7 @@ export const SUMMARY_MAX = 120;
 export const RATIONALE_MAX = 400;
 export type Effort = 'low' | 'medium' | 'high';
 /** What the measurement chose: the lowest level whose answers passed every check and agreed with the input. */
-export const DEFAULT_EFFORT: Effort = 'low';
+export const DEFAULT_EFFORT: Effort = 'medium';
 
 /** The effort FORECAST_EFFORT names, the default when it is not set. Throws on any other value. */
 export function effortOf(value: string | undefined): Effort {
@@ -166,10 +166,18 @@ const Answer = z.object({
   usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }),
 });
 
+/**
+ * What Bedrock says in a 400 when the model wrote an answer that never matched the schema. The
+ * status and the type of the error are those of a bad request, so only the text tells them apart.
+ */
+const SCHEMA_FAILED = /could not be completed to match the schema/i;
+
 function failureOf(error: unknown, sent: boolean): ExplainResult {
   const E = AnthropicBedrock;
   if (error instanceof E.APIConnectionTimeoutError) return { ok: false, reason: 'timeout', billed: true };
-  // an error status: the request was refused or failed, and nothing is charged
+  // the model has written an answer, so tokens were used: the call stays counted
+  if (error instanceof E.BadRequestError && SCHEMA_FAILED.test(error.message)) return { ok: false, reason: 'parse', billed: true };
+  // any other error status: the request was refused or failed, and nothing is charged
   if (error instanceof E.APIError && typeof error.status === 'number') return { ok: false, reason: 'api', billed: false };
   // not an API error: the answer arrived and its text was not JSON of the schema
   if (sent && error instanceof E.AnthropicError && !(error instanceof E.APIError)) return { ok: false, reason: 'parse', billed: true };
@@ -196,7 +204,7 @@ function resultOf(input: ExplainInput, response: unknown): ExplainResult {
 }
 
 /**
- * Asks Sonnet 5.5 on Bedrock for the explanation: one request with structured output, no retry.
+ * Asks Sonnet 5.6 on Bedrock for the explanation: one request with structured output, no retry.
  * No other model is asked, so a refusal is a failure. `client` is for tests.
  */
 export function makeBedrockExplainer(o: {

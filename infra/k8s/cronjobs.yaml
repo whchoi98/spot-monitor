@@ -389,8 +389,8 @@ spec:
                 - { name: BUCKET_NAME, value: "${BUCKET_NAME}" }
                 # the Service of the serving server (infra/k8s/chronos.yaml); the API has no such address
                 - { name: CHRONOS_URL, value: "http://spot-monitor-chronos.spot-monitor.svc:8080" }
-                # how hard Sonnet 5.5 works on the explanations of the daily list
-                - { name: FORECAST_EFFORT, value: "low" }
+                # how hard Sonnet 5.6 works on the explanations of the daily list
+                - { name: FORECAST_EFFORT, value: "medium" }
               resources:
                 requests:
                   cpu: 250m

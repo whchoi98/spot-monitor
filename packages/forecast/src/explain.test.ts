@@ -38,14 +38,14 @@ const explain = (reply: unknown | (() => unknown)): Promise<ExplainResult> =>
   makeBedrockExplainer({ region: 'ap-northeast-2', effort: 'low', client: fakeClient(reply) }).explain(input);
 
 describe('makeBedrockExplainer request', () => {
-  it('asks Sonnet 5.5 for structured output with the configured effort and nothing the model rejects', async () => {
+  it('asks Sonnet 5.6 for structured output with the configured effort and nothing the model rejects', async () => {
     const client = fakeClient(answer(good));
     const result = await makeBedrockExplainer({ region: 'ap-northeast-2', effort: 'medium', client }).explain(input);
     expect(result.ok).toBe(true);
     expect(client.calls).toHaveLength(1);
     const { body, options } = client.calls[0]!;
-    expect(EXPLAIN_MODEL).toBe('global.anthropic.claude-sonnet-5-5');
-    expect(body.model).toBe('global.anthropic.claude-sonnet-5-5');
+    expect(EXPLAIN_MODEL).toBe('global.anthropic.claude-sonnet-5-6');
+    expect(body.model).toBe('global.anthropic.claude-sonnet-5-6');
     expect(body.max_tokens).toBe(4000);
     expect(body.output_config.effort).toBe('medium');
     expect(body.output_config.format.type).toBe('json_schema');
@@ -87,6 +87,17 @@ describe('makeBedrockExplainer answers', () => {
     const unparsed = () => { noteSent(); return new AnthropicBedrock.AnthropicError('Failed to parse structured output: x'); };
     expect(await explain(unparsed)).toEqual({ ok: false, reason: 'parse', billed: true });
     expect(await explain({ stop_reason: 'end_turn' })).toEqual({ ok: false, reason: 'parse', billed: true });
+  });
+  it('counts an answer that never matched the schema as billed, however it arrives', async () => {
+    expect(await explain(answer(null, { stop_reason: 'schema_enforcement_failed' }))).toEqual({ ok: false, reason: 'parse', billed: true });
+    // Bedrock reports it as an error status, after the model has written the answer
+    const status400 = (message: string) => () => {
+      noteSent();
+      return AnthropicBedrock.APIError.generate(400, { message }, undefined, new Headers());
+    };
+    expect(await explain(status400('output_config.format: the response could not be completed to match the schema'))).toEqual({ ok: false, reason: 'parse', billed: true });
+    // any other 400 is a request the model never saw
+    expect(await explain(status400('max_tokens: must be greater than 0'))).toEqual({ ok: false, reason: 'api', billed: false });
   });
   it('fails on an AZ the input does not have', async () => {
     expect(await explain(answer({ ...good, recommendedAz: 'ap-northeast-2z' }))).toEqual({ ok: false, reason: 'az', billed: true });
@@ -266,9 +277,9 @@ describe('fixedExplainer', () => {
 
 describe('effortOf', () => {
   it('reads the three levels and falls back to the measured choice when nothing is set', () => {
-    expect(DEFAULT_EFFORT).toBe('low');
-    expect(effortOf(undefined)).toBe('low');
-    expect(effortOf('')).toBe('low');
+    expect(DEFAULT_EFFORT).toBe('medium');
+    expect(effortOf(undefined)).toBe('medium');
+    expect(effortOf('')).toBe('medium');
     expect(['low', 'medium', 'high'].map((e) => effortOf(e))).toEqual(['low', 'medium', 'high']);
   });
   it('refuses any other value', () => {

@@ -86,7 +86,7 @@
 <text x="1176.0" y="692.0" font-size="16" font-weight="800" fill="#F3F3F7" data-box="1162,610,218,178">Amazon Bedrock</text>
 <text x="1176.0" y="712.0" font-size="13" font-weight="700" fill="#A6ABBE" data-box="1162,610,218,178">Claude 모델</text>
 <circle cx="1180.0" cy="734.2" r="2.8" fill="#A6ABBE"/>
-<text x="1192.0" y="739.0" font-size="14.5" font-weight="700" fill="#E2E4EC" data-box="1162,610,218,178">Sonnet 5.5: 설명</text>
+<text x="1192.0" y="739.0" font-size="14.5" font-weight="700" fill="#E2E4EC" data-box="1162,610,218,178">Sonnet 5.6: 설명</text>
 <circle cx="1180.0" cy="762.2" r="2.8" fill="#A6ABBE"/>
 <text x="1192.0" y="767.0" font-size="14.5" font-weight="700" fill="#E2E4EC" data-box="1162,610,218,178">Haiku 5.5: 챗봇</text>
 <rect x="48.0" y="848.0" width="1348.0" height="196.0" rx="14.0" fill="#1C2430" stroke="#2E3947" stroke-width="1.2"/>

@@ -16,7 +16,7 @@ const sorted = (list) => [...list].sort();
 const list = (value) => (Array.isArray(value) ? value : value == null ? [] : [value]);
 
 const HAIKU = 'global.anthropic.claude-haiku-5-5';
-const SONNET = 'global.anthropic.claude-sonnet-5-5';
+const SONNET = 'global.anthropic.claude-sonnet-5-6';
 
 describe('Dockerfile', () => {
   const text = read('Dockerfile');
@@ -202,7 +202,7 @@ describe('infra/core.yaml', () => {
     expect(models.filter((arn) => arn.endsWith(`inference-profile/${HAIKU}`))).toHaveLength(1);
     expect(models.filter((arn) => arn.endsWith(`inference-profile/${SONNET}`))).toHaveLength(1);
     expect(models.filter((arn) => arn.includes('foundation-model/anthropic.claude-haiku-5-5'))).toHaveLength(2);
-    expect(models.filter((arn) => arn.includes('foundation-model/anthropic.claude-sonnet-5-5'))).toHaveLength(2);
+    expect(models.filter((arn) => arn.includes('foundation-model/anthropic.claude-sonnet-5-6'))).toHaveLength(2);
     const all = statements(api);
     expect(sorted(new Set(all.flatMap((s) => s.actions).map((action) => action.split(':')[0])))).toEqual(['bedrock', 'dynamodb', 's3', 'secretsmanager']);
     expect(all.every((s) => s.effect === 'Allow' && !s.resources.includes('*') && s.actions.every((action) => !action.includes('*')))).toBe(true);
@@ -223,7 +223,7 @@ describe('infra/core.yaml', () => {
     expect(actionsOf(collector, 'bedrock')).toEqual(['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream']);
     const models = resourcesOf(collector, 'bedrock');
     expect(models).toHaveLength(3);
-    expect(models.every((arn) => arn.includes('claude-sonnet-5-5'))).toBe(true);
+    expect(models.every((arn) => arn.includes('claude-sonnet-5-6'))).toBe(true);
     const all = statements(collector);
     expect(sorted(new Set(all.flatMap((s) => s.actions).map((action) => action.split(':')[0])))).toEqual(['bedrock', 'dynamodb', 'ec2', 'pricing', 's3']);
     expect(all.every((s) => s.actions.every((action) => !action.includes('*')))).toBe(true);
@@ -420,8 +420,8 @@ describe('infra/k8s', () => {
       PUBLIC_BASE_URL: 'https://app.example',
       // anyone reads the site; 'login' with the values above brings the sign-in back
       ACCESS: 'public',
-      // how hard Sonnet 5.5 works on an explanation; the API asks for one, the serving server it never calls
-      FORECAST_EFFORT: 'low',
+      // how hard Sonnet 5.6 works on an explanation; the API asks for one, the serving server it never calls
+      FORECAST_EFFORT: 'medium',
       // explanations one address may have made in one UTC day, in each Pod
       FORECAST_PER_ADDRESS_DAY: '20',
       // the chat: the limits a visitor, an address and a day have, and the pair the measurement chose
@@ -471,7 +471,7 @@ describe('infra/k8s', () => {
       expect(spec.containers[0].command, name).toEqual(['node', 'packages/collector/dist/cli.js', name]);
       const env = { TABLE_NAME: 'table_name-value', BUCKET_NAME: 'bucket_name-value' };
       // the forecast job alone calls the serving server, by its Service inside the namespace
-      if (name === 'forecast') Object.assign(env, { CHRONOS_URL: 'http://spot-monitor-chronos.spot-monitor.svc:8080', FORECAST_EFFORT: 'low' });
+      if (name === 'forecast') Object.assign(env, { CHRONOS_URL: 'http://spot-monitor-chronos.spot-monitor.svc:8080', FORECAST_EFFORT: 'medium' });
       expect(Object.fromEntries(spec.containers[0].env.map((entry) => [entry.name, entry.value])), name).toEqual(env);
     }
   });
@@ -1116,7 +1116,7 @@ describe('packages/forecast', () => {
   it('names the one model it asks for an explanation', () => {
     const source = read('packages/forecast/src/explain.ts');
     expect(source).toContain(`EXPLAIN_MODEL = '${SONNET}'`);
-    expect(source.match(/anthropic\.claude-[a-z0-9-]+/g) ?? []).toEqual(['anthropic.claude-sonnet-5-5']);
+    expect(source.match(/anthropic\.claude-[a-z0-9-]+/g) ?? []).toEqual(['anthropic.claude-sonnet-5-6']);
     for (const key of ['thinking', 'tool_choice', 'temperature', 'top_p', 'top_k']) expect(source, key).not.toMatch(new RegExp(`\\b${key}\\s*:`));
   });
 });

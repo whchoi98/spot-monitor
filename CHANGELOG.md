@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Write the explanations of forecasts with Claude Sonnet 5.6 in place of Claude Sonnet 5.5
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
@@ -55,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)을 따릅니다.
 
 ## [Unreleased]
+
+### Changed
+- 예측 설명을 작성하는 모델을 Claude Sonnet 5.5에서 Claude Sonnet 5.6으로 변경
 
 ## [1.0.0] - 2026-12-25
 

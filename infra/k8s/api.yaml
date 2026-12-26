@@ -71,9 +71,9 @@ spec:
             - { name: PUBLIC_BASE_URL, value: "${PUBLIC_BASE_URL}" }
             # Anyone reads the site. "login" brings the Cognito sign-in back with the values above.
             - { name: ACCESS, value: "public" }
-            # How hard Sonnet 5.5 works on an explanation a visitor asks for. The numbers of a forecast
+            # How hard Sonnet 5.6 works on an explanation a visitor asks for. The numbers of a forecast
             # come from the object the forecast job writes: the API holds no address of the model server.
-            - { name: FORECAST_EFFORT, value: "low" }
+            - { name: FORECAST_EFFORT, value: "medium" }
             # Explanations one network address may have made in one UTC day, counted in each Pod. The
             # limits of the day (300) and of a visitor in an hour (10) are the defaults of the server.
             - { name: FORECAST_PER_ADDRESS_DAY, value: "20" }

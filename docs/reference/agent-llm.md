@@ -10,7 +10,7 @@
 # English
 
 ### 1. Overview
-Three models with separate jobs. Chronos-3 makes the forecast numbers, Claude Sonnet 5.5 explains a stored forecast in words, and Claude Haiku 5.5 answers questions in the chat with values it looks up through fixed tools.
+Three models with separate jobs. Chronos-3 makes the forecast numbers, Claude Sonnet 5.6 explains a stored forecast in words, and Claude Haiku 5.5 answers questions in the chat with values it looks up through fixed tools.
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -49,7 +49,7 @@ Three models with separate jobs. Chronos-3 makes the forecast numbers, Claude So
 # 한국어
 
 ### 1. 개요
-모델 세 개가 역할을 나눠 맡습니다. Chronos-3는 예측 숫자를 만들고, Claude Sonnet 5.5는 저장된 예측을 글로 설명하고, Claude Haiku 5.5는 정해진 도구로 조회한 값으로 챗봇의 질문에 답합니다.
+모델 세 개가 역할을 나눠 맡습니다. Chronos-3는 예측 숫자를 만들고, Claude Sonnet 5.6은 저장된 예측을 글로 설명하고, Claude Haiku 5.5는 정해진 도구로 조회한 값으로 챗봇의 질문에 답합니다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |

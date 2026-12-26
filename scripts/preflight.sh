@@ -16,7 +16,7 @@ set -u
 CLUSTER="icn-eks-01"
 KUBE_CONTEXT="icn-eks-01"   # the context is named on every kubectl call; the current context is never used
 NODEPOOL="general"
-MODELS="global.anthropic.claude-haiku-5-5 global.anthropic.claude-sonnet-5-5"
+MODELS="global.anthropic.claude-haiku-5-5 global.anthropic.claude-sonnet-5-6"
 # the home Region comes from the one file that holds region codes
 AWS_REGION=$(jq -r .homeRegion "$SM_ROOT/packages/shared/src/config/regions.json" 2>/dev/null)
 

@@ -31,10 +31,10 @@ describe('loadConfig', () => {
   it('accepts only 1 as a DEV_AUTH value', () => {
     expect(() => loadConfig({ DEV_AUTH: 'true', DATA_DIR: 'd' })).toThrow(ConfigError);
   });
-  it('lets 300 explanations be made a day, 10 by one visitor an hour and 20 by one address a day, keeps one for 12 hours and asks with low effort, unless the environment says otherwise', () => {
-    expect(loadConfig(live).forecast).toEqual({ perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'low' });
-    expect(loadConfig({ ...live, FORECAST_PER_DAY: '50', FORECAST_PER_VISITOR_HOUR: '3', FORECAST_PER_ADDRESS_DAY: '5', FORECAST_CACHE_HOURS: '6', FORECAST_EFFORT: 'medium' }).forecast).toEqual({
-      perDay: 50, perVisitorHour: 3, perAddressDay: 5, cacheSec: 21_600, effort: 'medium',
+  it('lets 300 explanations be made a day, 10 by one visitor an hour and 20 by one address a day, keeps one for 12 hours and asks with medium effort, unless the environment says otherwise', () => {
+    expect(loadConfig(live).forecast).toEqual({ perDay: 300, perVisitorHour: 10, perAddressDay: 20, cacheSec: 43_200, effort: 'medium' });
+    expect(loadConfig({ ...live, FORECAST_PER_DAY: '50', FORECAST_PER_VISITOR_HOUR: '3', FORECAST_PER_ADDRESS_DAY: '5', FORECAST_CACHE_HOURS: '6', FORECAST_EFFORT: 'high' }).forecast).toEqual({
+      perDay: 50, perVisitorHour: 3, perAddressDay: 5, cacheSec: 21_600, effort: 'high',
     });
     expect(loadConfig({ ...live, FORECAST_PER_DAY: '0', FORECAST_PER_VISITOR_HOUR: '0' }).forecast).toMatchObject({ perDay: 0, perVisitorHour: 0 });
   });

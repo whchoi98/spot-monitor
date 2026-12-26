@@ -241,9 +241,9 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-5-5"
                   - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-5-5*"
                   - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-5-5*"
-                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5"
-                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5*"
-                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-6"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-6*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-6*"
 
   ApiIdentity:
     Type: AWS::EKS::PodIdentityAssociation
@@ -307,9 +307,9 @@ Resources:
                 Effect: Allow
                 Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
                 Resource:
-                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5"
-                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5*"
-                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-6"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-6*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-6*"
 
   CollectorIdentity:
     Type: AWS::EKS::PodIdentityAssociation

@@ -38,7 +38,7 @@ The collection jobs read AWS and public data and store it in DynamoDB and S3, th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture/build/01-critical-path-en_16x9_dark.png">
-  <img src="docs/images/architecture/build/01-critical-path-en_16x9_light.png" alt="Flow from the data sources to the collection jobs, DynamoDB and S3, the API, the internal load balancer, CloudFront and the browser; below it the S3 bucket for models, the Chronos-3 server, the forecast job, Claude Sonnet 5.5 and Claude Haiku 5.5">
+  <img src="docs/images/architecture/build/01-critical-path-en_16x9_light.png" alt="Flow from the data sources to the collection jobs, DynamoDB and S3, the API, the internal load balancer, CloudFront and the browser; below it the S3 bucket for models, the Chronos-3 server, the forecast job, Claude Sonnet 5.6 and Claude Haiku 5.5">
 </picture>
 
 The components of each layer and the design decisions are in [docs/architecture.md](docs/architecture.md).
@@ -198,7 +198,7 @@ Spot 인스턴스를 고를 때는 가격만으로 부족하다. 요청이 성�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture/build/01-critical-path-ko_16x9_dark.png">
-  <img src="docs/images/architecture/build/01-critical-path-ko_16x9_light.png" alt="데이터 원본, 수집 작업, DynamoDB와 S3, API, 내부 로드 밸런서, CloudFront, 브라우저 순서의 흐름, 그 아래에 모델용 S3, Chronos-3 서버, 예측 작업, Claude Sonnet 5.5, Claude Haiku 5.5">
+  <img src="docs/images/architecture/build/01-critical-path-ko_16x9_light.png" alt="데이터 원본, 수집 작업, DynamoDB와 S3, API, 내부 로드 밸런서, CloudFront, 브라우저 순서의 흐름, 그 아래에 모델용 S3, Chronos-3 서버, 예측 작업, Claude Sonnet 5.6, Claude Haiku 5.5">
 </picture>
 
 계층별 구성 요소와 설계 결정은 [docs/architecture.md](docs/architecture.md)에 있다.
